@@ -1,0 +1,4 @@
+[submodule "external/scada-v6"]
+	path = external/scada-v6
+	url = https://github.com/RapidScada/scada-v6
+	shallow = true

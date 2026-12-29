@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ScadaCommEngine</AssemblyName><Version>6.3.0</Version><AssemblyVersion>6.3.0.0</AssemblyVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaComm/ScadaComm/ScadaCommEngine/**/*.cs" Exclude="$(Scada)ScadaComm/ScadaComm/ScadaCommEngine/bin/**;$(Scada)ScadaComm/ScadaComm/ScadaCommEngine/obj/**" />
+    <ProjectReference Include="../ScadaCommCommon/ScadaCommCommon.csproj" />
+  </ItemGroup>
+</Project>

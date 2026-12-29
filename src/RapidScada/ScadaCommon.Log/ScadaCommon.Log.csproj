@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ScadaCommon.Log</AssemblyName><Version>6.0.0</Version></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaCommon/ScadaCommon.Log/**/*.cs" Exclude="$(Scada)ScadaCommon/ScadaCommon.Log/bin/**;$(Scada)ScadaCommon/ScadaCommon.Log/obj/**" />
+  </ItemGroup>
+</Project>

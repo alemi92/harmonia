@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ScadaServerEngine</AssemblyName><Version>6.3.0</Version><AssemblyVersion>6.3.0.0</AssemblyVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaServer/ScadaServer/ScadaServerEngine/**/*.cs" Exclude="$(Scada)ScadaServer/ScadaServer/ScadaServerEngine/bin/**;$(Scada)ScadaServer/ScadaServer/ScadaServerEngine/obj/**" />
+    <ProjectReference Include="../ScadaServerCommon/ScadaServerCommon.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="!$(NoPackages)"><PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" /></ItemGroup>
+  <ItemGroup Condition="$(NoPackages)">
+    <Reference Include="Microsoft.CodeAnalysis"><HintPath>$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll</HintPath></Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp"><HintPath>$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

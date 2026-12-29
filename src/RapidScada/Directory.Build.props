@@ -1,0 +1,22 @@
+<Project>
+  <!-- Builds the parts of Rapid SCADA that Harmonia runs on, straight from its own source in external/scada-v6 (Apache 2.0).
+       Nothing of theirs is copied or changed. These files only say which source goes into which assembly, for .NET 10 alone,
+       so that one command builds everything in the right order. Their own solution builds the same assemblies. -->
+  <PropertyGroup>
+    <Scada>$(MSBuildThisFileDirectory)../../external/scada-v6/</Scada>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS0618;CS0672;SYSLIB0011;SYSLIB0021;SYSLIB0022;SYSLIB0050;SYSLIB0051;CA1416;NU1701</NoWarn>
+    <RunAnalyzers>false</RunAnalyzers>
+    <!-- With DEBUG set, Rapid SCADA's services stop at the start and wait for a debugger. -->
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <Optimize>true</Optimize>
+    <Product>Rapid SCADA</Product>
+    <Company>Rapid Software LLC</Company>
+    <Copyright>Copyright © 2026 Rapid Software LLC, Apache License 2.0</Copyright>
+    <!-- Set to true to build without nuget.org: the C# compiler comes from the .NET SDK, and serial ports are left out. -->
+    <NoPackages Condition="'$(NoPackages)' == ''">false</NoPackages>
+  </PropertyGroup>
+</Project>

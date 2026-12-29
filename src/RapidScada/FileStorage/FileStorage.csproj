@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>FileStorage</AssemblyName><Version>6.4.0</Version><AssemblyVersion>6.4.0.0</AssemblyVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaCommon/FileStorage/**/*.cs" Exclude="$(Scada)ScadaCommon/FileStorage/bin/**;$(Scada)ScadaCommon/FileStorage/obj/**" />
+    <ProjectReference Include="../ScadaCommon/ScadaCommon.csproj" />
+  </ItemGroup>
+</Project>

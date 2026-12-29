@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>DrvCnlBasic.Logic</AssemblyName><Version>6.1.0</Version><AssemblyVersion>6.1.0.1</AssemblyVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Logic/**/*.cs" Exclude="$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Logic/bin/**;$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Logic/obj/**" />
+    <Compile Include="$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Shared/**/*.cs" Exclude="$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Shared/bin/**;$(Scada)ScadaComm/OpenDrivers/DrvCnlBasic.Shared/obj/**" />
+    <ProjectReference Include="../ScadaCommCommon/ScadaCommCommon.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="!$(NoPackages)"><PackageReference Include="System.IO.Ports" Version="10.0.0" /></ItemGroup>
+  <ItemGroup Condition="$(NoPackages)"><Compile Include="../offline/SerialPort.cs" /></ItemGroup>
+</Project>

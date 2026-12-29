@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>ModArcBasic.Logic</AssemblyName><Version>6.2.1</Version><AssemblyVersion>6.2.1.0</AssemblyVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaServer/OpenModules/ModArcBasic.Logic/**/*.cs" Exclude="$(Scada)ScadaServer/OpenModules/ModArcBasic.Logic/bin/**;$(Scada)ScadaServer/OpenModules/ModArcBasic.Logic/obj/**" />
+    <Compile Include="$(Scada)ScadaServer/OpenModules/ModArcBasic.Shared/**/*.cs" Exclude="$(Scada)ScadaServer/OpenModules/ModArcBasic.Shared/bin/**;$(Scada)ScadaServer/OpenModules/ModArcBasic.Shared/obj/**" />
+    <ProjectReference Include="../ScadaServerCommon/ScadaServerCommon.csproj" />
+  </ItemGroup>
+</Project>
