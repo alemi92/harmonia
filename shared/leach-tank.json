@@ -1,0 +1,52 @@
+{ "format": "harmonia-canvas/1", "name": "Leach tank", "plant": "leach", "step": 1, "speed": 20, "start": 21600, "warm": 9000,
+  "nodes": [
+    { "id": "ph", "kind": "reading", "x": 0, "y": 40, "title": "pH", "set": { "channel": 101, "unit": "", "digits": 2 } },
+    { "id": "do", "kind": "reading", "x": 0, "y": 270, "title": "Dissolved oxygen", "set": { "channel": 102, "unit": "mg/L", "digits": 2 } },
+    { "id": "cn", "kind": "reading", "x": 0, "y": 452, "title": "Free cyanide", "set": { "channel": 103, "unit": "mg/L", "digits": 0 } },
+    { "id": "lvl", "kind": "reading", "x": 0, "y": 568, "title": "Tank level", "set": { "channel": 105, "unit": "%", "digits": 0 } },
+    { "id": "lime", "kind": "dose", "x": 250, "y": 0, "title": "Lime dosing", "set": { "below": 10.5, "until": 10.7, "pulse": 5, "wait": 45, "max": 11.8, "tries": 40 } },
+    { "id": "safe", "kind": "range", "x": 250, "y": 144, "title": "pH safe for air", "set": { "lo": 10.3, "hi": 11.8 } },
+    { "id": "low", "kind": "switch", "x": 250, "y": 270, "title": "Oxygen is low", "set": { "on": 5, "off": 6 } },
+    { "id": "hold", "kind": "hold", "x": 480, "y": 270, "title": "Hold 5 minutes", "set": { "min": 5 } },
+    { "id": "rcn", "kind": "range", "x": 250, "y": 452, "title": "Cyanide in range", "set": { "lo": 100, "hi": 300 } },
+    { "id": "air", "kind": "all", "x": 700, "y": 200, "title": "Air allowed", "set": {} },
+    { "id": "cl", "kind": "command", "x": 700, "y": 0, "title": "Lime pump", "set": { "channel": 201 } },
+    { "id": "cb", "kind": "command", "x": 940, "y": 200, "title": "Air blower", "set": { "channel": 202 } },
+    { "id": "alm", "kind": "alarm", "x": 700, "y": 420, "title": "Tank alarm", "set": { "after": 1 } },
+    { "id": "ca", "kind": "command", "x": 940, "y": 420, "title": "Beacon and buzzer", "set": { "channel": 203 } },
+    { "id": "tank", "kind": "tank", "x": 480, "y": 420, "title": "Leach tank 1", "set": {} },
+    { "id": "pph", "kind": "plot", "x": 1170, "y": -60, "title": "pH and lime pump", "set": { "hours": 1.5, "min": 10, "max": 11.2 } },
+    { "id": "pdo", "kind": "plot", "x": 1170, "y": 176, "title": "Oxygen and air blower", "set": { "hours": 1.5, "min": 4, "max": 7.5 } },
+    { "id": "scr", "kind": "screen", "x": 1170, "y": 412, "title": "Operator screen", "set": { "hours": 1.5 } }
+  ],
+  "wires": [
+    ["ph.0", "lime.0"], ["ph.0", "safe.0"], ["lime.0", "cl.0"], ["do.0", "low.0"], ["low.0", "hold.0"],
+    ["safe.0", "air.0"], ["hold.0", "air.1"], ["air.0", "cb.0"], ["cn.0", "rcn.0"],
+    ["safe.1", "alm.0"], ["lime.1", "alm.1"], ["rcn.1", "alm.2"], ["alm.0", "ca.0"],
+    ["lvl.0", "tank.0"],
+    ["ph.0", "pph.0"], ["lime.0", "pph.1"], ["do.0", "pdo.0"], ["air.0", "pdo.1"],
+    ["ph.0", "scr.0"], ["do.0", "scr.1"], ["cn.0", "scr.2"], ["lvl.0", "scr.3"], ["lime.0", "scr.4"], ["air.0", "scr.5"], ["alm.0", "scr.6"]
+  ],
+  "types": [],
+  "view": {
+    "items": [
+      { "id": "feed", "type": "end", "x": 20, "y": 245, "label": "Ore slurry in" },
+      { "id": "limes", "type": "hopper", "x": 220, "y": 46, "label": "Lime tank" },
+      { "id": "limep", "type": "pump", "x": 380, "y": 70, "label": "Lime pump", "cmd": "cl", "run": 211, "alarms": ["lime"] },
+      { "id": "tank", "type": "tank", "x": 540, "y": 210, "label": "Leach tank 1", "value": "lvl.0", "node": "lvl", "stir": 1, "bubbles": "air", "slurry": 1, "alarms": ["safe", "rcn"] },
+      { "id": "air", "type": "blower", "x": 380, "y": 430, "label": "Air blower", "cmd": "cb", "run": 212 },
+      { "id": "out", "type": "end", "x": 800, "y": 392, "label": "To the next tank" },
+      { "id": "beacon", "type": "beacon", "x": 720, "y": 60, "label": "Beacon and buzzer", "cmd": "ca", "run": 213 },
+      { "id": "gph", "type": "gauge", "x": 860, "y": 60, "label": "pH", "value": "ph.0", "band": "safe", "min": 9, "max": 13, "node": "ph" },
+      { "id": "gdo", "type": "gauge", "x": 860, "y": 156, "label": "Dissolved oxygen", "value": "do.0", "lo": 5, "hi": 6.6, "min": 0, "max": 9, "node": "do" },
+      { "id": "gcn", "type": "gauge", "x": 860, "y": 252, "label": "Free cyanide", "value": "cn.0", "band": "rcn", "min": 0, "max": 400, "node": "cn" },
+      { "id": "t1", "type": "trend", "x": 1070, "y": 60, "label": "pH and lime pump", "node": "pph" },
+      { "id": "t2", "type": "trend", "x": 1070, "y": 252, "label": "Oxygen and air blower", "node": "pdo" }
+    ],
+    "pipes": [
+      { "a": "feed.r", "b": "tank.l", "kind": "slurry", "flow": [] },
+      { "a": "tank.r", "b": "out.l", "kind": "slurry", "flow": [] },
+      { "a": "limes.r", "b": "limep.l", "kind": "lime", "flow": ["limep"] },
+      { "a": "limep.r", "b": "tank.t", "kind": "lime", "flow": ["limep"] },
+      { "a": "air.r", "b": "tank.b", "kind": "air", "flow": ["air"] }
+    ] } }
