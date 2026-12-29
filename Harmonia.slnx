@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Harmonia.Canvas/Harmonia.Canvas.csproj" />
+  <Project Path="src/Harmonia.Desktop/Harmonia.Desktop.csproj" />
+  <Project Path="tests/Harmonia.Checks/Harmonia.Checks.csproj" />
+</Solution>

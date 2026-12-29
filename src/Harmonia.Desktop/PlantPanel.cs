@@ -1,0 +1,111 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Harmonia.Canvas;
+
+namespace Harmonia.Desktop;
+
+// The panel beside the plant: alarms, details of one machine, or the tools for arranging the screen.
+public partial class MainWindow
+{
+    string shownKey = ""; readonly List<Action> fresh = [];
+
+    // Rebuilds the panel only when something in it changed, so that a button isn't replaced while it's being pressed.
+    void PlantTick() { if (plant.Arranging) return; if (PanelKey() != shownKey) { Side(); return; } foreach (var f in fresh) f(); }
+    string PanelKey()
+    {
+        var alarms = string.Join(",", engine.Alarms.Select(a => $"{a.Key}{a.Active}{a.Seen}{a.AsideUntil > engine.Time}")); if (engine.Doc.View.Find(plant.Selected) is not { } it) return "list|" + alarms; var w = engine.WatchOf(it);
+        return $"{it.Id}|{plant.StateOf(it)}|{w.Asked}|{w.Ran}|{string.Join(",", engine.WhyOf(it).Select(r => r.Ok + r.Text.Split(':')[0]))}|{(it.Acts ?? (it.Type == "start" ? it.Node : null)) is { } go && engine.Doc.Find(go) != null && engine.State(go).Running}|{plant.Ready(it)}|{plant.ValueOf(it) == null}|{alarms}";
+    }
+    void Live(TextBlock t, Func<string> text) { t.Text = text(); side.Children.Add(t); fresh.Add(() => { var now = text(); if (t.Text != now) t.Text = now; }); }
+    void Row(params Button?[] buttons) { var r = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; foreach (var b in buttons) if (b != null) r.Children.Add(b); side.Children.Add(r); }
+
+    void PlantSide()
+    {
+        fresh.Clear(); shownKey = plant.Arranging ? "" : PanelKey(); var it = engine.Doc.View.Find(plant.Selected);
+        if (plant.Arranging) { ArrangeSide(it); return; } if (it != null) { Face(it); return; }
+        var now = engine.Live().ToList(); side.Children.Add(Heading(now.Count > 0 ? "Alarms, most urgent first" : "No alarms")); foreach (var a in now) Card(a);
+        var away = engine.Alarms.Where(a => a.AsideUntil > engine.Time).ToList(); if (away.Count > 0) { side.Children.Add(Heading("Set aside", 14)); foreach (var a in away) Card(a); }
+        side.Children.Add(Words("Click any equipment to see what it's doing and why."));
+    }
+    void Card(AlarmLine a)
+    {
+        var aside = a.AsideUntil > engine.Time; var head = new TextBlock { Text = $"{a.Level}  {a.Text}", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }; if (a.Active && a.Level == 1) head.Foreground = AvaloniaPainter.Brush(Colours().Bad); side.Children.Add(head);
+        side.Children.Add(Words(Scene.Clock(a.Time) + (a.Active ? "" : ", over now") + (a.Seen ? ", accepted" : "") + (aside ? ", set aside until " + Scene.Clock(a.AsideUntil) : "")));
+        Row(a.Seen ? null : Tool("Accept", () => { engine.Accept(a.Key); Side(); }), aside ? Tool("Bring back", () => { a.AsideUntil = 0; Side(); }) : a.Active ? Tool("Set aside 1 h", () => { engine.SetAside(a.Key, 1); Side(); }) : null);
+    }
+
+    void Face(PlantItem it)
+    {
+        var st = plant.StateOf(it); var w = engine.WatchOf(it); side.Children.Add(Heading(it.Label));
+        if (it.Value is { } e) Live(new TextBlock { FontSize = 24, FontWeight = FontWeight.SemiBold }, () => { var (unit, digits) = engine.UnitOf(e); return plant.ValueOf(it) is { } v ? Scene.Fmt(v, digits) + " " + unit : "No data"; }); else if (st.Text != "") side.Children.Add(new TextBlock { Text = st.Text, FontSize = 24, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        if (plant.OwnOf(it) is { } own) foreach (var (r, j) in own.Kind.Reads.Select((r, j) => (r, j))) Live(Words(""), () => Scene.ReadingText(r, engine.Out(own.Node.Id).ElementAtOrDefault(j)));
+        if (it.Command != null) side.Children.Add(Words("The rules ask for " + (w.Asked == true ? "on" : "off") + (it.Run is > 0 ? ". It reports " + (w.Ran == null ? "nothing" : w.Ran != 0 ? "on" : "off") + "." : ".")));
+        if (st.Held) side.Children.Add(Words("This isn't a safety lock. Cut the power at the machine before anyone works on it."));
+        if (it.Type == "test" && engine.Doc.Find(it.Node) is { } test) TestBox(test);
+        if (it.Value != null) { var trend = new Trend(w.Trend, Colours) { Height = 60 }; side.Children.Add(trend); side.Children.Add(Words("Last " + (engine.Doc.Plant == "leach" ? "hour and a half" : "24 hours"))); fresh.Add(trend.InvalidateVisual); }
+        if (plant.AlarmOf(it) is { } a) Card(a);
+        var why = engine.WhyOf(it); if (why.Count > 0) { var on = it.Command != null ? w.Asked == true : why.All(r => r.Ok); side.Children.Add(Heading(it.Command != null ? on ? "Why the rules want it on" : "What's holding it off" : on ? "Within its limits" : "What's wrong", 14)); for (var k = 0; k < why.Count; k++) { var j = k; Live(Words(""), () => engine.WhyOf(it).ElementAtOrDefault(j) is { } r ? (r.Ok ? "✓  " : "✕  ") + r.Text : ""); } }
+        var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Doc.Find(it.Command); var rule = engine.Doc.Find(it.Command ?? it.Node ?? it.Value?.Node); Button? start = null;
+        if (go != null && engine.Doc.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => engine.Press(go)); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
+        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => { Keep(); command.Set["held"] = command.Num("held") != 0 ? "0" : "1"; }), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
+    }
+    /// <summary>A small line of what one reading has been doing.</summary>
+    sealed class Trend(PartState past, Func<Palette> colours) : Control { public override void Render(DrawingContext ctx) { ctx.DrawRectangle(AvaloniaPainter.Brush(colours().Ground), null, new Rect(Bounds.Size)); Scene.Spark(new AvaloniaPainter(ctx), colours().Line1, past, 0, 4, 6, Bounds.Width - 8, Bounds.Height - 12); } }
+
+    void Pick(string label, IEnumerable<(string Id, string Name)> list, string? now, Action<string?> set)
+    {
+        var all = new List<(string Id, string Name)> { ("", "Nothing") }; all.AddRange(list); side.Children.Add(Words(label)); var box = new ComboBox { ItemsSource = all.Select(q => q.Name).ToArray(), SelectedIndex = Math.Max(0, all.FindIndex(q => q.Id == (now ?? ""))), HorizontalAlignment = HorizontalAlignment.Stretch }; side.Children.Add(box);
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex < 0) return; Keep(); var id = all[box.SelectedIndex].Id; set(id == "" ? null : id); };
+    }
+    void ArrangeSide(PlantItem? it)
+    {
+        var d = engine.Doc; void Put(string label, Action act) { var b = Tool(label, act); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; side.Children.Add(b); } IEnumerable<(string, string)> Of(string kind) => d.Nodes.Where(n => n.Kind == kind).Select(n => (n.Id, n.Title));
+        if (plant.SelectedPipe is { } p)
+        {
+            side.Children.Add(Heading("Pipe or cable")); Pick("Carries", PlantPipe.Kinds.Select(k => (k, char.ToUpperInvariant(k[0]) + k[1..])), p.Kind, k => p.Kind = k ?? "water"); side.Children.Add(Words("It shows flow while these are on:"));
+            foreach (var m in d.View.Items.Where(i => PlantView.IsMachine(i.Type) && (i.Command != null || i.Run is > 0)))
+            {
+                var tick = new CheckBox { Content = m.Label + (p.Flow.Contains("!" + m.Id) ? " (flows while it's off)" : ""), IsChecked = p.Flow.Contains(m.Id) }; side.Children.Add(tick);
+                tick.IsCheckedChanged += (_, _) => { Keep(); p.Flow.RemoveAll(f => f.TrimStart('!') == m.Id); if (tick.IsChecked == true) p.Flow.Add(m.Id); };
+            }
+            Row(Tool("Remove", board.RemovePicked), Tool("Done", () => { plant.SelectedPipe = null; Side(); })); return;
+        }
+        if (it != null)
+        {
+            var shape = plant.Shape(it); double? Opt(string s) => s.Trim() == "" ? null : Diagram.Num(s); string Txt(double? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""; side.Children.Add(Heading("Set up this symbol")); Field("Name", it.Label, v => it.Label = v);
+            if (it.Type == "own") side.Children.Add(Words("Its readings and channels are on its box in Rules."));
+            else if (PlantView.IsMachine(shape)) { Pick("Switched by this command", Of("command"), it.Command, v => it.Command = v); Field("Channel that says it's running", Txt(it.Run), v => it.Run = Opt(v)); }
+            else if (shape is "solar" or "inverter" or "battery" or "tank" or "gauge")
+            {
+                var outs = d.Nodes.SelectMany(n => engine.KindOf(n).Out.Select((o, j) => (n, o, j))).Where(q => q.o.Type == PortType.Number).Select(q => ($"{q.n.Id}.{q.j}", engine.NameOf(new End(q.n.Id, q.j))));
+                Pick("Shows this reading", outs, it.Value is { } e ? $"{e.Node}.{e.Port}" : null, v => { it.Value = v == null ? null : new End(v[..v.LastIndexOf('.')], int.Parse(v[(v.LastIndexOf('.') + 1)..])); it.Node = it.Value?.Node; });
+                if (shape == "gauge") { Field("Bottom of the scale", Txt(it.Min), v => it.Min = Opt(v)); Field("Top of the scale", Txt(it.Max), v => it.Max = Opt(v)); Pick("Normal range from this rule", Of("range"), it.Band, v => it.Band = v); }
+            }
+            else if (shape == "trend") Pick("Shows this plot from Rules", Of("plot"), it.Node, v => it.Node = v);
+            Row(Tool("Remove", board.RemovePicked), Tool("Add more", () => { plant.Selected = null; Side(); })); return;
+        }
+        side.Children.Add(Heading("Arrange the plant")); side.Children.Add(Words("Drag equipment to move it, and its pipes follow. Drag from one blue dot to another to join two with a pipe. Click a pipe to change it."));
+        side.Children.Add(Heading("Your own equipment", 14)); Put("Define new equipment", DefineOwn); foreach (var t in d.Types) Put(t.Name, () => Add(engine.Parts.Kinds[t.Id]));
+        foreach (var (group, items) in PlantView.Symbols) { side.Children.Add(Heading(group, 14)); foreach (var (type, name) in items) Put(name, () => { Keep(); var (mx, my) = board.Middle(); var (x, y) = plant.Place(mx, my, type); plant.Selected = d.View.Add(type, name, x, y).Id; Side(); }); }
+    }
+
+    // The form for a new kind of equipment. It becomes a box in Rules and a symbol in Plant.
+    async void DefineOwn()
+    {
+        var names = new[] { "Pump", "Fan or motor", "Valve", "Tank", "Treatment vessel", "Meter", "Plain box" }; string[] shapes = ["pump", "blower", "valve", "tank", "vessel", "meter", "box"]; TextBox name = new() { PlaceholderText = "Borehole pump" }; var looks = new ComboBox { ItemsSource = names, SelectedIndex = 6 }; var error = Words("");
+        var ask = new Window { Title = "Define your own equipment", Width = 460, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner }; var form = new StackPanel { Margin = new Thickness(18), Spacing = 6 }; ask.Content = form;
+        foreach (var c in new Control[] { Words("Give it the readings it sends and the switches it takes."), Words("Name"), name, Words("Looks like"), looks, Heading("Readings, up to 5", 14) }) form.Children.Add(c);
+        var reads = Enumerable.Range(0, 5).Select(_ => (Label: new TextBox { Width = 180, PlaceholderText = "Flow" }, Type: new ComboBox { ItemsSource = new[] { "Number", "On or off" }, SelectedIndex = 0, Width = 120 }, Unit: new TextBox { Width = 90, PlaceholderText = "unit" })).ToList();
+        foreach (var r in reads) { var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; row.Children.Add(r.Label); row.Children.Add(r.Type); row.Children.Add(r.Unit); form.Children.Add(row); }
+        form.Children.Add(Heading("Switches, up to 3", 14)); var cmds = Enumerable.Range(0, 3).Select(_ => new TextBox { PlaceholderText = "Run" }).ToList(); foreach (var c in cmds) form.Children.Add(c); form.Children.Add(error); static string Clean(TextBox t) => (t.Text ?? "").Trim();
+        form.Children.Add(Tool("Add it", () =>
+        {
+            var list = reads.Where(r => Clean(r.Label) != "").Select(r => new OwnReading(Clean(r.Label), r.Type.SelectedIndex == 1 ? PortType.OnOff : PortType.Number, Clean(r.Unit))).ToArray(); var on = cmds.Select(Clean).Where(c => c != "").ToArray();
+            if (Clean(name) == "") { error.Text = "Give it a name."; return; } if (list.Length + on.Length == 0) { error.Text = "Give it at least one reading or switch."; return; }
+            Keep(); var kind = engine.Doc.Define(Clean(name), shapes[looks.SelectedIndex], list, on); engine.Compile(); Add(engine.Parts.Kinds[kind.Id]); past.Pop(); ask.Close(); Say(kind.Name + " is on both screens. Set its channel numbers on its box in Rules."); // one step to undo, not two
+        }));
+        await ask.ShowDialog(this);
+    }
+}

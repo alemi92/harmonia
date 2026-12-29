@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Harmonia.Desktop</RootNamespace>
+    <AssemblyName>Harmonia</AssemblyName>
+    <RapidScadaSource Condition="'$(RapidScadaSource)' == ''">$(MSBuildThisFileDirectory)../../external/scada-v6</RapidScadaSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" />
+  </ItemGroup>
+  <!-- The "Rapid SCADA" button appears once Rapid SCADA's source is in external/scada-v6. -->
+  <PropertyGroup Condition="Exists('$(RapidScadaSource)/ScadaCommon/ScadaCommon/ScadaCommon.csproj')">
+    <DefineConstants>$(DefineConstants);RAPIDSCADA</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(RapidScadaSource)/ScadaCommon/ScadaCommon/ScadaCommon.csproj')">
+    <ProjectReference Include="../Harmonia.RapidScada/Harmonia.RapidScada.csproj" />
+  </ItemGroup>
+</Project>
