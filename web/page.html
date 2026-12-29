@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonia canvas</title>
+<meta name="claude:search" content="A plant screen and a rules canvas for small plants. The plant view shows pumps, valves, tanks and pipes moving with simulated readings, with alarms and details for each machine. The rules view joins readings, limits, plots and commands with wires, in the style of Grasshopper. It has a solar and water plant and a leach tank, and a person can add their own equipment. Also called a SCADA or HMI mimic screen editor.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#d3d8d2,#171b1a);--panel:light-dark(#f4f5f2,#222827);--ground:light-dark(#e3e6e1,#161a19);--face:light-dark(#fbfbf9,#29302e);--edge:light-dark(#a9b0aa,#49524f);
+--ink:light-dark(#1d2422,#eef1ee);--mute:light-dark(#55605c,#a9b4b0);--onHead:#fff;--pick:light-dark(#0b6bcb,#6db3ff);--num:light-dark(#3f4b49,#c3ccc8);
+--on:light-dark(#d97a00,#f59a23);--idle:light-dark(#8f9b95,#66716d);--off:light-dark(#bcc4be,#3f4946);--bad:light-dark(#c1121f,#ff6b6b);--badSoft:light-dark(#fde9e7,#4a2222);--wireEdge:light-dark(#3f4b49,#c3ccc8);
+--water:light-dark(#2e7fa8,#3f94bf);--grid:light-dark(#cdd3cd,#323a38);--btn:light-dark(#eceee9,#38413e);--headBtn:light-dark(#5a6461,#5a6461);--dots:light-dark(#bfc6bf,#262c2a);
+--l1:light-dark(#0f5e8c,#6fbdf0);--l2:light-dark(#b4500a,#ffa65c);--l3:light-dark(#5a3d8a,#c3a6f5);--Readings:light-dark(#1f5f66,#2a727a);--Rules:light-dark(#7a5a12,#80601a);--Screens:light-dark(#2e3633,#4a5451);--Actions:light-dark(#3a4f86,#46609f);--Equipment:light-dark(#6b3f5e,#7f4d70);
+--steel:light-dark(#c3cacc,#56626a);--steelDark:light-dark(#59646a,#aab6bc);--shine:light-dark(#fff,#e6eef2);--run:light-dark(#2f9e44,#37b24d);--stop:light-dark(#8b9498,#707c82);--power:light-dark(#f2b01e,#f2b93b);--lime:light-dark(#d9cfae,#b8ad88);--air:light-dark(#8fc7de,#6fb0ca);--slurry:light-dark(#a77b4b,#a57a4c);--pipe:light-dark(#aab3b5,#3c464a);--solar:light-dark(#1f4e79,#2f6ba3);--roof:light-dark(#a4492f,#b9583c);--wall:light-dark(#efe6d6,#8c8475);--good:light-dark(#9ccf9f,#3f7d4a);--warn:light-dark(#f08c00,#ffa726);--note:light-dark(#1971c2,#4dabf7)}
+:root[data-look=calm]{--steel:light-dark(#cfd4d0,#4d5754);--steelDark:light-dark(#6d7773,#9aa5a1);--run:light-dark(#f7f8f6,#e4e9e6);--stop:light-dark(#858e8a,#6a7571);--power:light-dark(#7b817c,#a3aca7);--lime:light-dark(#c4c6be,#7c807a);--air:light-dark(#b4c0c2,#75868a);--slurry:light-dark(#9b968c,#7b766d);--pipe:light-dark(#b4bcb6,#39423f);--solar:light-dark(#75827f,#66736f);--roof:light-dark(#9aa39e,#66716d);--wall:light-dark(#e4e7e2,#5a6461);--good:light-dark(#b9c6cc,#4e6068);--water:light-dark(#7f9aa6,#5f7c89)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{background:var(--panel);border-bottom:1px solid var(--edge);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 14px}
+h1{font-size:19px;margin:0 6px 0 0;font-weight:600}h2{font-size:16px;margin:0 0 6px}h3{font-size:14px;margin:14px 0 4px;color:var(--mute);font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{min-height:40px;border:1px solid var(--edge);background:var(--face);border-radius:5px;padding:0 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--pick);outline-offset:1px}button:disabled{opacity:.45;cursor:default}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:5px 0 0 5px;margin:0}.seg button:last-child{border-radius:0 5px 5px 0}.seg [aria-pressed=true]{background:var(--Screens);color:#fff;border-color:var(--Screens)}
+label.in{display:flex;align-items:center;gap:6px;font-size:14px}.gap{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 292px;min-height:0}
+#stage{position:relative;overflow:hidden;min-height:0}
+#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
+.live{stroke-dasharray:10 7;stroke-dashoffset:var(--d,0)}.flow{stroke-dasharray:10 12;stroke-dashoffset:var(--f,0)}
+@media(prefers-reduced-motion:reduce){.live{stroke-dasharray:none}.flow{stroke-dashoffset:0}}
+.chip{position:absolute;background:var(--panel);border:1px solid var(--edge);border-radius:5px;padding:6px 10px;font-size:14px}
+#when{left:12px;top:12px}#zoom{right:12px;bottom:12px;display:flex;padding:0;overflow:hidden}#zoom button{border:0;border-radius:0;min-width:44px;min-height:44px;font-size:18px}#zoom button+button{border-left:1px solid var(--edge)}
+#log{left:12px;bottom:12px;max-width:min(440px,calc(100% - 190px))}#log ul{list-style:none;margin:0;padding:0}#log li.bad{color:var(--bad);font-weight:600}
+#say{left:50%;top:12px;transform:translateX(-50%);background:var(--Screens);color:#fff;max-width:80%}
+aside{background:var(--panel);border-left:1px solid var(--edge);overflow:auto;padding:14px;min-height:0}
+aside p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.part{display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 10px 7px 14px;border-left:6px solid var(--g);line-height:1.3}.part small{display:block;color:var(--mute);font-size:13px}
+.f{display:block;font-size:14px;margin:10px 0}.f input,.f select{display:block;width:100%;min-height:44px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:0 10px;margin-top:3px;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+dialog{border:1px solid var(--edge);border-radius:8px;background:var(--panel);color:inherit;padding:18px;width:min(640px,94vw)}dialog::backdrop{background:#0009}textarea{width:100%;height:220px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:8px;font:14px/1.4 ui-monospace,monospace}
+#full{width:min(1180px,96vw);max-height:94vh;overflow:auto;background:var(--bg)}#full .top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}#full h2{font-size:26px;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.tile{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:12px 14px}.tile b{display:block;font-size:34px;line-height:1.15;font-weight:600}.tile b small{font-size:17px;font-weight:400;color:var(--mute)}.tile svg{width:100%;height:52px;display:block;margin-top:6px}.tile.bad{border:2px solid var(--bad)}.tile.bad b{color:var(--bad)}.tile.on b{color:var(--on)}.tile span{font-size:15px;color:var(--mute)}
+.big{font-size:24px;font-weight:600;margin:2px 0;color:var(--ink)!important}.bad2{color:var(--bad)!important}.why{list-style:none;padding:0;margin:4px 0 10px;font-size:14px}.why li{padding:5px 0 5px 22px;position:relative;border-top:1px solid var(--edge)}.why li::before{content:"✓";position:absolute;left:2px;color:var(--mute);font-weight:600}.why li.no::before{content:"✕";color:var(--bad)}
+.al{border:1px solid var(--edge);border-left:6px solid var(--warn);border-radius:5px;background:var(--face);padding:8px 10px;margin-bottom:8px;font-size:14px}.al.l1{border-left-color:var(--bad)}.al.l3{border-left-color:var(--note)}.al.over{opacity:.75}.al b{display:block}.al .row{margin-top:6px}.al button{min-height:44px;font-size:14px}
+aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);border-radius:4px}.ck{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px}.ck input{width:20px;height:20px}
+.grid4{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr);gap:6px;margin-top:6px}.grid4 input,.grid4 select,#own input,#own select{min-height:44px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:0 8px;font-size:16px;width:100%}
+[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 34%}aside{border-left:0;border-top:1px solid var(--edge)}#log{max-width:calc(100% - 170px)}h1{width:100%}}
+</style>
+</head>
+<body>
+<header>
+<h1>Harmonia canvas</h1>
+<div class="seg" id="modes" role="group" aria-label="View"><button type="button" data-m="plant">Plant</button><button type="button" data-m="rules">Rules</button></div>
+<div class="seg" id="plants" role="group" aria-label="Plant"></div>
+<button id="play" type="button">Pause</button>
+<label class="in" for="speed">Speed <select id="speed"><option value="1">Real time</option><option value="20">20 times</option><option value="60">60 times</option><option value="240">240 times</option><option value="900">900 times</option></select></label>
+<label class="in" for="fault">Try a fault <select id="fault"></select></label>
+<label class="in" for="look">Look <select id="look"><option value="colour">Colour</option><option value="calm">Calm grey</option></select></label>
+<button id="arrange" type="button" aria-pressed="false">Arrange</button>
+<span class="gap"></span>
+<button id="undo" type="button" disabled>Undo</button><button id="copy" type="button">Copy diagram</button><button id="paste" type="button">Paste diagram</button><button id="reset" type="button">Start over</button>
+</header>
+<main>
+<div id="stage"><svg id="c" tabindex="0" role="application" aria-label="Diagram. Pick a part in the list beside it to change it with the keyboard."></svg>
+<div class="chip" id="when"></div><div class="chip" id="say" role="status" hidden></div><div class="chip" id="log" aria-live="polite"></div>
+<div class="chip" id="zoom"><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zf">Fit</button></div></div>
+<aside id="side"></aside>
+</main>
+<dialog id="full" aria-labelledby="ft"><div class="top"><h2 id="ft"></h2><span id="fw"></span><span class="gap"></span><button type="button" id="fx">Back to the diagram</button></div><div class="tiles" id="tiles"></div><div class="row" id="acts"></div><h3>Latest alarms and events</h3><div id="flog"></div></dialog>
+<dialog id="pd" aria-labelledby="pt"><h2 id="pt">Paste a diagram</h2><p>Paste the text of a diagram copied from here or saved by the desktop app.</p><textarea id="ptext" aria-label="Diagram text"></textarea><p id="perr" role="alert"></p><div class="row"><button type="button" id="pok">Open it</button><button type="button" id="pno">Cancel</button></div></dialog>
+<dialog id="own" aria-labelledby="ot"><h2 id="ot">Define your own equipment</h2><p>Give it the readings it sends and the switches it takes. It becomes a box in Rules and a symbol in Plant.</p>
+<label class="f" for="on">Name<input id="on" placeholder="Borehole pump" maxlength="40"></label><label class="f" for="os">Looks like<select id="os"><option value="pump">Pump</option><option value="blower">Fan or motor</option><option value="valve">Valve</option><option value="tank">Tank</option><option value="vessel">Treatment vessel</option><option value="meter">Meter</option><option value="box" selected>Plain box</option></select></label>
+<h3>Readings, up to 5</h3><div id="oreads"></div><h3>Switches, up to 3</h3><div class="grid4" id="ocmds"></div><p id="oerr" role="alert"></p><div class="row"><button type="button" id="ook">Add it</button><button type="button" id="ono">Cancel</button></div></dialog>
+<script>"use strict";
+{
+/*ENGINE*/
+/*SCENE*/
+/*PLANT*/
+const CATALOG = /*CATALOG*/;
+const TEMPLATES = [/*TEMPLATES*/];
+/*APP*/
+}
+</script>
+</body>
+</html>

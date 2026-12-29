@@ -1,0 +1,202 @@
+const $ = id => document.getElementById(id), svg = $("c"), NS = "http://www.w3.org/2000/svg";
+const C = new Proxy({}, { get: (_, k) => "var(--" + String(k) + ")" });
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* private window */ } } };
+let mode = "plant", plant, looks = {}, itemNo = 1;
+let doc, engine, scene, view = { x: 0, y: 0, z: 1 }, playing = true, past = [], drag = null, dirty = true, owed = 0, lastTime = 0, sayTimer = 0, screenId = null, shownSide = "";
+
+// Reads a diagram from text and keeps only what this page knows, so a bad file can't break it.
+function read(text) {
+  const d = JSON.parse(text); if (!d || d.format !== "harmonia-canvas/1" || !PLANTS[d.plant]) throw new Error("This isn't a Harmonia diagram.");
+  const text2 = (v, n = 60) => String(v ?? "").slice(0, n), types = (Array.isArray(d.types) ? d.types : []).slice(0, 40).filter(t => t && /^own-[\w-]+$/.test(t.id)).map(t => ({ id: t.id, name: text2(t.name) || "Equipment", shape: SHAPES.includes(t.shape) ? t.shape : "box", reads: (t.reads || []).slice(0, 5).map(r => ({ label: text2(r.label, 30) || "reading", type: r.type === "bit" ? "bit" : "num", unit: text2(r.unit, 12), digits: clamp(num(r.digits ?? 1), 0, 4) })), cmds: (t.cmds || []).slice(0, 3).map(c => text2(c, 30)) }));
+  const known = { ...CATALOG.kinds }; for (const t of types) known[t.id] = ownKind(t);
+  const ids = {}, nodes = d.nodes.filter(n => known[n.kind] && /^[\w-]+$/.test(n.id) && !ids[n.id] && (ids[n.id] = n)).map(n => {
+    const set = {}; for (const [k, , v] of known[n.kind].set) set[k] = n.set?.[k] ?? v; return { id: n.id, kind: n.kind, x: +n.x || 0, y: +n.y || 0, title: String(n.title ?? known[n.kind].name), set };
+  });
+  const out = { format: d.format, name: String(d.name || "Diagram"), plant: d.plant, step: d.plant === "water" ? 20 : 1, speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, view: readView(d.view ?? TEMPLATES.find(t => t.plant === d.plant).view, nodes) };
+  const e = new Engine(out, CATALOG);
+  for (const w of d.wires) { const a = String(w[0]), b = String(w[1]); if (!bad(e, out, a, b)) { out.wires.push([a, b]); e.compile(); } }
+  return out;
+}
+// Keeps equipment whose kind this page can draw, and pipes that join two of them.
+function readView(v, nodes) {
+  const has2 = id => nodes.some(n => n.id === id), items = [], str = (x, n = 60) => (x === undefined ? undefined : String(x).slice(0, n));
+  for (const i of v?.items ?? []) {
+    if (!i || !/^[\w-]+$/.test(i.id) || items.some(q => q.id === i.id) || !(SIZE[i.type] || i.type === "own") || i.type === "own" && !has2(i.node)) continue;
+    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts"]) if (typeof i[k] === "string" && /^[\w.-]+$/.test(i[k])) o[k] = i[k];
+    for (const k of ["run", "min", "max", "lo", "hi", "stir", "slurry"]) if (i[k] !== undefined && i[k] !== "") o[k] = num(i[k]); if (Array.isArray(i.alarms)) o.alarms = i.alarms.map(String); items.push(o);
+  }
+  const ok = e => typeof e === "string" && /^[\w-]+\.[lrtb]$/.test(e) && items.some(i => i.id === e.split(".")[0]);
+  return { items, pipes: (v?.pipes ?? []).filter(p => p && ok(p.a) && ok(p.b)).map(p => ({ a: p.a, b: p.b, kind: KINDS[p.kind] ? p.kind : "water", flow: (p.flow ?? []).map(String) })) };
+}
+const KINDS = { water: "Water", power: "Power", air: "Air", lime: "Lime or powder", slurry: "Slurry" };
+// Why two ports can't be joined, or an empty string when they can.
+function bad(e, d, a, b) {
+  const [i, p] = a.split("."), [j, q] = b.split("."), m = d.nodes.find(n => n.id === i), n = d.nodes.find(x => x.id === j), o = m && e.cat[m.kind].out[+p], k = n && e.cat[n.kind].in[+q];
+  if (!o || !k) return "Those two don't join."; if (k[1] !== "any" && k[1] !== o[1]) return k[1] === "bit" ? "That input takes on or off, not a number." : "That input takes a number, not on or off.";
+  return e.loops(i, j) ? "That would make a loop." : "";
+}
+const snap = () => JSON.stringify([doc.nodes, doc.wires, doc.view, doc.types]);
+const save = () => store.set("harmonia:" + doc.plant, JSON.stringify(doc));
+const keep = () => { past.push(snap()); if (past.length > 60) past.shift(); $("undo").disabled = false; };
+const changed = () => { engine.compile(); save(); dirty = true; shownSide = ""; };
+function say(t) { $("say").textContent = t; $("say").hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $("say").hidden = true; }, 3500); }
+
+function open(d) {
+  doc = d; engine = new Engine(doc, CATALOG); for (let i = 0; i < doc.warm / doc.step; i++) engine.step(doc.step); engine.log = []; engine.alarms = engine.alarms.filter(a => a.active);
+  scene = new Scene(engine); plant = new PlantView(engine); plant.plotter = scene; plant.arrange = $("arrange").getAttribute("aria-pressed") === "true"; looks = {}; past = []; $("undo").disabled = true; owed = 0; shownSide = "";
+  $("fault").innerHTML = ""; for (const [v, t] of PLANTS[doc.plant].faults) $("fault").add(new Option(t, v)); $("speed").value = String(doc.speed);
+  for (const b of $("plants").children) b.setAttribute("aria-pressed", String(b.dataset.p === doc.plant)); store.set("harmonia:last", doc.plant); frame(); dirty = true;
+}
+const template = p => read(JSON.stringify(TEMPLATES.find(t => t.plant === p)));
+function load(p) { let d = null; try { const t = store.get("harmonia:" + p); if (t) d = read(t); } catch { d = null; } open(d || template(p)); }
+function frame() { const [a, b, c, d] = (mode === "plant" ? plant : scene).bounds(), w = svg.clientWidth || 900, h = svg.clientHeight || 600, full = Math.min(w / (c - a + 60), (h - 70) / (d - b + 40)); view.z = clamp(full, 0.55, 1.2); view.x = full < 0.55 ? 16 - a * view.z : (w - (c - a) * view.z) / 2 - a * view.z; view.y = 54 - b * view.z; dirty = true; }
+
+for (const t of TEMPLATES) { const b = document.createElement("button"); b.type = "button"; b.textContent = t.name; b.dataset.p = t.plant; b.onclick = () => load(t.plant); $("plants").append(b); }
+
+function paint() {
+  const p = new SvgPainter(), w = svg.clientWidth, h = svg.clientHeight, z = view.z, g = 24 * z; if (mode === "plant") plant.draw(p, C, still.matches ? 0 : playing ? performance.now() : 0); else scene.draw(p, C);
+  svg.innerHTML = `<defs><pattern id="dots" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="2" cy="2" r="1.3" fill="var(--dots)"/></pattern></defs>${mode === "plant" && !plant.arrange ? "" : `<rect width="${w}" height="${h}" fill="url(#dots)"/>`}<g transform="translate(${view.x} ${view.y}) scale(${z})">${p}</g>`;
+  const day = Math.floor(engine.t / 86400) + 1; $("when").textContent = "Day " + day + ", " + clock(engine.t) + ". Simulated readings, no plant is connected.";
+  const latest = engine.log.slice(0, 3); $("log").hidden = !latest.length || mode === "plant" && !plant.sel && !plant.arrange; $("log").replaceChildren(list(latest)); side(); if (screenId) full();
+}
+function list(rows) { const u = document.createElement("ul"); for (const r of rows) { const l = document.createElement("li"); l.textContent = clock(r.t) + "  " + r.text; if (r.bad) l.className = "bad"; u.append(l); } return u; }
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+
+// The panel shows the parts you can add, or the settings of the picked part.
+function side() {
+  if (mode === "plant") { plantSide(); return; }
+  const n = scene.sel && scene.node(scene.sel), key = doc.plant + (n ? n.id : "") + doc.nodes.length; if (key === shownSide) return; shownSide = key; const s = $("side"); s.replaceChildren();
+  const pickF = el("label", "Pick a part", "f"), pick = el("select"); pick.id = "pick"; pick.add(new Option("None", "")); for (const m of doc.nodes) pick.add(new Option(m.title, m.id)); pick.value = n ? n.id : ""; pick.onchange = () => { scene.sel = pick.value || null; scene.wire = null; dirty = true; }; pickF.append(pick);
+  if (!n) {
+    s.append(el("h2", "Add a part"), el("p", "Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them."));
+    for (const grp of [...CATALOG.groups, "Equipment"]) { s.append(el("h3", grp === "Equipment" ? "Your own equipment" : grp)); if (grp === "Equipment") { const b = el("button", "Define new equipment", "part"); b.type = "button"; b.style.setProperty("--g", "var(--Equipment)"); b.onclick = defineOwn; s.append(b); } for (const [k, d] of Object.entries(engine.cat)) if (d.group === grp) { const b = el("button", d.name, "part"); b.type = "button"; b.style.setProperty("--g", "var(--" + grp + ")"); b.append(el("small", d.about)); b.onclick = () => add(k); s.append(b); } }
+    s.append(pickF); return;
+  }
+  const k = scene.kind(n); s.append(el("h2", k.name), el("p", k.about + "."), pickF);
+  const field = (label, value, id, on) => { const f = el("label", label, "f"), i = el("input"); i.id = id; i.value = value; i.oninput = () => { on(i.value); save(); dirty = true; }; i.onfocus = keep; f.append(i); s.append(f); };
+  field("Name", n.title, "f-title", v => { n.title = v; });
+  for (const [key2, label, dflt] of k.set) field(label, n.set[key2], "f-" + key2, v => { n.set[key2] = typeof dflt === "number" && v.trim() !== "" && !isNaN(+v) ? +v : v; });
+  const r = el("div", "", "row"), del = el("button", "Remove"), more = el("button", "Add another part"); del.type = more.type = "button"; del.onclick = remove; more.onclick = () => { scene.sel = null; dirty = true; }; r.append(more, del); s.append(r);
+}
+// The nearest empty place to the middle of a view, so that a new part doesn't land on top of another.
+function room(which, w, h, taken) {
+  const v = mode === which ? view : looks[which] ?? { x: 0, y: 0, z: 1 }, mx = Math.round(((svg.clientWidth / 2 - v.x) / v.z - w / 2) / 4) * 4, my = Math.round(((svg.clientHeight / 2 - v.y) / v.z - h / 2) / 4) * 4;
+  const free = (x, y) => taken.every(([a, b, c, d]) => x + w + 20 < a || a + c + 20 < x || y + h + 20 < b || b + d + 20 < y);
+  for (let r = 0; r < 60; r++) for (let q = 0; q < Math.max(1, r * 8); q++) { const u = q / Math.max(1, r * 8) * Math.PI * 2, x = mx + Math.round(Math.cos(u) * r * 9) * 4, y = my + Math.round(Math.sin(u) * r * 7) * 4; if (free(x, y)) return [x, y]; }
+  return [mx, my];
+}
+function add(kind) {
+  keep(); const k = engine.cat[kind], set = {}; for (const [a, , v] of k.set) set[a] = v; let i = 1; while (doc.nodes.some(n => n.id === kind + i)) i++;
+  const [x, y] = room("rules", k.w, k.h, doc.nodes.map(n => [n.x, n.y, scene.kind(n).w, scene.tall(n)]));
+  doc.nodes.push({ id: kind + i, kind, x, y, title: k.name, set }); scene.sel = kind + i; if (k.own) addItem("own", { node: kind + i, label: k.name }, false); changed(); return kind + i;
+}
+function remove() {
+  if (scene.wire) { keep(); doc.wires = doc.wires.filter(w => w !== scene.wire); scene.wire = null; changed(); return; }
+  if (!scene.sel) return; keep(); const id = scene.sel; doc.nodes = doc.nodes.filter(n => n.id !== id); doc.wires = doc.wires.filter(w => w[0].split(".")[0] !== id && w[1].split(".")[0] !== id); scene.sel = null; dropItems(i => i.type === "own" && i.node === id); changed();
+}
+function dropItems(test) { const gone = doc.view.items.filter(test).map(i => i.id); doc.view.items = doc.view.items.filter(i => !gone.includes(i.id)); doc.view.pipes = doc.view.pipes.filter(p => !gone.includes(p.a.split(".")[0]) && !gone.includes(p.b.split(".")[0])); for (const p of doc.view.pipes) p.flow = p.flow.filter(f => !gone.includes(f.replace("!", ""))); }
+function undo() { const p = past.pop(); if (!p) return; [doc.nodes, doc.wires, doc.view, doc.types] = JSON.parse(p); scene.sel = scene.wire = plant.sel = plant.pipe = null; $("undo").disabled = !past.length; changed(); }
+function push(n) {
+  if (n.kind === "entry") { keep(); if (num(n.set.auto)) n.set.auto = 0; else { n.set.auto = 1; engine.press(n.id); } shownSide = ""; save(); }
+  else if (n.kind === "toggle") { keep(); n.set.on = num(n.set.on) ? 0 : 1; shownSide = ""; save(); }
+  else if (n.kind === "screen") { screenId = n.id; full(true); $("full").showModal(); }
+  else engine.press(n.id);
+  dirty = true;
+}
+
+/*PLANTSIDE*/
+// Pointer work: drag parts, pull wires, slide numbers, or move the canvas.
+const spot = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left - view.x) / view.z, (ev.clientY - r.top - view.y) / view.z]; }, fingers = new Map();
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button > 1) return; svg.focus({ preventScroll: true }); svg.setPointerCapture(ev.pointerId); fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { what: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; scene.pull = null; return; }
+  if (mode === "plant") { plantDown(ev); dirty = true; return; }
+  const [x, y] = spot(ev), h = ev.button === 1 ? null : scene.hit(x, y); scene.wire = null;
+  if (!h) { scene.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
+  else if (h.what === "wire") { scene.sel = null; scene.wire = h.w; drag = null; }
+  else if (h.what === "button") { push(h.n); drag = null; }
+  else if (h.what === "slide") { keep(); scene.sel = h.n.id; drag = { what: "slide", n: h.n }; slide(x); }
+  else if (h.what === "out") { drag = { what: "pull", end: h.n.id + "." + h.i }; scene.pull = { from: "out", a: outPort(h.n, h.i, scene.kind(h.n)), b: [x, y] }; }
+  else if (h.what === "in") {
+    const end = h.n.id + "." + h.i, w = doc.wires.find(q => q[1] === end);
+    if (w) { keep(); doc.wires = doc.wires.filter(q => q !== w); changed(); const [i, p] = w[0].split("."), m = scene.node(i); drag = { what: "pull", end: w[0], kept: true }; scene.pull = { from: "out", a: outPort(m, +p, scene.kind(m)), b: [x, y] }; }
+    else { drag = { what: "pull", end, back: true }; scene.pull = { from: "in", a: inPort(h.n, h.i), b: [x, y] }; }
+  } else { scene.sel = h.n.id; drag = { what: "node", n: h.n, x: x - h.n.x, y: y - h.n.y, moved: false }; const i = doc.nodes.indexOf(h.n); doc.nodes.push(...doc.nodes.splice(i, 1)); }
+  dirty = true;
+});
+function slide(x) { const n = drag.n, t = scene.track(n), a = num(n.set.min), b = num(n.set.max), d = clamp(num(n.set.digits), 0, 4); n.set.value = +(a + clamp((x - t.x) / t.w, 0, 1) * (b - a)).toFixed(d); shownSide = ""; }
+svg.addEventListener("pointermove", ev => {
+  if (fingers.has(ev.pointerId)) fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  const [x, y] = spot(ev);
+  if (!drag && mode === "plant") { const h = plant.hit(x, y); svg.style.cursor = !h ? "grab" : plant.arrange && h.what === "item" ? "move" : h.what === "side" ? "crosshair" : "pointer"; return; }
+  if (!drag) { const h = scene.hit(x, y); svg.style.cursor = !h ? "grab" : h.what === "node" ? "move" : h.what === "in" || h.what === "out" ? "crosshair" : "pointer"; return; }
+  if (drag.what === "pan") { view.x = ev.clientX - drag.x; view.y = ev.clientY - drag.y; }
+  else if (drag.what === "pinch" && fingers.size === 2) { const [a, b] = [...fingers.values()]; zoom(drag.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d / view.z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+  else if (drag.what === "node") { if (!drag.moved) { keep(); drag.moved = true; } drag.n.x = Math.round((x - drag.x) / 4) * 4; drag.n.y = Math.round((y - drag.y) / 4) * 4; }
+  else if (drag.what === "equip") { if (!drag.moved) { keep(); drag.moved = true; } drag.it.x = Math.round((x - drag.x) / 4) * 4; drag.it.y = Math.round((y - drag.y) / 4) * 4; }
+  else if (drag.what === "pipe") plant.pull.b = [x, y];
+  else if (drag.what === "slide") slide(x); else if (drag.what === "pull") scene.pull.b = [x, y];
+  dirty = true;
+});
+function up(ev) {
+  fingers.delete(ev.pointerId); if (!drag) return; const d = drag; drag = null;
+  if (d.what === "pull") {
+    scene.pull = null; const [x, y] = spot(ev), h = scene.hit(x, y);
+    if (h && h.what === (d.back ? "out" : "in")) { const a = d.back ? h.n.id + "." + h.i : d.end, b = d.back ? d.end : h.n.id + "." + h.i, why = bad(engine, doc, a, b); if (why) say(why); else { if (!d.kept) keep(); doc.wires = doc.wires.filter(w => w[1] !== b); doc.wires.push([a, b]); changed(); } }
+  }
+  if (d.what === "pipe") { plant.pull = null; const [x, y] = spot(ev), h = plant.hit(x, y); if (h?.what === "side" && h.it.id !== d.from.split(".")[0]) { keep(); const m = [d.from.split(".")[0], h.it.id].filter(i => MACHINES.includes(plant.item(i).type)); plant.pipe = { a: d.from, b: h.it.id + "." + h.s, kind: "water", flow: m }; doc.view.pipes.push(plant.pipe); plant.sel = null; shownSide = ""; save(); } else say("Drop it on another blue dot to join the two."); }
+  if (d.what === "node" && d.moved || d.what === "slide" || d.what === "equip" && d.moved) save(); dirty = true;
+}
+svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+function zoom(f, cx, cy) { const r = svg.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, z = clamp(view.z * f, 0.2, 2.5), q = z / view.z; view.x = px - (px - view.x) * q; view.y = py - (py - view.y) * q; view.z = z; dirty = true; }
+svg.addEventListener("wheel", ev => { ev.preventDefault(); if (ev.ctrlKey || !ev.deltaX && Math.abs(ev.deltaY) >= 40 || ev.metaKey) zoom(Math.exp(-ev.deltaY * 0.0016), ev.clientX, ev.clientY); else { view.x -= ev.deltaX; view.y -= ev.deltaY; dirty = true; } }, { passive: false });
+const mid = f => { const r = svg.getBoundingClientRect(); zoom(f, r.left + r.width / 2, r.top + r.height / 2); }; $("zi").onclick = () => mid(1.25); $("zo").onclick = () => mid(0.8); $("zf").onclick = frame;
+svg.addEventListener("keydown", ev => {
+  if (mode === "plant") { const it = plant.sel && plant.item(plant.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key]; if (k && it && plant.arrange) { keep(); it.x += k[0]; it.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if ((ev.key === "Delete" || ev.key === "Backspace") && plant.arrange) removeItem(); else if (ev.key === "Escape") plant.sel = plant.pipe = null; else return; ev.preventDefault(); dirty = true; return; }
+  const n = scene.sel && scene.node(scene.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key];
+  if (k && n) { keep(); n.x += k[0]; n.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if (ev.key === "Delete" || ev.key === "Backspace") remove(); else if (ev.key === "Escape") scene.sel = scene.wire = null; else if ((ev.key === "Enter" || ev.key === " ") && n && scene.button(n)) push(n); else return;
+  ev.preventDefault(); dirty = true;
+});
+document.addEventListener("keydown", ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(ev.target.tagName)) { ev.preventDefault(); undo(); } });
+
+$("undo").onclick = undo; $("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Run"; };
+$("speed").onchange = ev => { doc.speed = +ev.target.value; save(); }; $("fault").onchange = ev => { engine.plant.setFault(ev.target.value); dirty = true; };
+$("reset").onclick = () => { store.set("harmonia:before", JSON.stringify(doc)); store.del("harmonia:" + doc.plant); const old = snap(); open(template(doc.plant)); past = [old]; $("undo").disabled = false; say("Back to the first diagram. Undo brings yours back."); };
+$("copy").onclick = () => { const t = JSON.stringify(doc, null, 1); navigator.clipboard.writeText(t).then(() => say("Copied. Save it as a .json file for the desktop app.")).catch(() => { $("ptext").value = t; $("perr").textContent = "Your browser blocked the copy. Select the text above and copy it."; $("pd").showModal(); $("ptext").select(); }); };
+$("paste").onclick = () => { $("ptext").value = ""; $("perr").textContent = ""; $("pd").showModal(); }; $("pno").onclick = () => $("pd").close();
+$("pok").onclick = () => { try { open(read($("ptext").value)); save(); $("pd").close(); } catch (e) { $("perr").textContent = e instanceof SyntaxError ? "That text isn't a complete diagram." : e.message; } };
+
+// The operator screen, full size.
+function full(fresh) {
+  const n = scene.node(screenId); if (!n) { screenId = null; $("full").close(); return; } const s = engine.st[n.id], ins = engine.inp[n.id] || [];
+  $("ft").textContent = n.title; $("fw").textContent = doc.name + ", " + clock(engine.t);
+  const T = $("tiles"); T.replaceChildren();
+  for (let i = 0; i < 8; i++) {
+    const q = scene.source(n, i); if (!q) continue; const v = ins[i], src = scene.node(engine.src[n.id][i][0]), alarm = src.kind === "alarm" && v === 1, t = el("div", "", "tile" + (!has(v) || alarm ? " bad" : q.type === "bit" && v ? " on" : "")), b = el("b"); t.append(el("span", q.title));
+    if (!has(v)) b.textContent = "No data"; else if (q.type === "bit") b.textContent = alarm ? "Ringing" : src.kind === "alarm" ? "Quiet" : v ? "On" : "Off"; else { b.textContent = fmt(v, q.digits) + " "; b.append(el("small", q.unit)); }
+    t.append(b); if (q.type === "num") { const g = document.createElementNS(NS, "svg"), p = new SvgPainter(); g.setAttribute("viewBox", "0 0 240 52"); g.setAttribute("preserveAspectRatio", "none"); scene.spark(p, "var(--l1)", s.h || [], i, 0, 3, 240, 46); g.innerHTML = p.toString(); t.append(g); } T.append(t);
+  }
+  const A = $("acts"), list2 = doc.nodes.filter(m => m.kind === "start" || m.kind === "entry"), sig = list2.map(m => m.id + scene.button(m).label + (engine.inp[m.id]?.[0] ?? "")).join();
+  if (fresh || A.dataset.sig !== sig) { A.dataset.sig = sig; A.replaceChildren(); for (const m of list2) { const b = el("button", m.title + ": " + scene.button(m).label.toLowerCase()); b.type = "button"; b.disabled = m.kind === "start" && !engine.st[m.id].run && engine.inp[m.id]?.[0] !== 1; b.onclick = () => push(m); A.append(b); } }
+  $("flog").replaceChildren(engine.log.length ? list(engine.log.slice(0, 8)) : el("p", "Nothing yet."));
+}
+$("fx").onclick = () => $("full").close(); $("full").addEventListener("close", () => { screenId = null; });
+
+function tick(now) {
+  const gone = Math.min((now - lastTime) / 1000, 0.5);
+  if (gone >= 0.12 || dirty) {
+    if (gone >= 0.12) { lastTime = now; if (playing) { owed += gone * doc.speed / doc.step; let k = Math.min(Math.floor(owed), 1500); owed -= Math.floor(owed); while (k-- > 0) engine.step(doc.step); dirty = true; } }
+    if (dirty) { dirty = false; paint(); }
+  }
+  if (playing) { svg.style.setProperty("--d", String(-(now / 40) % 17)); svg.style.setProperty("--f", String(-(now / 45) % 22)); } // the live wires and pipes run
+  requestAnimationFrame(tick);
+}
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const sized = new ResizeObserver(() => { dirty = true; }); sized.observe(svg);
+for (const b of $("modes").children) b.onclick = () => show(b.dataset.m);
+function show(m) { if (mode !== m) { looks[mode] = view; mode = m; view = looks[m] ?? { x: 0, y: 0, z: 1 }; if (!looks[m]) frame(); } for (const b of $("modes").children) b.setAttribute("aria-pressed", String(b.dataset.m === m)); $("arrange").hidden = $("look").parentElement.hidden = m !== "plant"; svg.setAttribute("aria-label", m === "plant" ? "Plant screen. Pick equipment in the list beside it to see its details with the keyboard." : "Rules diagram. Pick a part in the list beside it to change it with the keyboard."); store.set("harmonia:mode", m); shownSide = ""; dirty = true; }
+$("arrange").onclick = () => { plant.arrange = !plant.arrange; $("arrange").setAttribute("aria-pressed", String(plant.arrange)); $("arrange").textContent = plant.arrange ? "Done arranging" : "Arrange"; plant.sel = plant.pipe = null; shownSide = ""; dirty = true; };
+const paintLook = v => { document.documentElement.dataset.look = v; $("look").value = v; store.set("harmonia:look", v); dirty = true; }; $("look").onchange = ev => paintLook(ev.target.value); paintLook(store.get("harmonia:look") === "calm" ? "calm" : "colour");
+// #leach or #water at the end of the address opens that plant.
+const named = () => TEMPLATES.find(t => "#" + t.plant === location.hash)?.plant; window.addEventListener("hashchange", () => { if (named()) load(named()); });
+load(named() || TEMPLATES.find(t => t.plant === store.get("harmonia:last"))?.plant || "water"); show(store.get("harmonia:mode") === "rules" ? "rules" : "plant"); requestAnimationFrame(tick);

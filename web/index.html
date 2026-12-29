@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harmonia canvas</title>
+<meta name="claude:search" content="A plant screen and a rules canvas for small plants. The plant view shows pumps, valves, tanks and pipes moving with simulated readings, with alarms and details for each machine. The rules view joins readings, limits, plots and commands with wires, in the style of Grasshopper. It has a solar and water plant and a leach tank, and a person can add their own equipment. Also called a SCADA or HMI mimic screen editor.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#d3d8d2,#171b1a);--panel:light-dark(#f4f5f2,#222827);--ground:light-dark(#e3e6e1,#161a19);--face:light-dark(#fbfbf9,#29302e);--edge:light-dark(#a9b0aa,#49524f);
+--ink:light-dark(#1d2422,#eef1ee);--mute:light-dark(#55605c,#a9b4b0);--onHead:#fff;--pick:light-dark(#0b6bcb,#6db3ff);--num:light-dark(#3f4b49,#c3ccc8);
+--on:light-dark(#d97a00,#f59a23);--idle:light-dark(#8f9b95,#66716d);--off:light-dark(#bcc4be,#3f4946);--bad:light-dark(#c1121f,#ff6b6b);--badSoft:light-dark(#fde9e7,#4a2222);--wireEdge:light-dark(#3f4b49,#c3ccc8);
+--water:light-dark(#2e7fa8,#3f94bf);--grid:light-dark(#cdd3cd,#323a38);--btn:light-dark(#eceee9,#38413e);--headBtn:light-dark(#5a6461,#5a6461);--dots:light-dark(#bfc6bf,#262c2a);
+--l1:light-dark(#0f5e8c,#6fbdf0);--l2:light-dark(#b4500a,#ffa65c);--l3:light-dark(#5a3d8a,#c3a6f5);--Readings:light-dark(#1f5f66,#2a727a);--Rules:light-dark(#7a5a12,#80601a);--Screens:light-dark(#2e3633,#4a5451);--Actions:light-dark(#3a4f86,#46609f);--Equipment:light-dark(#6b3f5e,#7f4d70);
+--steel:light-dark(#c3cacc,#56626a);--steelDark:light-dark(#59646a,#aab6bc);--shine:light-dark(#fff,#e6eef2);--run:light-dark(#2f9e44,#37b24d);--stop:light-dark(#8b9498,#707c82);--power:light-dark(#f2b01e,#f2b93b);--lime:light-dark(#d9cfae,#b8ad88);--air:light-dark(#8fc7de,#6fb0ca);--slurry:light-dark(#a77b4b,#a57a4c);--pipe:light-dark(#aab3b5,#3c464a);--solar:light-dark(#1f4e79,#2f6ba3);--roof:light-dark(#a4492f,#b9583c);--wall:light-dark(#efe6d6,#8c8475);--good:light-dark(#9ccf9f,#3f7d4a);--warn:light-dark(#f08c00,#ffa726);--note:light-dark(#1971c2,#4dabf7)}
+:root[data-look=calm]{--steel:light-dark(#cfd4d0,#4d5754);--steelDark:light-dark(#6d7773,#9aa5a1);--run:light-dark(#f7f8f6,#e4e9e6);--stop:light-dark(#858e8a,#6a7571);--power:light-dark(#7b817c,#a3aca7);--lime:light-dark(#c4c6be,#7c807a);--air:light-dark(#b4c0c2,#75868a);--slurry:light-dark(#9b968c,#7b766d);--pipe:light-dark(#b4bcb6,#39423f);--solar:light-dark(#75827f,#66736f);--roof:light-dark(#9aa39e,#66716d);--wall:light-dark(#e4e7e2,#5a6461);--good:light-dark(#b9c6cc,#4e6068);--water:light-dark(#7f9aa6,#5f7c89)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "IBM Plex Sans",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{background:var(--panel);border-bottom:1px solid var(--edge);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px 14px}
+h1{font-size:19px;margin:0 6px 0 0;font-weight:600}h2{font-size:16px;margin:0 0 6px}h3{font-size:14px;margin:14px 0 4px;color:var(--mute);font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select{min-height:40px;border:1px solid var(--edge);background:var(--face);border-radius:5px;padding:0 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--pick);outline-offset:1px}button:disabled{opacity:.45;cursor:default}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:5px 0 0 5px;margin:0}.seg button:last-child{border-radius:0 5px 5px 0}.seg [aria-pressed=true]{background:var(--Screens);color:#fff;border-color:var(--Screens)}
+label.in{display:flex;align-items:center;gap:6px;font-size:14px}.gap{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 292px;min-height:0}
+#stage{position:relative;overflow:hidden;min-height:0}
+#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
+.live{stroke-dasharray:10 7;stroke-dashoffset:var(--d,0)}.flow{stroke-dasharray:10 12;stroke-dashoffset:var(--f,0)}
+@media(prefers-reduced-motion:reduce){.live{stroke-dasharray:none}.flow{stroke-dashoffset:0}}
+.chip{position:absolute;background:var(--panel);border:1px solid var(--edge);border-radius:5px;padding:6px 10px;font-size:14px}
+#when{left:12px;top:12px}#zoom{right:12px;bottom:12px;display:flex;padding:0;overflow:hidden}#zoom button{border:0;border-radius:0;min-width:44px;min-height:44px;font-size:18px}#zoom button+button{border-left:1px solid var(--edge)}
+#log{left:12px;bottom:12px;max-width:min(440px,calc(100% - 190px))}#log ul{list-style:none;margin:0;padding:0}#log li.bad{color:var(--bad);font-weight:600}
+#say{left:50%;top:12px;transform:translateX(-50%);background:var(--Screens);color:#fff;max-width:80%}
+aside{background:var(--panel);border-left:1px solid var(--edge);overflow:auto;padding:14px;min-height:0}
+aside p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.part{display:block;width:100%;text-align:left;margin-bottom:6px;padding:7px 10px 7px 14px;border-left:6px solid var(--g);line-height:1.3}.part small{display:block;color:var(--mute);font-size:13px}
+.f{display:block;font-size:14px;margin:10px 0}.f input,.f select{display:block;width:100%;min-height:44px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:0 10px;margin-top:3px;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+dialog{border:1px solid var(--edge);border-radius:8px;background:var(--panel);color:inherit;padding:18px;width:min(640px,94vw)}dialog::backdrop{background:#0009}textarea{width:100%;height:220px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:8px;font:14px/1.4 ui-monospace,monospace}
+#full{width:min(1180px,96vw);max-height:94vh;overflow:auto;background:var(--bg)}#full .top{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}#full h2{font-size:26px;margin:0}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.tile{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:12px 14px}.tile b{display:block;font-size:34px;line-height:1.15;font-weight:600}.tile b small{font-size:17px;font-weight:400;color:var(--mute)}.tile svg{width:100%;height:52px;display:block;margin-top:6px}.tile.bad{border:2px solid var(--bad)}.tile.bad b{color:var(--bad)}.tile.on b{color:var(--on)}.tile span{font-size:15px;color:var(--mute)}
+.big{font-size:24px;font-weight:600;margin:2px 0;color:var(--ink)!important}.bad2{color:var(--bad)!important}.why{list-style:none;padding:0;margin:4px 0 10px;font-size:14px}.why li{padding:5px 0 5px 22px;position:relative;border-top:1px solid var(--edge)}.why li::before{content:"✓";position:absolute;left:2px;color:var(--mute);font-weight:600}.why li.no::before{content:"✕";color:var(--bad)}
+.al{border:1px solid var(--edge);border-left:6px solid var(--warn);border-radius:5px;background:var(--face);padding:8px 10px;margin-bottom:8px;font-size:14px}.al.l1{border-left-color:var(--bad)}.al.l3{border-left-color:var(--note)}.al.over{opacity:.75}.al b{display:block}.al .row{margin-top:6px}.al button{min-height:44px;font-size:14px}
+aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);border-radius:4px}.ck{display:flex;gap:8px;align-items:center;font-size:14px;min-height:44px}.ck input{width:20px;height:20px}
+.grid4{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr);gap:6px;margin-top:6px}.grid4 input,.grid4 select,#own input,#own select{min-height:44px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:0 8px;font-size:16px;width:100%}
+[hidden]{display:none!important}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 34%}aside{border-left:0;border-top:1px solid var(--edge)}#log{max-width:calc(100% - 170px)}h1{width:100%}}
+</style>
+</head>
+<body>
+<header>
+<h1>Harmonia canvas</h1>
+<div class="seg" id="modes" role="group" aria-label="View"><button type="button" data-m="plant">Plant</button><button type="button" data-m="rules">Rules</button></div>
+<div class="seg" id="plants" role="group" aria-label="Plant"></div>
+<button id="play" type="button">Pause</button>
+<label class="in" for="speed">Speed <select id="speed"><option value="1">Real time</option><option value="20">20 times</option><option value="60">60 times</option><option value="240">240 times</option><option value="900">900 times</option></select></label>
+<label class="in" for="fault">Try a fault <select id="fault"></select></label>
+<label class="in" for="look">Look <select id="look"><option value="colour">Colour</option><option value="calm">Calm grey</option></select></label>
+<button id="arrange" type="button" aria-pressed="false">Arrange</button>
+<span class="gap"></span>
+<button id="undo" type="button" disabled>Undo</button><button id="copy" type="button">Copy diagram</button><button id="paste" type="button">Paste diagram</button><button id="reset" type="button">Start over</button>
+</header>
+<main>
+<div id="stage"><svg id="c" tabindex="0" role="application" aria-label="Diagram. Pick a part in the list beside it to change it with the keyboard."></svg>
+<div class="chip" id="when"></div><div class="chip" id="say" role="status" hidden></div><div class="chip" id="log" aria-live="polite"></div>
+<div class="chip" id="zoom"><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zf">Fit</button></div></div>
+<aside id="side"></aside>
+</main>
+<dialog id="full" aria-labelledby="ft"><div class="top"><h2 id="ft"></h2><span id="fw"></span><span class="gap"></span><button type="button" id="fx">Back to the diagram</button></div><div class="tiles" id="tiles"></div><div class="row" id="acts"></div><h3>Latest alarms and events</h3><div id="flog"></div></dialog>
+<dialog id="pd" aria-labelledby="pt"><h2 id="pt">Paste a diagram</h2><p>Paste the text of a diagram copied from here or saved by the desktop app.</p><textarea id="ptext" aria-label="Diagram text"></textarea><p id="perr" role="alert"></p><div class="row"><button type="button" id="pok">Open it</button><button type="button" id="pno">Cancel</button></div></dialog>
+<dialog id="own" aria-labelledby="ot"><h2 id="ot">Define your own equipment</h2><p>Give it the readings it sends and the switches it takes. It becomes a box in Rules and a symbol in Plant.</p>
+<label class="f" for="on">Name<input id="on" placeholder="Borehole pump" maxlength="40"></label><label class="f" for="os">Looks like<select id="os"><option value="pump">Pump</option><option value="blower">Fan or motor</option><option value="valve">Valve</option><option value="tank">Tank</option><option value="vessel">Treatment vessel</option><option value="meter">Meter</option><option value="box" selected>Plain box</option></select></label>
+<h3>Readings, up to 5</h3><div id="oreads"></div><h3>Switches, up to 3</h3><div class="grid4" id="ocmds"></div><p id="oerr" role="alert"></p><div class="row"><button type="button" id="ook">Add it</button><button type="button" id="ono">Cancel</button></div></dialog>
+<script>"use strict";
+{
+// The rules engine. Same steps, in the same order, as src/Harmonia.Canvas/Engine.cs.
+// A signal is a number, 1 or 0 for on and off, or null when there is no good reading.
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+
+class Noise {
+  constructor(seed) { this.s = seed; }
+  next() { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647 - 0.5; }
+}
+
+// Simulated plants stand in for Rapid SCADA. Channels in the 100s are readings, in the 200s and 300s commands.
+class LeachPlant {
+  constructor() {
+    this.ph = 10.62; this.ox = 5.5; this.cn = 192; this.sph = 10.62; this.sox = 5.5;
+    this.lag = new Array(15).fill(0); this.cmd = {}; this.fault = ""; this.n = new Noise(7); this.val = {}; this.read0(0);
+  }
+  static faults = [["", "Nothing wrong"], ["probe", "pH probe fails"], ["empty", "Lime tank runs empty"], ["blower", "Blower stops working"], ["acid", "Acid gets into the tank"]];
+  setFault(f) { this.fault = f; if (f === "acid") this.ph -= 1.2; }
+  write(ch, v) { this.cmd[ch] = v; }
+  step(dt, t) {
+    const lime = this.cmd[201] === 1 && this.fault !== "empty", air = this.cmd[202] === 1 && this.fault !== "blower";
+    this.lag.push(lime ? 0.03 * Math.max(0, 1 - (this.ph - 10) / 2.5) : 0);
+    this.ph = clamp(this.ph + (this.lag.shift() - (0.0001 + (air ? 0.0004 : 0))) * dt, 6, 12.4);
+    this.ox = Math.max(0, this.ox + ((air ? 0.4 : 0.04) / 60 * (7.2 - this.ox) - 0.35 / 60 * this.ox / (1 + this.ox)) * dt);
+    this.cn = 190 + 7 * Math.sin(t / 5400);
+    this.sph += (this.ph - this.sph) / 12 * dt; this.sox += (this.ox - this.sox) / 25 * dt;
+    this.read0(t);
+  }
+  read0(t) {
+    const n = this.n, v = this.val, on = c => bit(this.cmd[c] === 1);
+    v[211] = on(201); v[212] = this.fault === "blower" ? 0 : on(202); v[213] = on(203); // what the machines report back
+    v[101] = this.fault === "probe" ? null : this.sph + 0.012 * n.next();
+    v[102] = this.sox + 0.03 * n.next();
+    v[103] = this.cn + 1.5 * n.next();
+    v[105] = 81 + 1.4 * Math.sin(t / 1800);
+  }
+  read(ch) { return ch in this.val ? this.val[ch] : null; }
+  hand(ch) { return ch === 101 ? this.ph : ch === 102 ? this.ox : ch === 103 ? this.cn : this.read(ch); }
+}
+
+class WaterPlant {
+  constructor() {
+    this.kwh = 34; this.m3 = 17; this.ntu = 0.6; this.cl = 0.36; this.cmd = {}; this.fault = "";
+    this.n = new Noise(11); this.val = {}; this.kw = 0; this.use = 0; this.step(0, 0);
+  }
+  static faults = [["", "Nothing wrong"], ["mud", "River turns muddy"], ["cloud", "Heavy cloud"], ["sensor", "Cloudiness sensor fails"], ["pump", "River pump won't start"], ["valve", "Fill valve sticks shut"], ["chlorine", "Chlorine runs out"]];
+  setFault(f) { this.fault = f; }
+  write(ch, v) { this.cmd[ch] = v; }
+  step(dt, t) {
+    const h = t / 3600 % 24, c = this.cmd, n = this.n;
+    const sky = this.fault === "cloud" ? 0.1 : 0.82 + 0.1 * Math.sin(t / 7000);
+    this.kw = h > 6.5 && h < 18.7 ? 40 * 0.78 * sky * Math.pow(Math.sin(Math.PI * (h - 6.5) / 12.2), 1.3) : 0;
+    const homes = c[301] === 1 ? 0.8 + 4.4 * Math.exp(-Math.pow((h - 20) / 1.9, 2)) + 1.3 * Math.exp(-Math.pow((h - 6.8) / 1.2, 2)) : 0;
+    const shops = c[302] === 1 && h > 8 && h < 20 ? 2 : 0;
+    const pump = c[303] === 1 && this.fault !== "pump", open = c[304] === 1 && this.fault !== "valve", fill = pump && open;
+    this.use = homes + shops;
+    this.kwh = clamp(this.kwh + (this.kw * 0.95 - (this.use + (pump ? 2.6 : 0) + 0.25) / 0.93) * dt / 3600, 0, 60);
+    const demand = 0.25 + 1.5 * Math.exp(-Math.pow((h - 7.5) / 1.8, 2)) + 1.8 * Math.exp(-Math.pow((h - 18) / 2, 2));
+    this.m3 = clamp(this.m3 + ((fill ? 4 : 0) - demand) * dt / 3600, 0, 25);
+    this.ntu += ((this.fault === "mud" ? 6 : 0.6 + 0.12 * Math.sin(t / 9000)) - this.ntu) * Math.min(1, dt / 900);
+    this.cl += ((this.fault === "chlorine" ? 0.02 : 0.36 + 0.05 * Math.sin(t / 8000)) - this.cl) * Math.min(1, dt / 900);
+    const v = this.val;
+    v[111] = Math.max(0, this.kw * (1 + 0.05 * n.next())); v[112] = this.kwh / 60 * 100; v[113] = Math.max(0, this.use * (1 + 0.06 * n.next()));
+    v[114] = this.m3 / 25 * 100; v[115] = this.fault === "sensor" ? null : Math.max(0, this.ntu + 0.5 * n.next()); v[116] = this.cl;
+    v[401] = bit(c[301] === 1); v[402] = bit(c[302] === 1); v[403] = bit(pump); v[404] = bit(open); // what the machines report back
+  }
+  read(ch) { return ch in this.val ? this.val[ch] : null; }
+  hand(ch) { return ch === 115 ? this.ntu : this.read(ch); }
+}
+
+// Equipment that a person defined in this diagram becomes a kind of part of its own. Its readings come out, its switches go in.
+const SHAPES = ["pump", "valve", "blower", "vessel", "tank", "meter", "box"];
+function ownKind(d) {
+  const set = []; d.reads.forEach((r, j) => set.push(["c" + j, "Channel for " + r.label, 0], ["p" + j, "Pretend value for " + r.label, 0])); d.cmds.forEach((c, j) => set.push(["w" + j, "Command channel for " + c, 0]));
+  return { own: d, group: "Equipment", name: d.name, about: "Your own equipment", w: 206, h: Math.max(84, HEAD0 + 14 + Math.max(d.reads.length, d.cmds.length) * 22 + 6), in: d.cmds.map(c => [c, "bit"]), out: d.reads.map(r => [r.label, r.type]), set };
+}
+const HEAD0 = 26;
+
+const PLANTS = { leach: LeachPlant, water: WaterPlant };
+const has = v => v !== null && v !== undefined;
+const num = v => { const x = parseFloat(v); return isNaN(x) ? 0 : x; };
+const bit = v => (v ? 1 : 0);
+
+class Engine {
+  constructor(doc, catalog) {
+    this.cat = this.base = catalog.kinds; this.doc = doc; this.t = doc.start; this.plant = new PLANTS[doc.plant]();
+    this.st = {}; this.out = {}; this.inp = {}; this.log = []; this.alarms = []; this.watch = {}; this.simulated = true; this.compile();
+  }
+  // Which outputs feed each input, and an order in which every part comes after the parts that feed it.
+  compile() {
+    this.cat = { ...this.base }; for (const d of this.doc.types ?? []) this.cat[d.id] = ownKind(d);
+    const { nodes, wires } = this.doc; this.src = {}; this.wired = {};
+    for (const n of nodes) { this.src[n.id] = this.cat[n.kind].in.map(() => null); this.st[n.id] ??= {}; this.out[n.id] ??= this.cat[n.kind].out.map(() => null); }
+    for (const [a, b] of wires) { const [i, p] = a.split("."), [j, q] = b.split("."); if (this.src[j]) this.src[j][+q] = [i, +p]; }
+    const seen = {}, order = [], visit = n => { if (seen[n.id]) return; seen[n.id] = 1; for (const s of this.src[n.id]) { const m = s && nodes.find(x => x.id === s[0]); if (m) visit(m); } order.push(n); };
+    nodes.forEach(visit); this.order = order;
+    for (const id in this.st) if (!this.src[id]) { delete this.st[id]; delete this.out[id]; delete this.inp[id]; }
+  }
+  // Would a wire from a to b make a loop?
+  loops(a, b) { const seen = {}, up = id => { if (id === b) return true; if (seen[id]) return false; seen[id] = 1; return (this.src[id] || []).some(s => s && up(s[0])); }; return up(a); }
+  step(dt) {
+    this.t += dt; this.plant.step(dt, this.t);
+    for (const n of this.order) {
+      const src = this.src[n.id], ins = src.map(s => (s ? this.out[s[0]]?.[s[1]] ?? null : null));
+      this.inp[n.id] = ins; this.out[n.id] = this.eval(n, ins, src, this.st[n.id], dt);
+    }
+    this.check(dt);
+  }
+  // Is each machine doing what it was asked? One that isn't, for longer than it needs, is an alarm.
+  check(dt) {
+    const own = this.doc.view?.items ?? []; for (const id in this.watch) if (!own.some(i => i.id === id)) { delete this.watch[id]; this.alarms = this.alarms.filter(a => a.key !== "eq." + id); }
+    for (const it of own) {
+      const w = (this.watch[it.id] ??= { bad: "", trend: {} }), [vn, vp] = (it.value || ".").split("."); if (it.value) this.record(w.trend, [this.out[vn]?.[+vp] ?? null], [null], this.doc.plant === "leach" ? 1.5 : 24);
+      const c = it.cmd && this.st[it.cmd], ran = it.run ? this.plant.read(num(it.run)) : null, asked = c ? c.sent : undefined;
+      w.ran = ran; w.asked = asked; const off = it.run && asked !== undefined && has(ran) && (ran === 1) !== (asked === 1);
+      if (!off) { w.since = undefined; if (w.bad) { w.bad = ""; this.clear("eq." + it.id, it.label); } continue; }
+      w.since ??= this.t; if (this.t - w.since < Math.max(15, 2 * dt + 1)) continue;
+      const verb = it.type === "valve" ? (asked ? "failed to open" : "failed to close") : asked ? "failed to start" : "failed to stop";
+      if (w.bad !== verb) { w.bad = verb; this.raise("eq." + it.id, it.label + " " + verb, 1, it.id); }
+    }
+  }
+  // The alarm list: each one is active or over, accepted or not, and can be set aside for a while.
+  raise(key, text, level, from) { this.say("Alarm: " + text, 1); this.alarms = this.alarms.filter(a => a.key !== key); this.alarms.unshift({ key, text, level, from, t: this.t, active: true, seen: false, aside: 0 }); }
+  clear(key, text) { this.say("Cleared: " + text, 0); const a = this.alarms.find(x => x.key === key); if (a) { a.active = false; if (a.seen) this.alarms = this.alarms.filter(x => x !== a); } }
+  accept(key) { const a = this.alarms.find(x => x.key === key); if (!a) return; a.seen = true; this.say("Accepted: " + a.text, 0); if (!a.active) this.alarms = this.alarms.filter(x => x !== a); }
+  setAside(key, hours) { const a = this.alarms.find(x => x.key === key); if (a) { a.aside = this.t + hours * 3600; this.say("Set aside for " + hours + " h: " + a.text, 0); } }
+  live() { return this.alarms.filter(a => a.aside <= this.t).sort((a, b) => a.level - b.level || b.t - a.t); }
+  press(id) { this.st[id].press = 1; }
+  say(text, bad) { this.log.unshift({ t: this.t, text, bad }); if (this.log.length > 60) this.log.pop(); }
+  // Keeps 240 points for a plot. A short pulse between two points still shows, because "on" is remembered until the next one.
+  record(s, ins, src, hours) {
+    const every = Math.max(num(hours), 0.05) * 3600 / 240;
+    if (s.every !== every || s.width !== ins.length) { s.every = every; s.width = ins.length; s.h = []; s.last = -1e18; s.seen = ins.map(() => 0); }
+    ins.forEach((v, j) => { if (v === 1) s.seen[j] = 1; });
+    if (this.t - s.last >= every) {
+      s.last = this.t; s.h.push([this.t, ...ins.map((v, j) => (src[j] && this.type(src[j]) === "bit" && has(v) ? s.seen[j] : v))]); s.seen = ins.map(() => 0); if (s.h.length > 241) s.h.shift();
+    }
+  }
+  type([id, p]) { return this.cat[this.doc.nodes.find(x => x.id === id).kind].out[p][1]; }
+  // Unit and decimals of an output.
+  unit(id, p) { const m = this.doc.nodes.find(x => x.id === id), d = this.cat[m.kind].own?.reads[p]; return d ? { unit: d.unit || "", digits: d.digits ?? 1 } : { unit: m.set.unit || "", digits: num(m.set.digits ?? 1) }; }
+  eval(n, i, src, s, dt) {
+    const g = n.set, t = this.t, v = i[0], pressed = s.press === 1, own = this.cat[n.kind].own; s.press = 0;
+    if (own) {
+      own.cmds.forEach((c, j) => { if (src[j]) this.plant.write(num(g["w" + j]), i[j] === 1 ? 1 : 0); });
+      return own.reads.map((r, j) => { const x = this.simulated ? num(g["p" + j]) : this.plant.read(num(g["c" + j])); return r.type === "bit" && has(x) ? bit(x !== 0) : x; }); // a simulated plant doesn't know this equipment
+    }
+    switch (n.kind) {
+      case "reading": return [this.plant.read(num(g.channel))];
+      case "number": return [num(g.value)];
+      case "toggle": return [bit(num(g.on))];
+      case "entry": {
+        const gap = num(g.every) * 3600, h = t / 3600 % 24, shift = h >= num(g.from) && h < num(g.to);
+        if (pressed || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
+        const fresh = s.at !== undefined && t - s.at <= gap + 600;
+        s.due = s.at === undefined ? 0 : gap - (t - s.at);
+        return [s.val ?? null, bit(fresh), bit(!fresh)];
+      }
+      case "range": { const ok = has(v) && v >= num(g.lo) && v <= num(g.hi); return [bit(ok), bit(!ok && src[0])]; }
+      case "switch":
+        if (!has(v)) s.on = 0;
+        else if (num(g.on) <= num(g.off)) { if (v < num(g.on)) s.on = 1; else if (v > num(g.off)) s.on = 0; }
+        else if (v > num(g.on)) s.on = 1; else if (v < num(g.off)) s.on = 0;
+        return [s.on ?? 0];
+      case "dose": {
+        s.ph ??= 0; s.n ??= 0; s.since ??= t; s.fault ??= 0;
+        if (pressed) { s.fault = 0; s.n = 0; s.ph = 0; }
+        const may = !src[1] || i[1] === 1;
+        if (!has(v) || !may || s.fault || v > num(g.max)) { if (!s.fault) s.n = 0; s.ph = 0; s.say = s.fault ? "Gave up. Check the pump" : !has(v) ? "No reading, so no dosing" : may ? "Too high, so no dosing" : "Not allowed now"; return [0, s.fault]; }
+        if (s.ph === 0) { if (v < num(g.below)) { s.ph = 1; s.since = t; s.n = 1; } }
+        else if (s.ph === 1) { if (t - s.since >= num(g.pulse)) { s.ph = 2; s.since = t; } }
+        else if (t - s.since >= num(g.wait)) {
+          if (v >= num(g.until)) { s.ph = 0; s.n = 0; }
+          else if (s.n >= num(g.tries)) { s.fault = 1; s.ph = 0; }
+          else { s.ph = 1; s.since = t; s.n++; }
+        }
+        s.say = s.fault ? "Gave up. Check the pump" : s.ph === 1 ? "Dosing now, dose " + s.n : s.ph === 2 ? "Waiting, " + Math.max(0, Math.round(num(g.wait) - (t - s.since))) + " s left" : "Holding, no dose needed";
+        return [bit(s.ph === 1), s.fault];
+      }
+      case "hold": {
+        const w = v === 1 ? 1 : 0; s.o ??= 0; s.since ??= -1e18;
+        if (w !== s.o && t - s.since >= num(g.min) * 60) { s.o = w; s.since = t; }
+        s.left = Math.max(0, num(g.min) * 60 - (t - s.since)); return [s.o];
+      }
+      case "all": { let k = 0, ok = true; src.forEach((w, j) => { if (w) { k++; if (i[j] !== 1) ok = false; } }); return [bit(k > 0 && ok)]; }
+      case "any": return [bit(i.some(x => x === 1))];
+      case "not": return [has(v) ? bit(v !== 1) : null];
+      case "maths": {
+        if (!has(v) || !has(i[1])) return [null];
+        const b = i[1]; return [g.op === "+" ? v + b : g.op === "*" ? v * b : g.op === "/" ? (b === 0 ? null : v / b) : v - b];
+      }
+      case "start": {
+        const ok = v === 1, day = Math.floor((t / 3600 - num(g.at)) / 24); s.run ??= 0; s.day ??= day;
+        if (!ok && s.run) { s.run = 0; this.say(n.title + ": stopped, and waits for a person", 0); }
+        if (day > s.day) { s.day = day; s.want = bit(num(g.auto) === 1); }
+        if (s.want && (t / 3600 - num(g.at)) % 24 > 8) s.want = 0;
+        if (pressed) { s.want = 0; s.run = s.run ? 0 : bit(ok); } else if (s.want && ok) { s.run = 1; s.want = 0; }
+        return [s.run];
+      }
+      case "shed": {
+        s.on ??= [1, 1, 1]; const b = num(g.back), lim = [num(g.pumps), num(g.shops), num(g.homes)];
+        // With no battery reading the pumps and shops go off, and the homes stay as they were.
+        lim.forEach((l, j) => {
+          const was = s.on[j]; if (!has(v)) { if (j < 2) s.on[j] = 0; } else if (v < l) s.on[j] = 0; else if (v >= l + b) s.on[j] = 1;
+          if (was !== s.on[j]) this.say(["Pumps", "Shops", "Homes"][j] + (s.on[j] ? " have power again" : " lose power, battery is low"), s.on[j] ? 0 : 1);
+        });
+        return s.on.slice();
+      }
+      case "plot": case "screen": this.record(s, i, src, g.hours); return [];
+      case "command": if (src[0]) { const w = v === 1 && !num(g.held) ? 1 : 0; if (s.sent !== w) { s.sent = w; s.n = (s.n ?? -1) + 1; } this.plant.write(num(g.channel), w); } return [];
+      case "alarm": {
+        s.since ??= {}; s.up ??= {}; let ring = 0; s.why = [];
+        src.forEach((w, j) => {
+          if (!w) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.alarms = this.alarms.filter(a => a.key !== n.id + "." + j); } return; } const on = i[j] !== 0; // a lost signal counts too
+          if (!on) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.clear(n.id + "." + j, this.name(w)); } return; }
+          s.since[j] ??= t;
+          if (t - s.since[j] >= num(g.after) * 60) { if (!s.up[j]) { s.up[j] = 1; this.raise(n.id + "." + j, this.name(w), clamp(Math.round(num(g.level)) || 2, 1, 3), w[0]); } ring = 1; s.why.push(this.name(w)); }
+        });
+        return [ring];
+      }
+    }
+    return [];
+  }
+  // Why is this output on or off? Follows the wires back to the readings that decide it.
+  why(id, port, depth = 0) {
+    const n = this.doc.nodes.find(x => x.id === id); if (!n || depth > 8) return [];
+    const g = n.set, s = this.st[id], i = this.inp[id] || [], src = this.src[id], v = i[0], on = this.out[id]?.[port] === 1, up = src[0], { unit, digits: dg } = up ? this.unit(up[0], up[1]) : { unit: "", digits: 1 };
+    const val = has(v) ? (v.toFixed(clamp(dg, 0, 4)) + " " + unit).trim() : "no reading", line = (ok, text) => [{ ok, text: n.title + ": " + text }];
+    switch (n.kind) {
+      case "all": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w : w.filter(q => !q[1])).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
+      case "any": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w.filter(q => q[1]) : w).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
+      case "start": return on ? line(true, "running") : i[0] === 1 ? line(false, "waits for a person to press Start") : line(false, "can't start yet").concat(up ? this.why(up[0], up[1], depth + 1) : []);
+      case "range": return line((port === 0) === on, val + ", allowed " + g.lo + " to " + g.hi);
+      case "switch": return line(on, val + ", on below " + g.on + ", off above " + g.off);
+      case "entry": return port === 0 ? line(true, "entered by the operator") : line(port === 1 ? on : !on, this.out[id][1] === 1 ? "test in date" : "test is late");
+      case "shed": return line(on, "battery " + val + ", " + ["pumps", "shops", "homes"][port] + " off below " + num([g.pumps, g.shops, g.homes][port]) + " %");
+      case "hold": return line(on, on ? "on" : "off").concat(up && !on ? this.why(up[0], up[1], depth + 1) : []);
+      case "dose": return line(port === 0 ? !s.fault : on, s.say || "");
+      case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : line(true, "quiet");
+      default: return line(on, on ? "on" : "off");
+    }
+  }
+  name([id, p]) { const m = this.doc.nodes.find(x => x.id === id), o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
+}
+
+// Draws the diagram and answers "what is under the pointer". Mirrors src/Harmonia.Canvas/Scene.cs.
+// Everything goes through a painter with a handful of calls, so the same picture comes out here and in Avalonia.
+const HEAD = 26, ROW = 22, P0 = HEAD + 17;
+const inPort = (n, i) => [n.x, n.y + P0 + i * ROW], outPort = (n, i, k) => [n.x + k.w, n.y + P0 + i * ROW];
+const fmt = (v, d) => (has(v) ? v.toFixed(clamp(num(d), 0, 4)) : "No data");
+const clock = t => { const m = Math.floor(t / 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+const fit = (s, w, size) => { const k = Math.floor(w / (size * 0.52)); return s.length > k ? s.slice(0, Math.max(1, k - 1)) + "…" : s; };
+
+// Rough text width, close enough to set a unit after its number.
+const wide = (s, size) => { let w = 0; for (const c of s) w += c === "." || c === "," ? 0.29 : c === "-" ? 0.46 : 0.63; return w * size; };
+
+const spanOf = s => { const m = Math.max(0, Math.round((s || 0) / 60)); return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min"; };
+
+class Scene {
+  static span(s) { return spanOf(s); }
+  constructor(engine) { this.set(engine); this.sel = null; this.wire = null; this.pull = null; }
+  // Parts with many inputs show the wired ones and one spare.
+  grows(n) { return n.kind === "all" || n.kind === "any" || n.kind === "alarm"; }
+  rows(n) { const k = this.kind(n); if (!this.grows(n)) return k.in.length; let last = -1; (this.e.src[n.id] || []).forEach((s, i) => { if (s) last = i; }); return clamp(last + 2, 2, k.in.length); }
+  tall(n) { return this.grows(n) ? P0 + this.rows(n) * ROW + (n.kind === "alarm" ? 18 : -2) : this.kind(n).h; }
+  set(engine) { this.e = engine; }
+  node(id) { return this.e.doc.nodes.find(n => n.id === id); }
+  kind(n) { return this.e.cat[n.kind]; }
+  // The unit and decimals of whatever feeds an input, so that plots and screens can label it.
+  source(n, i) { const s = this.e.src[n.id]?.[i]; if (!s) return null; const m = this.node(s[0]), o = this.kind(m).out[s[1]]; const u = this.e.unit(m.id, s[1]), own = this.kind(m).own; return { title: own ? m.title + ", " + o[0] : m.title, type: o[1], unit: o[1] === "num" ? u.unit : "", digits: u.digits, node: m }; }
+  button(n) {
+    const k = this.kind(n), s = this.e.st[n.id] || {}, b = (label, w = 92, y = n.y + this.tall(n) - 32) => ({ x: n.x + 12, y, w, h: 24, label });
+    if (n.kind === "entry") return b(num(n.set.auto) ? "Miss the tests" : "Test now", 104);
+    if (n.kind === "start") return b(s.run ? "Stop" : "Start", 74);
+    if (n.kind === "toggle") return b(num(n.set.on) ? "Turn off" : "Turn on", 74, n.y + this.tall(n) - 34);
+    if (n.kind === "dose" && s.fault) return b("Try again", 80);
+    if (n.kind === "screen") return { x: n.x + k.w - 92, y: n.y + 2, w: 86, h: 22, label: "Open full size" };
+    return null;
+  }
+  track(n) { const k = this.kind(n); return { x: n.x + 14, y: n.y + this.tall(n) - 22, w: k.w - 28 }; }
+
+  bounds() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const n of this.e.doc.nodes) { const k = this.kind(n); a = Math.min(a, n.x); b = Math.min(b, n.y); c = Math.max(c, n.x + k.w); d = Math.max(d, n.y + this.tall(n)); } return a > c ? [0, 0, 100, 100] : [a, b, c, d]; }
+
+  hit(x, y) {
+    const ns = this.e.doc.nodes;
+    for (let q = ns.length - 1; q >= 0; q--) {
+      const n = ns[q], k = this.kind(n), near = ([a, b]) => Math.hypot(a - x, b - y) < 11;
+      for (let i = 0; i < k.out.length; i++) if (near(outPort(n, i, k))) return { what: "out", n, i };
+      for (let i = 0; i < this.rows(n); i++) if (near(inPort(n, i))) return { what: "in", n, i };
+      if (x < n.x || y < n.y || x > n.x + k.w || y > n.y + this.tall(n)) continue;
+      const b = this.button(n); if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { what: "button", n };
+      if (n.kind === "number") { const t = this.track(n); if (y > t.y - 12) return { what: "slide", n }; }
+      return { what: "node", n };
+    }
+    for (const w of this.e.doc.wires) { const c = this.curve(w); if (!c) continue; for (let u = 0; u <= 1; u += 0.04) { const [px, py] = this.at(c, u); if (Math.hypot(px - x, py - y) < 7) return { what: "wire", w }; } }
+    return null;
+  }
+  curve([a, b]) { const [i, p] = a.split("."), [j, q] = b.split("."), m = this.node(i), n = this.node(j); if (!m || !n) return null; return this.bend(outPort(m, +p, this.kind(m)), inPort(n, +q)); }
+  bend([x1, y1], [x2, y2]) { const d = clamp(Math.abs(x2 - x1) * 0.5, 30, 160); return [x1, y1, x1 + d, y1, x2 - d, y2, x2, y2]; }
+  at(c, u) { const v = 1 - u, f = i => v ** 3 * c[i] + 3 * v * v * u * c[i + 2] + 3 * v * u * u * c[i + 4] + u ** 3 * c[i + 6]; return [f(0), f(1)]; }
+
+  draw(p, C) {
+    const e = this.e;
+    // Wires that only feed a screen go first and stay faint, unless that screen or its source is picked.
+    for (const pass of [0, 1]) for (const w of e.doc.wires) {
+      const c = this.curve(w); if (!c) continue;
+      const [i, k] = w[0].split("."), v = e.out[i]?.[+k], isBit = this.kind(this.node(i)).out[+k][1] === "bit", s = this.wire === w, to = this.node(w[1].split(".")[0]);
+      const quiet = this.kind(to).group === "Screens" && this.sel !== to.id && this.sel !== i && !s; if (quiet === !!pass) continue;
+      if (s) p.curve(c, C.pick, 7, 0);
+      if (quiet) p.curve(c, C.off, 1.3, 0); else if (!has(v)) p.curve(c, C.bad, 2, 2); else if (isBit) p.curve(c, v ? C.on : C.idle, v ? 3 : 1.8, v ? 1 : 0); else p.curve(c, C.num, 2, 0);
+    }
+    if (this.pull) p.curve(this.pull.from === "out" ? this.bend(this.pull.a, this.pull.b) : this.bend(this.pull.b, this.pull.a), C.pick, 3, 2);
+    for (const n of e.doc.nodes) this.box(p, C, n);
+  }
+
+  box(p, C, n) {
+    const k = this.kind(n), kh = this.tall(n), e = this.e, ins = e.inp[n.id] || [], out = e.out[n.id] || [], s = e.st[n.id] || {}, g = n.set, x = n.x, y = n.y, ring = n.kind === "alarm" && out[0] === 1;
+    if (this.sel === n.id) p.rect(x - 4, y - 4, k.w + 8, kh + 8, 9, "none", C.pick, 3);
+    p.rect(x, y, k.w, kh, 6, ring ? C.badSoft : C.face, ring ? C.bad : C.edge, ring ? 2 : 1);
+    p.head(x, y, k.w, HEAD, 6, ring ? C.bad : C[k.group]);
+    p.text(x + 10, y + 18, fit(n.title, k.w - (n.kind === "screen" ? 112 : 20), 13), 13, 600, C.onHead);
+    k.in.forEach(([label, type], i) => {
+      if (i >= this.rows(n)) return;
+      const [px, py] = inPort(n, i), w = e.src[n.id]?.[i], src = w && this.source(n, i);
+      if (k.group !== "Screens" || n.kind === "lamp" || n.kind === "tank") p.text(px + 10, py + 4, n.kind === "all" || n.kind === "any" || n.kind === "alarm" ? (src ? fit(src.title, k.w - 62, 12) : "") : label, 12, 400, w ? C.ink : C.mute);
+      p.dot(px, py, 4.5, w ? (type === "bit" || src.type === "bit" ? (ins[i] === 1 ? C.on : has(ins[i]) ? C.face : C.bad) : has(ins[i]) ? C.num : C.bad) : C.face, w ? C.wireEdge : C.edge);
+    });
+    k.out.forEach(([label, type], i) => {
+      const [px, py] = outPort(n, i, k), v = out[i];
+      if (k.own) { const r = k.own.reads[i]; p.text(px - 10, py + 4, fit(label + ": " + (!has(v) ? "no data" : type === "bit" ? (v ? "on" : "off") : (fmt(v, r.digits) + " " + (r.unit || "")).trim()), k.in.length ? 118 : 184, 12), 12, 400, has(v) ? C.ink : C.bad, "end"); }
+      else if (k.out.length > 1 || type === "bit") p.text(px - 10, py + 4, label, 12, 400, C.ink, "end");
+      p.dot(px, py, 4.5, !has(v) ? C.bad : type === "bit" ? (v ? C.on : C.face) : C.num, C.wireEdge);
+    });
+    const big = (v, unit, d, yy, size = 26) => { if (!has(v)) { p.text(x + 12, yy, "No data", 18, 600, C.bad); return; } const t = fmt(v, d); p.text(x + 12, yy, t, size, 600, C.ink); p.text(x + 17 + wide(t, size), yy, unit || "", 13, 400, C.mute); };
+    const small = (t, yy, c = C.mute) => p.text(x + 12, yy, fit(t, k.w - 24, 12), 12, 400, c);
+    switch (n.kind) {
+      case "reading": big(out[0], g.unit, g.digits, y + 60); small("Channel " + g.channel, y + 81); break;
+      case "entry": {
+        big(out[0], g.unit, g.digits, y + 56, 22); const late = out[2] === 1, h = e.t / 3600 % 24, shift = h >= num(g.from) && h < num(g.to);
+        small(late ? (shift ? "Test is late" : "Off shift, no test in date") : "Next test in " + this.span(s.due), y + 92, late && shift ? C.bad : C.mute); break;
+      }
+      case "number": { p.text(x + 12, y + 48, fmt(num(g.value), g.digits) + " " + (g.unit || ""), 16, 600, C.ink); const t = this.track(n), u = clamp((num(g.value) - num(g.min)) / (num(g.max) - num(g.min) || 1), 0, 1); p.rect(t.x, t.y, t.w, 4, 2, C.off, "none", 0); p.dot(t.x + t.w * u, t.y + 2, 7, C.pick, C.face); break; }
+      case "range": small("From " + g.lo + " to " + g.hi, y + 86); break;
+      case "switch": small("On below " + g.on + ", off above " + g.off, y + 74); break;
+      case "dose": small(s.say || "", y + (s.fault ? 88 : 98), s.fault ? C.bad : C.mute); break;
+      case "hold": small("At least " + g.min + " min each way", y + 71); break;
+      case "maths": p.text(x + 12, y + 86, has(out[0]) ? "a " + g.op + " b = " + fmt(out[0], g.digits) + " " + (g.unit || "") : "No data", 12, 400, has(out[0]) ? C.mute : C.bad); break;
+      case "start": small(s.run ? "Running" : ins[0] === 1 ? "Ready, press Start" : "Can't start yet", y + 68); break;
+      case "shed": small("Off below " + g.pumps + ", " + g.shops + " and " + g.homes + " %", y + 111); break;
+      case "command": p.text(x + 78, y + 47, num(g.held) ? "Held off" : s.sent === 1 ? "On" : s.sent === 0 ? "Off" : "Not wired", 18, 600, num(g.held) ? C.bad : s.sent === 1 ? C.on : C.mute); small("Channel " + g.channel + " · " + (s.n || 0) + (s.n === 1 ? " change" : " changes"), y + 81); break;
+      case "alarm": small(ring ? s.why[0] || "" : "Quiet", y + kh - 10, ring ? C.bad : C.mute); break;
+      case "lamp": p.dot(x + k.w - 34, y + 54, 13, ins[0] === 1 ? C.on : C.off, C.edge); break;
+      case "tank": {
+        const tx = x + 48, ty = y + 78, tw = k.w - 64, th = 104, u = clamp((ins[0] ?? 0) / 100, 0, 1);
+        p.rect(tx, ty, tw, th, 4, C.ground, C.edge, 1.5); if (u > 0) p.rect(tx + 2, ty + th - (th - 3) * u - 1, tw - 4, (th - 3) * u, 2, C.water, "none", 0);
+        if (ins[1] === 1) p.line([[tx + 14, ty - 8], [tx + 14, ty + th - (th - 3) * u]], C.water, 4);
+        p.text(tx + tw / 2, y + 201, has(ins[0]) ? ins[0].toFixed(0) + " %" : "No data", 13, 600, has(ins[0]) ? C.ink : C.bad, "middle"); break;
+      }
+      case "plot": this.plot(p, C, n, s, x + 44, y + 36, k.w - 58, kh - 74); break;
+      case "screen": this.tiles(p, C, n, s, ins, x + 14, y + 36, k.w - 24, kh - 44); break;
+    }
+    const b = this.button(n); if (b) { p.rect(b.x, b.y, b.w, b.h, 4, n.kind === "screen" ? C.headBtn : C.btn, n.kind === "screen" ? "none" : C.edge, 1); p.text(b.x + b.w / 2, b.y + b.h / 2 + 4, b.label, 12, 600, n.kind === "screen" ? C.onHead : C.ink, "middle"); }
+  }
+  span(s) { return spanOf(s); }
+
+  // Lines for readings, a band along the bottom for on and off.
+  plot(p, C, n, s, x, y, w, h) {
+    const g = n.set, H = s.h || [], src = [0, 1, 2].map(i => this.source(n, i)), T = num(g.hours) * 3600, t1 = this.e.t, t0 = t1 - T;
+    const nums = src.map((q, i) => (q && q.type === "num" ? i : -1)).filter(i => i >= 0), bits = src.map((q, i) => (q && q.type === "bit" ? i : -1)).filter(i => i >= 0);
+    const band = bits.length * 12, ph = h - band; let lo = Infinity, hi = -Infinity;
+    for (const r of H) for (const i of nums) if (has(r[i + 1])) { lo = Math.min(lo, r[i + 1]); hi = Math.max(hi, r[i + 1]); }
+    const none = lo > hi; if (none) { lo = 0; hi = 1; } const pad = (hi - lo || 1) * 0.08; lo = g.min === "" ? lo - pad : none ? num(g.min) : Math.min(num(g.min), lo); hi = g.max === "" ? hi + pad : none ? num(g.max) : Math.max(num(g.max), hi); // the scale stretches rather than hide a reading
+    if (hi <= lo) hi = lo + 1;
+    const X = t => x + (t - t0) / T * w, Y = v => y + ph - (clamp(v, lo, hi) - lo) / (hi - lo) * ph, dg = hi - lo < 3 ? 1 : 0;
+    p.rect(x, y, w, h, 0, C.ground, "none", 0);
+    for (let q = 0; q <= 2; q++) { const v = lo + (hi - lo) * q / 2, yy = Y(v); p.line([[x, yy], [x + w, yy]], C.grid, 1); p.text(x - 6, yy + 4, v.toFixed(dg), 11, 400, C.mute, "end"); }
+    const colours = [C.l1, C.l2, C.l3];
+    for (const i of nums) { let run = []; const flush = () => { if (run.length > 1) p.line(run, colours[i], 2); run = []; }; for (const r of H) { if (r[0] < t0) continue; if (has(r[i + 1])) run.push([X(r[0]), Y(r[i + 1])]); else flush(); } flush(); }
+    bits.forEach((i, j) => { const by = y + ph + j * 12 + 3; let from = null; for (const r of H) { if (r[0] < t0) continue; const on = r[i + 1] === 1; if (on && from === null) from = r[0]; if (!on && from !== null) { p.rect(X(from), by, Math.max(1.5, X(r[0]) - X(from)), 8, 0, C.on, "none", 0); from = null; } } if (from !== null) p.rect(X(from), by, Math.max(1.5, X(t1) - X(from)), 8, 0, C.on, "none", 0); });
+    p.text(x, y + h + 14, clock(t0), 11, 400, C.mute); p.text(x + w, y + h + 14, clock(t1), 11, 400, C.mute, "end");
+    let lx = x; const row = [...nums, ...bits]; row.forEach(i => { const q = src[i], tw = w * (q.title.length + 4) / row.reduce((t, k) => t + src[k].title.length + 4, 0); p.rect(lx, y + h + 21, 12, 4, 0, q.type === "bit" ? C.on : colours[i], "none", 0); p.text(lx + 17, y + h + 27, fit(q.title, tw - 24, 12), 12, 400, C.ink); lx += tw; });
+    if (!row.length) p.text(x + w / 2, y + h / 2, "Wire a reading in on the left", 13, 400, C.mute, "middle");
+  }
+  tiles(p, C, n, s, ins, x, y, w, h) {
+    const cw = (w - 8) / 2, ch = (h - 12) / 4;
+    for (let i = 0; i < 8; i++) {
+      const q = this.source(n, i), tx = x + (i % 2) * (cw + 8), ty = y + Math.floor(i / 2) * (ch + 4), v = ins[i];
+      p.rect(tx, ty, cw, ch, 3, C.ground, "none", 0); if (!q) continue;
+      p.text(tx + 8, ty + 16, fit(q.title, cw - 16, 12), 12, 400, C.mute);
+      if (!has(v)) p.text(tx + 8, ty + 38, "No data", 16, 600, C.bad); else if (q.type === "bit") { p.dot(tx + 15, ty + 33, 6, v ? C.on : C.off, C.edge); p.text(tx + 28, ty + 38, v ? "On" : "Off", 16, 600, C.ink); }
+      else { p.text(tx + 8, ty + 39, fmt(v, q.digits) + " " + q.unit, 17, 600, C.ink); this.spark(p, C.l1, s.h || [], i, tx + cw - 74, ty + 20, 66, 20); }
+    }
+  }
+  spark(p, colour, H, i, x, y, w, h) {
+    let lo = Infinity, hi = -Infinity; for (const r of H) if (has(r[i + 1])) { lo = Math.min(lo, r[i + 1]); hi = Math.max(hi, r[i + 1]); } if (lo > hi) return; const d = hi - lo || 1;
+    let run = []; H.forEach((r, j) => { if (has(r[i + 1])) run.push([x + j / 240 * w, y + h - (r[i + 1] - lo) / d * h]); else { if (run.length > 1) p.line(run, colour, 1.5); run = []; } }); if (run.length > 1) p.line(run, colour, 1.5);
+  }
+}
+
+// Paints as SVG text.
+class SvgPainter {
+  constructor() { this.o = []; }
+  static esc(s) { return String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"); }
+  rect(x, y, w, h, r, fill, stroke, sw) { this.o.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}"${stroke === "none" ? "" : ` stroke="${stroke}" stroke-width="${sw}"`}/>`); }
+  head(x, y, w, h, r, fill) { this.o.push(`<path d="M${x} ${y + h}V${y + r}a${r} ${r} 0 0 1 ${r} ${-r}H${x + w - r}a${r} ${r} 0 0 1 ${r} ${r}V${y + h}z" fill="${fill}"/>`); }
+  text(x, y, s, size, weight, fill, anchor = "start") { this.o.push(`<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}">${SvgPainter.esc(s)}</text>`); }
+  dot(x, y, r, fill, stroke, sw = 1.4) { this.o.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${fill}"${stroke === "none" ? "" : ` stroke="${stroke}" stroke-width="${sw}"`}/>`); }
+  line(pts, stroke, w, style = 0) { this.o.push(`<polyline points="${pts.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ")}" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="${style ? "butt" : "round"}"${style === 2 ? ' stroke-dasharray="3 5"' : style === 1 ? ' class="flow"' : ""}/>`); }
+  curve(c, stroke, w, style) { this.o.push(`<path d="M${c[0]} ${c[1]}C${c[2]} ${c[3]} ${c[4]} ${c[5]} ${c[6]} ${c[7]}" fill="none" stroke="${stroke}" stroke-width="${w}"${style === 2 ? ' stroke-dasharray="6 5"' : style === 1 ? ' class="live"' : ""}/>`); }
+  poly(pts, fill, stroke, sw = 1) { this.o.push(`<polygon points="${pts.map(q => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ")}" fill="${fill}"${stroke === "none" ? "" : ` stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"`}/>`); }
+  toString() { return this.o.join(""); }
+}
+
+// The plant view: equipment, pipes and gauges, tied to the same signals as the diagram. Mirrors src/Harmonia.Canvas/PlantView.cs.
+const SIZE = { solar: [150, 92], inverter: [92, 76], battery: [108, 88], homes: [128, 92], shops: [118, 92], river: [150, 88], pump: [68, 68], blower: [68, 68], valve: [64, 56], vessel: [150, 126], tank: [160, 190], hopper: [96, 116], drain: [70, 40], taps: [118, 92], end: [152, 44], beacon: [56, 72], gauge: [190, 84], start: [178, 92], test: [206, 104], trend: [300, 176], meter: [96, 72], box: [120, 80] };
+const MACHINES = ["pump", "blower", "valve", "homes", "shops", "beacon"];
+class PlantView {
+  constructor(engine) { this.set(engine); this.sel = null; this.pull = null; this.arrange = false; }
+  set(engine) { this.e = engine; }
+  get view() { return this.e.doc.view; }
+  item(id) { return this.view.items.find(i => i.id === id); }
+  own(it) { const n = it.type === "own" && this.e.doc.nodes.find(x => x.id === it.node); return n ? { n, d: this.e.cat[n.kind].own } : null; }
+  shape(it) { return it.type === "own" ? this.own(it)?.d.shape ?? "box" : it.type; }
+  size(it) { return SIZE[this.shape(it)] ?? SIZE.box; }
+  side(it, s) { const [w, h] = this.size(it), t = this.shape(it), low = t === "tank" && s === "r" ? 0.82 : t === "tank" && s === "l" ? 0.3 : t === "valve" ? 0.62 : t === "vessel" && s === "b" ? 1 : 0.5; return s === "l" ? [it.x, it.y + h * low] : s === "r" ? [it.x + w, it.y + h * low] : s === "t" ? [it.x + w / 2, it.y] : [it.x + w / 2, it.y + h]; }
+  val(ref) { if (!ref) return undefined; const [i, p] = ref.split("."); return this.e.out[i]?.[+p] ?? null; }
+  unit(ref) { const [i, p] = ref.split("."); return this.e.doc.nodes.some(n => n.id === i) ? this.e.unit(i, +p) : { unit: "", digits: 1 }; }
+
+  // What state a machine is in, in words. "on" is what it reports, "asked" is what the rules asked for.
+  state(it) {
+    const w = this.e.watch[it.id] ?? {}, t = this.shape(it), line = t === "homes" || t === "shops", own = this.own(it);
+    if (own) { const j = own.d.reads.findIndex(r => r.type === "bit"), v = j < 0 ? undefined : this.e.out[own.n.id]?.[j]; return { on: v === 1, key: v === undefined ? "none" : v === null ? "lost" : v ? "on" : "off", text: v === undefined ? "" : v === null ? "No signal" : own.d.reads[j].label + ": " + (v ? "on" : "off") }; }
+    if (!it.run && !it.cmd) return { on: true, key: "none", text: "" };
+    const on = it.run ? w.ran === 1 : w.asked === 1; if (it.run && !has(w.ran)) return { on: false, key: "lost", text: "No signal" };
+    if (w.bad) return { on, key: "bad", text: w.bad[0].toUpperCase() + w.bad.slice(1) };
+    const held = it.cmd && num(this.e.doc.nodes.find(n => n.id === it.cmd)?.set.held);
+    return { on, key: on ? "on" : "off", held, text: held ? "Held off by hand" : t === "valve" ? (on ? "Open" : "Closed") : line ? (on ? "Power on" : "Power off") : t === "beacon" ? (on ? "Ringing" : "Quiet") : on ? "Running" : "Stopped" };
+  }
+  flows(p) { return p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
+  route(p) {
+    const [i, s] = p.a.split("."), [j, r] = p.b.split("."), a = this.item(i), b = this.item(j); if (!a || !b) return null;
+    const [x1, y1] = this.side(a, s), [x2, y2] = this.side(b, r), h1 = s === "l" || s === "r", h2 = r === "l" || r === "r", mx = Math.round((x1 + x2) / 2), my = Math.round((y1 + y2) / 2);
+    if (h1 && h2 && Math.abs(y1 - y2) <= 5) return [[x1, y1], [x2, y1]];
+    const q = h1 && h2 ? [[x1, y1], [mx, y1], [mx, y2], [x2, y2]] : h1 ? [[x1, y1], [x2, y1], [x2, y2]] : h2 ? [[x1, y1], [x1, y2], [x2, y2]] : [[x1, y1], [x1, my], [x2, my], [x2, y2]];
+    return q.filter((c, k) => !k || c[0] !== q[k - 1][0] || c[1] !== q[k - 1][1]);
+  }
+  // The most urgent live alarm that belongs to a piece of equipment.
+  alarm(it) { return this.e.live().find(a => a.active && (a.from === it.id && a.key.startsWith("eq.") || (it.alarms ?? []).includes(a.from) || it.node && a.from === it.node || it.band === a.from)); }
+  bounds() { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const i of this.view.items) { const [w, h] = this.size(i); a = Math.min(a, i.x); b = Math.min(b, i.y); c = Math.max(c, i.x + w); d = Math.max(d, i.y + h + 38); } return a > c ? [0, 0, 100, 100] : [a, b, c, d]; }
+  hit(x, y) {
+    const I = this.view.items;
+    for (let q = I.length - 1; q >= 0; q--) { const it = I[q], [w, h] = this.size(it); if (this.arrange && this.pipes(it)) for (const s of "lrtb") { const [a, b] = this.side(it, s); if (Math.hypot(a - x, b - y) < 10) return { what: "side", it, s }; } const b = this.button(it); if (!this.arrange && b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return { what: "button", it }; if (x >= it.x - 4 && x <= it.x + w + 4 && y >= it.y - 4 && y <= it.y + h + 36) return { what: "item", it }; }
+    if (this.arrange) for (const p of this.view.pipes) { const r = this.route(p); if (r) for (let k = 1; k < r.length; k++) { const [a, b] = r[k - 1], [c, d] = r[k]; if (x > Math.min(a, c) - 7 && x < Math.max(a, c) + 7 && y > Math.min(b, d) - 7 && y < Math.max(b, d) + 7) return { what: "pipe", p }; } }
+    return null;
+  }
+  pipes(it) { return !["gauge", "start", "test", "trend"].includes(it.type); }
+  button(it) {
+    const s = this.e.st[it.node] ?? {}, n = this.e.doc.nodes.find(q => q.id === it.node); if (!n) return null;
+    if (it.type === "start") return { x: it.x + 12, y: it.y + 56, w: 74, h: 26, label: s.run ? "Stop" : "Start", dim: !s.run && this.e.inp[it.node]?.[0] !== 1 };
+    if (it.type === "test") return { x: it.x + 12, y: it.y + 70, w: 108, h: 26, label: this.e.simulated && num(n.set.auto) ? "Miss the tests" : "Test now" }; return null;
+  }
+
+  draw(p, C, now = 0) {
+    for (const q of this.view.pipes) {
+      const r = this.route(q); if (!r) continue; const f = this.flows(q), power = q.kind === "power", w = power ? 4 : 9;
+      if (this.pipe === q) p.line(r, C.pick, w + 8); if (!power) p.line(r, C.steelDark, w + 3); p.line(r, f ? C[q.kind] : C.pipe, w); if (f) p.line(r, power ? C.ground : C.shine, power ? 1.6 : 3, 1);
+    }
+    for (const it of this.view.items) if (it.at) { const o = this.item(it.at); if (o) { const [w, h] = this.size(it), [ow] = this.size(o), up = it.y + h < o.y; p.line([[it.x + w / 2, up ? it.y + h : it.y], [clamp(it.x + w / 2, o.x + 8, o.x + ow - 8), up ? o.y : o.y + this.size(o)[1]]], C.mute, 1.2, 2); } }
+    if (this.pull) p.line([this.pull.a, this.pull.b], C.pick, 4, 2);
+    for (const it of this.view.items) this.symbol(p, C, it, now);
+  }
+  symbol(p, C, it, now) {
+    const { x, y } = it, [w, h] = this.size(it), t = this.shape(it), st = this.state(it), on = st.on, v = this.val(it.value), a = this.alarm(it), card = ["gauge", "start", "test", "trend"].includes(it.type);
+    const body = st.key === "lost" ? C.face : st.key === "none" ? C.steel : on ? C.run : C.stop, spin = on && MACHINES.includes(t) ? now / 160 : 0.5;
+    if (this.sel === it.id) p.rect(x - 7, y - 7, w + 14, h + (card ? 14 : 48), 8, "none", C.pick, 3);
+    if (card) { p.rect(x, y, w, h, 6, C.face, a ? C.bad : C.edge, a ? 2 : 1); p.text(x + 12, y + 20, fit(it.label, w - 50, 13), 13, 600, C.ink); }
+    switch (t) {
+      case "solar": {
+        const u = clamp((v ?? 0) / 28, 0, 1); p.dot(x + w - 18, y + 14, 9 + 5 * u, u > 0.02 ? C.power : C.pipe, "none"); p.line([[x + 44, y + 74], [x + 44, y + h]], C.steelDark, 5); p.line([[x + 106, y + 74], [x + 106, y + h]], C.steelDark, 5);
+        for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const px = q => x + 26 - (r + q[1]) * 11 + (c + q[0]) * 29, py = q => y + 18 + (r + q[1]) * 29; p.poly([[0, 0], [1, 0], [1, 1], [0, 1]].map(q => [px(q), py(q)]), C.solar, C.shine, 1.4); } break;
+      }
+      case "inverter": p.rect(x, y, w, h, 5, C.steel, C.steelDark, 2); p.rect(x + 14, y + 12, w - 28, 34, 2, C.ground, "none", 0); p.line(Array.from({ length: 25 }, (_, k) => [x + 20 + k / 24 * (w - 40), y + 29 - 11 * Math.sin(k / 24 * Math.PI * 2 + (now / 300) % 6.283)]), C.power, 2.4); p.dot(x + 20, y + 60, 4, C.run, "none"); break;
+      case "battery": { const u = clamp((v ?? 0) / 100, 0, 1), low = u < 0.35; p.rect(x + 18, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x + w - 36, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x, y + 8, w, h - 8, 5, C.ground, C.steelDark, 3); for (let k = 0; k < 5; k++) p.rect(x + 9 + k * (w - 14) / 5, y + 18, (w - 14) / 5 - 5, h - 28, 2, u * 5 > k + 0.25 ? (low ? C.warn : C.run) : C.pipe, "none", 0); break; }
+      case "homes": for (let k = 0; k < 3; k++) { const q = x + 2 + k * 42; p.poly([[q, y + 46], [q + 20, y + 24 - (k === 1 ? 8 : 0)], [q + 40, y + 46]], C.roof, "none"); p.rect(q + 4, y + 45, 32, h - 46, 0, C.wall, C.steelDark, 1); p.rect(q + 9, y + 54, 9, 11, 0, on ? C.power : C.pipe, C.steelDark, 0.8); p.rect(q + 23, y + 62, 9, h - 63, 0, C.steelDark, "none", 0); } break;
+      case "shops": p.rect(x + 6, y + 30, w - 12, h - 31, 0, C.wall, C.steelDark, 1); for (let k = 0; k < 6; k++) p.poly([[x + k * w / 6 + 3, y + 14], [x + (k + 1) * w / 6 - 2, y + 14], [x + (k + 1) * w / 6, y + 36], [x + k * w / 6, y + 36]], k % 2 ? C.wall : C.roof, C.steelDark, 0.8); p.rect(x + 16, y + 46, 46, 26, 0, on ? C.power : C.pipe, C.steelDark, 1); p.rect(x + 76, y + 46, 22, h - 47, 0, C.steelDark, "none", 0); break;
+      case "river": p.rect(x, y, w, h, 8, C.water, "none", 0); for (let k = 0; k < 3; k++) p.line(Array.from({ length: 16 }, (_, q) => [x + 10 + q * (w - 20) / 15, y + 22 + k * 22 + 4 * Math.sin(q * 0.9 + k * 2 + now / 500)]), C.shine, 2.4); break;
+      case "pump": case "blower": {
+        const cx = x + w / 2, cy = y + 30; p.poly([[cx - 26, y + h], [cx - 14, y + 46], [cx + 14, y + 46], [cx + 26, y + h]], C.steelDark, "none"); p.line([[x, y + 34], [x + w, y + 34]], C.steelDark, 11); p.dot(cx, cy, 28, body, st.key === "bad" || st.key === "lost" ? C.bad : C.steelDark, 2.4);
+        if (t === "pump") p.poly([[cx - 11, cy - 16], [cx + 18, cy], [cx - 11, cy + 16]], on ? C.shine : C.face, "none"); else for (let k = 0; k < 3; k++) { const q = spin + k * 2.094; p.poly([[cx, cy], [cx + 21 * Math.cos(q), cy + 21 * Math.sin(q)], [cx + 19 * Math.cos(q + 0.75), cy + 19 * Math.sin(q + 0.75)]], on ? C.shine : C.face, "none"); } break;
+      }
+      case "valve": { const cy = y + h * 0.62, m = x + w / 2; p.line([[m, cy], [m, y + 12]], C.steelDark, 4); p.rect(m - 16, y, 32, 15, 7, body, C.steelDark, 1.6); const e = st.key === "bad" || st.key === "lost" ? C.bad : C.steelDark; p.poly([[x + 2, cy - 17], [m, cy], [x + 2, cy + 17]], body, e, 2.2); p.poly([[x + w - 2, cy - 17], [m, cy], [x + w - 2, cy + 17]], body, e, 2.2); break; }
+      case "vessel": p.rect(x + 14, y + h - 8, 12, 14, 0, C.steelDark, "none", 0); p.rect(x + w - 26, y + h - 8, 12, 14, 0, C.steelDark, "none", 0); p.rect(x, y, w, h, 20, C.steel, C.steelDark, 2.4); p.rect(x + 16, y + 18, w - 32, h - 36, 6, C.ground, C.steelDark, 1.2); [[C.water, 0, 0.34], [C.lime, 0.34, 0.3], [C.slurry, 0.64, 0.36]].forEach(([c, q, d]) => p.rect(x + 18, y + 20 + q * (h - 40), w - 36, d * (h - 40), 0, c, "none", 0)); p.rect(x + 5, y + 22, 5, h - 44, 2, C.shine, "none", 0); break;
+      case "tank": {
+        const u = clamp((v ?? 0) / 100, 0, 1), th = h - 34, top = y + 24, ly = top + th - 4 - (th - 8) * u; p.poly([[x, top + 4], [x + w * 0.2, y + 6], [x + w * 0.8, y + 6], [x + w, top + 4]], C.steel, C.steelDark, 2.4); p.rect(x, top, w, th + 8, 5, C.steel, C.steelDark, 2.4); p.rect(x + 16, top + 6, w - 32, th - 4, 3, C.ground, C.steelDark, 1.2); if (u > 0) p.rect(x + 18, ly, w - 36, top + th - ly, 2, it.slurry ? C.slurry : C.water, "none", 0); p.rect(x + 5, top + 8, 5, th - 8, 2, C.shine, "none", 0);
+        const up = it.bubbles && this.item(it.bubbles) && this.state(this.item(it.bubbles)).on; if (up) for (let k = 0; k < 9; k++) { const q = ((now / 1800 + k * 0.37) % 1); p.dot(x + 28 + (k * 47) % (w - 56), top + th - 10 - q * (top + th - 20 - ly), 3 + (k % 3), C.shine, "none"); }
+        if (it.stir) { const q = Math.cos(now / 260) * 30; p.rect(x + w / 2 - 13, y - 10, 26, 16, 3, C.run, C.steelDark, 1.4); p.line([[x + w / 2, y + 6], [x + w / 2, top + th - 24]], C.steelDark, 4); p.line([[x + w / 2 - q, top + th - 24], [x + w / 2 + q, top + th - 24]], C.steelDark, 7); }
+        p.text(it.stir ? x + w * 0.73 : x + w / 2, top + th / 2 + 8, has(v) ? fmt(v, 0) + " %" : "No data", it.stir ? 16 : 24, 600, has(v) ? (u > 0.45 ? "#ffffff" : C.ink) : C.bad, "middle"); break;
+      }
+      case "hopper": p.poly([[x, y], [x + w, y], [x + w, y + h * 0.5], [x + w * 0.62, y + h], [x + w * 0.38, y + h], [x, y + h * 0.5]], C.steel, C.steelDark, 2.4); p.poly([[x + 9, y + 18], [x + w - 9, y + 18], [x + w - 9, y + h * 0.48], [x + w * 0.58, y + h - 8], [x + w * 0.42, y + h - 8], [x + 9, y + h * 0.48]], C.lime, "none"); break;
+      case "drain": p.poly([[x, y + 10], [x + 40, y + 10], [x + 40, y + 30], [x, y + 30]], C.steel, C.steelDark, 2); for (let k = 0; k < 3; k++) p.line([[x + 46 + k * 8, y + 34 - k * 2], [x + 52 + k * 8, y + 40]], C.water, 2.4); break;
+      case "taps": p.line([[x, y + 46], [x + 40, y + 46], [x + 40, y + 60]], C.steelDark, 9); p.rect(x + 30, y + 28, 20, 8, 3, C.steelDark, "none", 0); p.line([[x + 40, y + 32], [x + 40, y + 42]], C.steelDark, 5); p.poly([[x + 28, y + 70], [x + 54, y + 70], [x + 50, y + h], [x + 32, y + h]], C.water, C.steelDark, 1.6); p.poly([[x + 64, y + 48], [x + 90, y + 26], [x + 116, y + 48]], C.roof, "none"); p.rect(x + 69, y + 47, 42, h - 48, 0, C.wall, C.steelDark, 1); p.rect(x + 84, y + 62, 13, h - 63, 0, C.steelDark, "none", 0); break;
+      case "end": p.poly([[x, y], [x + w - 22, y], [x + w, y + h / 2], [x + w - 22, y + h], [x, y + h]], C.face, C.steelDark, 1.6); p.text(x + (w - 14) / 2, y + h / 2 + 5, fit(it.label, w - 26, 13), 13, 600, C.ink, "middle"); break;
+      case "beacon": p.rect(x + 8, y + h - 16, w - 16, 16, 2, C.steelDark, "none", 0); p.poly([[x + 13, y + h - 16], [x + 13, y + 26], [x + 20, y + 12], [x + w - 20, y + 12], [x + w - 13, y + 26], [x + w - 13, y + h - 16]], on ? (Math.floor(now / 450) % 2 ? C.warn : C.bad) : C.stop, C.steelDark, 2); break;
+      case "meter": p.rect(x, y, w, h, 8, C.steel, C.steelDark, 2.4); p.rect(x + 12, y + 14, w - 24, 26, 2, C.ground, C.steelDark, 1.2); p.dot(x + w / 2, y + 55, 7, on ? C.run : C.stop, C.steelDark); break;
+      case "box": p.rect(x, y, w, h, 6, C.steel, C.steelDark, 2.4); p.rect(x + 12, y + 12, w - 24, h - 24, 3, body, C.steelDark, 1.2); break;
+      case "gauge": {
+        const [lo, hi] = this.band(it), u = this.unit(it.value), min = num(it.min), max = num(it.max) || 1, X = q => x + 12 + clamp((q - min) / (max - min), 0, 1) * (w - 24), ok = has(v) && v >= lo && v <= hi;
+        p.text(x + 12, y + 46, has(v) ? fmt(v, u.digits) : "No data", 20, 600, ok ? C.ink : C.bad); if (has(v)) p.text(x + 18 + wide(fmt(v, u.digits), 20), y + 46, u.unit, 13, 400, C.mute);
+        p.rect(x + 12, y + 60, w - 24, 9, 2, C.pipe, "none", 0); p.rect(X(lo), y + 60, Math.max(2, X(hi) - X(lo)), 9, 0, C.good, "none", 0); if (has(v)) p.poly([[X(v), y + 62], [X(v) - 7, y + 76], [X(v) + 7, y + 76]], ok ? C.ink : C.bad, C.face, 1); break;
+      }
+      case "start": { const s = this.e.st[it.node] ?? {}; p.text(x + 12, y + 44, s.run ? "Running the plant" : this.e.inp[it.node]?.[0] === 1 ? "Ready to start" : "Not ready yet", 14, 400, C.mute); break; }
+      case "test": { const o = this.e.out[it.node] ?? [], s = this.e.st[it.node] ?? {}, [lo, hi] = this.band(it), u = this.unit(it.node + ".0"), ok = has(o[0]) && o[0] >= lo && o[0] <= hi; p.text(x + 12, y + 44, has(o[0]) ? (fmt(o[0], u.digits) + " " + u.unit) : "No test yet", 18, 600, ok ? C.ink : C.bad); p.text(x + 12, y + 61, o[1] === 1 ? "Next in " + Scene.span(s.due) : "No test in date", 12, 400, o[1] === 1 ? C.mute : C.warn); break; }
+      case "trend": { const n = this.e.doc.nodes.find(q => q.id === it.node); if (n) this.plotter.plot(p, C, n, this.e.st[n.id] ?? {}, x + 40, y + 34, w - 54, h - 72); break; }
+    }
+    const b = this.button(it); if (b) { p.rect(b.x, b.y, b.w, b.h, 4, b.dim ? C.ground : C.btn, C.edge, 1); p.text(b.x + b.w / 2, b.y + 17, b.label, 13, 600, b.dim ? C.mute : C.ink, "middle"); }
+    if (!card && t !== "end") {
+      const below = this.view.pipes.some(q => q.a === it.id + ".b" || q.b === it.id + ".b"), lx = below ? x + w / 2 + 14 : x + w / 2, la = below ? "start" : "middle"; // step aside for a pipe that leaves below
+      p.text(lx, y + h + 18, it.label, 13, 600, C.ink, la); const own = this.own(it), u = it.value && t !== "tank" ? this.unit(it.value) : null;
+      const say = own ? own.d.reads.filter(r => r.type === "num").slice(0, 2).map(r => { const z = this.e.out[own.n.id]?.[own.d.reads.indexOf(r)]; return r.label + " " + (has(z) ? fmt(z, r.digits) + " " + (r.unit || "") : "no data"); }).join(", ") || st.text : u ? (has(v) ? fmt(v, u.digits) + " " + u.unit : "No data") : t === "tank" ? "" : st.text;
+      p.text(lx, y + h + 34, say, 12, 400, st.key === "bad" || st.key === "lost" || u && !has(v) ? C.bad : st.held ? C.warn : C.mute, la);
+    }
+    if (a) this.mark(p, C, card ? x + w - 16 : x + w - 4, card ? y + 15 : y + 2, a, now);
+    if (this.arrange && this.pipes(it)) for (const s of "lrtb") { const [q, r] = this.side(it, s); p.dot(q, r, 5, C.face, C.pick); }
+  }
+  band(it) { const n = this.e.doc.nodes.find(q => q.id === it.band); return n ? [num(n.set.lo), num(n.set.hi)] : [has(it.lo) ? num(it.lo) : -Infinity, has(it.hi) ? num(it.hi) : Infinity]; }
+  // Colour, shape and a number together, so that it reads without colour too. It blinks until someone accepts it.
+  mark(p, C, x, y, a, now) {
+    const fill = a.level === 1 ? C.bad : a.level === 2 ? C.warn : C.note; if (!a.seen && Math.floor(now / 500) % 2) p.dot(x, y, 17, C.face, fill, 2.4);
+    if (a.level === 1) p.rect(x - 11, y - 11, 22, 22, 2, fill, C.face, 1.6); else if (a.level === 2) p.poly([[x, y - 13], [x + 13, y + 10], [x - 13, y + 10]], fill, C.face, 1.6); else p.dot(x, y, 11, fill, C.face);
+    p.text(x, y + (a.level === 2 ? 7 : 5), String(a.level), 13, 600, a.level === 2 ? "#1d2422" : "#ffffff", "middle");
+  }
+}
+
+const CATALOG = {"groups":["Readings","Rules","Screens","Actions"],"kinds":{"reading":{"group":"Readings","name":"Reading","about":"One Rapid SCADA channel, live","w":176,"h":92,"in":[],"out":[["value","num"]],"set":[["channel","Channel number",101],["unit","Unit",""],["digits","Decimals",1]]},"entry":{"group":"Readings","name":"Hand test","about":"A test the operator does and types in, with a deadline","w":196,"h":134,"in":[],"out":[["value","num"],["in time","bit"],["late","bit"]],"set":[["channel","What it tests (channel)",101],["unit","Unit",""],["digits","Decimals",2],["every","Hours between tests",2],["from","Shift starts, hour",7],["to","Shift ends, hour",17],["auto","Operator does the tests (1 or 0)",1]]},"number":{"group":"Readings","name":"Number","about":"A slider you drag","w":196,"h":84,"in":[],"out":[["value","num"]],"set":[["value","Value",5],["min","Lowest",0],["max","Highest",10],["unit","Unit",""],["digits","Decimals",1]]},"toggle":{"group":"Readings","name":"Switch by hand","about":"On or off, set by a person","w":176,"h":84,"in":[],"out":[["on","bit"]],"set":[["on","On (1) or off (0)",0]]},"range":{"group":"Rules","name":"In range","about":"Is a reading between two limits?","w":186,"h":96,"in":[["value","num"]],"out":[["inside","bit"],["outside","bit"]],"set":[["lo","Lowest allowed",0],["hi","Highest allowed",100]]},"switch":{"group":"Rules","name":"On and off levels","about":"On below one level, off above another","w":186,"h":88,"in":[["value","num"]],"out":[["on","bit"]],"set":[["on","Turn on below",5],["off","Turn off above",6]]},"dose":{"group":"Rules","name":"Dose in pulses","about":"Short doses with a wait, until a target is reached","w":206,"h":130,"in":[["value","num"],["allow","bit"]],"out":[["pump","bit"],["fault","bit"]],"set":[["below","Start dosing below",10.5],["until","Stop when it reaches",10.7],["pulse","Dose, seconds",5],["wait","Wait, seconds",45],["max","Never dose above",11.8],["tries","Doses before it gives up",40]]},"hold":{"group":"Rules","name":"Hold","about":"Keeps a machine on or off for a minimum time","w":176,"h":84,"in":[["in","bit"]],"out":[["out","bit"]],"set":[["min","Shortest time, minutes",5]]},"all":{"group":"Rules","name":"All of these","about":"On only when every wired input is on","w":176,"h":172,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"],["5","bit"],["6","bit"]],"out":[["yes","bit"]],"set":[]},"any":{"group":"Rules","name":"Any of these","about":"On when at least one input is on","w":176,"h":128,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["yes","bit"]],"set":[]},"not":{"group":"Rules","name":"Not","about":"Turns on into off","w":130,"h":62,"in":[["in","bit"]],"out":[["out","bit"]],"set":[]},"maths":{"group":"Rules","name":"Maths","about":"Adds, subtracts, multiplies or divides two readings","w":166,"h":96,"in":[["a","num"],["b","num"]],"out":[["result","num"]],"set":[["op","Sum: + - * /","-"],["unit","Unit",""],["digits","Decimals",1]]},"start":{"group":"Rules","name":"Operator start","about":"Runs only after a person presses Start, and stops for good if the condition drops","w":196,"h":108,"in":[["allowed","bit"]],"out":[["running","bit"]],"set":[["at","Simulated operator starts at, hour",7.5],["auto","Simulate that start (1 or 0)",1]]},"shed":{"group":"Rules","name":"Who loses power first","about":"Drops loads in order as the battery empties","w":206,"h":124,"in":[["battery","num"]],"out":[["pumps","bit"],["shops","bit"],["homes","bit"]],"set":[["pumps","Pumps off below, %",35],["shops","Shops off below, %",27],["homes","Homes off below, %",20],["back","Back on this much higher, %",10]]},"plot":{"group":"Screens","name":"Plot","about":"Draws up to three readings over time","w":380,"h":212,"in":[["1","any"],["2","any"],["3","any"]],"out":[],"set":[["hours","Hours shown",6],["min","Bottom of the scale (blank for automatic)",""],["max","Top of the scale (blank for automatic)",""]]},"tank":{"group":"Screens","name":"Tank picture","about":"Shows a level, and whether it is filling","w":176,"h":212,"in":[["level","num"],["filling","bit"]],"out":[],"set":[]},"lamp":{"group":"Screens","name":"Lamp","about":"Lights up when its input is on","w":150,"h":84,"in":[["on","bit"]],"out":[],"set":[]},"screen":{"group":"Screens","name":"Operator screen","about":"Gathers up to eight signals on one screen you can open full size","w":380,"h":272,"in":[["1","any"],["2","any"],["3","any"],["4","any"],["5","any"],["6","any"],["7","any"],["8","any"]],"out":[],"set":[["hours","Hours in the small trends",6]]},"command":{"group":"Actions","name":"Command","about":"Asks Rapid SCADA to switch a machine","w":196,"h":92,"in":[["on","bit"]],"out":[],"set":[["channel","Command channel",201],["held","Held off by hand (1 or 0)",0]]},"alarm":{"group":"Actions","name":"Alarm","about":"Raises an alarm when any input is on","w":206,"h":146,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["ringing","bit"]],"set":[["after","Only after it lasts, minutes",1],["level","How urgent, 1 is most (1 to 3)",2]]}}};
+const TEMPLATES = [{"format":"harmonia-canvas/1","name":"Water and power","plant":"water","step":20,"speed":240,"start":0,"warm":123600,"nodes":[{"id":"sun","kind":"reading","x":0,"y":0,"title":"Solar power","set":{"channel":111,"unit":"kW","digits":1}},{"id":"bat","kind":"reading","x":0,"y":116,"title":"Battery","set":{"channel":112,"unit":"%","digits":0}},{"id":"use","kind":"reading","x":0,"y":232,"title":"Homes and shops","set":{"channel":113,"unit":"kW","digits":1}},{"id":"lvl","kind":"reading","x":0,"y":380,"title":"Clean tank level","set":{"channel":114,"unit":"%","digits":0}},{"id":"ntu","kind":"reading","x":0,"y":496,"title":"Cloudiness sensor","set":{"channel":115,"unit":"NTU","digits":1}},{"id":"tntu","kind":"entry","x":-10,"y":612,"title":"Cloudiness by hand","set":{"channel":115,"unit":"NTU","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"tcl","kind":"entry","x":-10,"y":770,"title":"Chlorine by hand","set":{"channel":116,"unit":"mg/L","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"shed","kind":"shed","x":250,"y":96,"title":"Who loses power first","set":{"pumps":35,"shops":27,"homes":20,"back":10}},{"id":"need","kind":"switch","x":250,"y":380,"title":"Tank needs water","set":{"on":85,"off":98}},{"id":"rsen","kind":"range","x":250,"y":496,"title":"Sensor looks clear","set":{"lo":0,"hi":2}},{"id":"rntu","kind":"range","x":250,"y":612,"title":"Clear enough","set":{"lo":0,"hi":1}},{"id":"rcl","kind":"range","x":250,"y":770,"title":"Chlorine is right","set":{"lo":0.2,"hi":0.5}},{"id":"rdy","kind":"all","x":510,"y":200,"title":"Ready to run","set":{}},{"id":"go","kind":"start","x":500,"y":390,"title":"Operator start","set":{"at":7.5,"auto":1}},{"id":"run","kind":"all","x":750,"y":300,"title":"Run the river pump","set":{}},{"id":"fill","kind":"all","x":750,"y":520,"title":"Water may fill the tank","set":{}},{"id":"cshop","kind":"command","x":750,"y":0,"title":"Shops line","set":{"channel":302}},{"id":"chome","kind":"command","x":750,"y":116,"title":"Homes line","set":{"channel":301}},{"id":"cpump","kind":"command","x":970,"y":300,"title":"River pump","set":{"channel":303}},{"id":"cfill","kind":"command","x":970,"y":520,"title":"Tank fill valve","set":{"channel":304}},{"id":"alm","kind":"alarm","x":750,"y":770,"title":"Water alarm","set":{"after":1}},{"id":"tank","kind":"tank","x":990,"y":690,"title":"Clean tank","set":{}},{"id":"pkw","kind":"plot","x":1210,"y":0,"title":"Power, kW","set":{"hours":24,"min":0,"max":""}},{"id":"ppc","kind":"plot","x":1210,"y":236,"title":"Battery and tank, %","set":{"hours":24,"min":0,"max":100}},{"id":"scr","kind":"screen","x":1210,"y":490,"title":"Operator screen","set":{"hours":24}}],"wires":[["bat.0","shed.0"],["shed.0","rdy.0"],["rsen.0","rdy.1"],["tntu.1","rdy.2"],["tcl.1","rdy.3"],["rdy.0","go.0"],["shed.1","cshop.0"],["shed.2","chome.0"],["go.0","run.0"],["lvl.0","need.0"],["need.0","run.1"],["run.0","cpump.0"],["ntu.0","rsen.0"],["tntu.0","rntu.0"],["tcl.0","rcl.0"],["run.0","fill.0"],["rsen.0","fill.1"],["rntu.0","fill.2"],["tntu.1","fill.3"],["rcl.0","fill.4"],["tcl.1","fill.5"],["fill.0","cfill.0"],["rsen.1","alm.0"],["rntu.1","alm.1"],["rcl.1","alm.2"],["lvl.0","tank.0"],["fill.0","tank.1"],["sun.0","pkw.0"],["use.0","pkw.1"],["bat.0","ppc.0"],["lvl.0","ppc.1"],["bat.0","scr.0"],["sun.0","scr.1"],["use.0","scr.2"],["lvl.0","scr.3"],["ntu.0","scr.4"],["run.0","scr.5"],["fill.0","scr.6"],["alm.0","scr.7"]],"types":[],"view":{"items":[{"id":"solar","type":"solar","x":40,"y":62,"label":"Solar panels","value":"sun.0","node":"sun"},{"id":"inv","type":"inverter","x":270,"y":70,"label":"Inverter","value":"use.0","node":"use"},{"id":"batt","type":"battery","x":262,"y":206,"label":"Battery","value":"bat.0","node":"bat"},{"id":"homes","type":"homes","x":480,"y":40,"label":"Homes line","cmd":"chome","run":401},{"id":"shops","type":"shops","x":480,"y":190,"label":"Shops line","cmd":"cshop","run":402},{"id":"river","type":"river","x":30,"y":472,"label":"River"},{"id":"pump","type":"pump","x":250,"y":482,"label":"River pump","cmd":"cpump","run":403,"acts":"go"},{"id":"treat","type":"vessel","x":390,"y":453,"label":"Treatment","alarms":["rsen","rntu","rcl"]},{"id":"waste","type":"drain","x":610,"y":640,"label":"Back to the river"},{"id":"valve","type":"valve","x":680,"y":482,"label":"Tank fill valve","cmd":"cfill","run":404},{"id":"tank","type":"tank","x":830,"y":420,"label":"Clean tank","value":"lvl.0","node":"lvl"},{"id":"taps","type":"taps","x":1070,"y":516,"label":"Taps and homes"},{"id":"gntu","type":"gauge","x":510,"y":340,"label":"Cloudiness sensor","value":"ntu.0","band":"rsen","min":0,"max":8,"at":"treat","node":"ntu"},{"id":"op","type":"start","x":195,"y":356,"label":"Operator","node":"go","at":"pump"},{"id":"h1","type":"test","x":760,"y":60,"label":"Cloudiness by hand","node":"tntu","band":"rntu"},{"id":"h2","type":"test","x":760,"y":180,"label":"Chlorine by hand","node":"tcl","band":"rcl"},{"id":"trend","type":"trend","x":996,"y":60,"label":"Battery and tank","node":"ppc"}],"pipes":[{"a":"solar.r","b":"inv.l","kind":"power","flow":["solar"]},{"a":"inv.b","b":"batt.t","kind":"power","flow":[]},{"a":"inv.r","b":"homes.l","kind":"power","flow":["homes"]},{"a":"inv.r","b":"shops.l","kind":"power","flow":["shops"]},{"a":"river.r","b":"pump.l","kind":"water","flow":["pump"]},{"a":"pump.r","b":"treat.l","kind":"water","flow":["pump"]},{"a":"treat.b","b":"waste.l","kind":"water","flow":["pump","!valve"]},{"a":"treat.r","b":"valve.l","kind":"water","flow":["pump","valve"]},{"a":"valve.r","b":"tank.l","kind":"water","flow":["pump","valve"]},{"a":"tank.r","b":"taps.l","kind":"water","flow":["tank"]}]}},
+{"format":"harmonia-canvas/1","name":"Leach tank","plant":"leach","step":1,"speed":20,"start":21600,"warm":9000,"nodes":[{"id":"ph","kind":"reading","x":0,"y":40,"title":"pH","set":{"channel":101,"unit":"","digits":2}},{"id":"do","kind":"reading","x":0,"y":270,"title":"Dissolved oxygen","set":{"channel":102,"unit":"mg/L","digits":2}},{"id":"cn","kind":"reading","x":0,"y":452,"title":"Free cyanide","set":{"channel":103,"unit":"mg/L","digits":0}},{"id":"lvl","kind":"reading","x":0,"y":568,"title":"Tank level","set":{"channel":105,"unit":"%","digits":0}},{"id":"lime","kind":"dose","x":250,"y":0,"title":"Lime dosing","set":{"below":10.5,"until":10.7,"pulse":5,"wait":45,"max":11.8,"tries":40}},{"id":"safe","kind":"range","x":250,"y":144,"title":"pH safe for air","set":{"lo":10.3,"hi":11.8}},{"id":"low","kind":"switch","x":250,"y":270,"title":"Oxygen is low","set":{"on":5,"off":6}},{"id":"hold","kind":"hold","x":480,"y":270,"title":"Hold 5 minutes","set":{"min":5}},{"id":"rcn","kind":"range","x":250,"y":452,"title":"Cyanide in range","set":{"lo":100,"hi":300}},{"id":"air","kind":"all","x":700,"y":200,"title":"Air allowed","set":{}},{"id":"cl","kind":"command","x":700,"y":0,"title":"Lime pump","set":{"channel":201}},{"id":"cb","kind":"command","x":940,"y":200,"title":"Air blower","set":{"channel":202}},{"id":"alm","kind":"alarm","x":700,"y":420,"title":"Tank alarm","set":{"after":1}},{"id":"ca","kind":"command","x":940,"y":420,"title":"Beacon and buzzer","set":{"channel":203}},{"id":"tank","kind":"tank","x":480,"y":420,"title":"Leach tank 1","set":{}},{"id":"pph","kind":"plot","x":1170,"y":-60,"title":"pH and lime pump","set":{"hours":1.5,"min":10,"max":11.2}},{"id":"pdo","kind":"plot","x":1170,"y":176,"title":"Oxygen and air blower","set":{"hours":1.5,"min":4,"max":7.5}},{"id":"scr","kind":"screen","x":1170,"y":412,"title":"Operator screen","set":{"hours":1.5}}],"wires":[["ph.0","lime.0"],["ph.0","safe.0"],["lime.0","cl.0"],["do.0","low.0"],["low.0","hold.0"],["safe.0","air.0"],["hold.0","air.1"],["air.0","cb.0"],["cn.0","rcn.0"],["safe.1","alm.0"],["lime.1","alm.1"],["rcn.1","alm.2"],["alm.0","ca.0"],["lvl.0","tank.0"],["ph.0","pph.0"],["lime.0","pph.1"],["do.0","pdo.0"],["air.0","pdo.1"],["ph.0","scr.0"],["do.0","scr.1"],["cn.0","scr.2"],["lvl.0","scr.3"],["lime.0","scr.4"],["air.0","scr.5"],["alm.0","scr.6"]],"types":[],"view":{"items":[{"id":"feed","type":"end","x":20,"y":245,"label":"Ore slurry in"},{"id":"limes","type":"hopper","x":220,"y":46,"label":"Lime tank"},{"id":"limep","type":"pump","x":380,"y":70,"label":"Lime pump","cmd":"cl","run":211,"alarms":["lime"]},{"id":"tank","type":"tank","x":540,"y":210,"label":"Leach tank 1","value":"lvl.0","node":"lvl","stir":1,"bubbles":"air","slurry":1,"alarms":["safe","rcn"]},{"id":"air","type":"blower","x":380,"y":430,"label":"Air blower","cmd":"cb","run":212},{"id":"out","type":"end","x":800,"y":392,"label":"To the next tank"},{"id":"beacon","type":"beacon","x":720,"y":60,"label":"Beacon and buzzer","cmd":"ca","run":213},{"id":"gph","type":"gauge","x":860,"y":60,"label":"pH","value":"ph.0","band":"safe","min":9,"max":13,"node":"ph"},{"id":"gdo","type":"gauge","x":860,"y":156,"label":"Dissolved oxygen","value":"do.0","lo":5,"hi":6.6,"min":0,"max":9,"node":"do"},{"id":"gcn","type":"gauge","x":860,"y":252,"label":"Free cyanide","value":"cn.0","band":"rcn","min":0,"max":400,"node":"cn"},{"id":"t1","type":"trend","x":1070,"y":60,"label":"pH and lime pump","node":"pph"},{"id":"t2","type":"trend","x":1070,"y":252,"label":"Oxygen and air blower","node":"pdo"}],"pipes":[{"a":"feed.r","b":"tank.l","kind":"slurry","flow":[]},{"a":"tank.r","b":"out.l","kind":"slurry","flow":[]},{"a":"limes.r","b":"limep.l","kind":"lime","flow":["limep"]},{"a":"limep.r","b":"tank.t","kind":"lime","flow":["limep"]},{"a":"air.r","b":"tank.b","kind":"air","flow":["air"]}]}}];
+const $ = id => document.getElementById(id), svg = $("c"), NS = "http://www.w3.org/2000/svg";
+const C = new Proxy({}, { get: (_, k) => "var(--" + String(k) + ")" });
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* private window */ } } };
+let mode = "plant", plant, looks = {}, itemNo = 1;
+let doc, engine, scene, view = { x: 0, y: 0, z: 1 }, playing = true, past = [], drag = null, dirty = true, owed = 0, lastTime = 0, sayTimer = 0, screenId = null, shownSide = "";
+
+// Reads a diagram from text and keeps only what this page knows, so a bad file can't break it.
+function read(text) {
+  const d = JSON.parse(text); if (!d || d.format !== "harmonia-canvas/1" || !PLANTS[d.plant]) throw new Error("This isn't a Harmonia diagram.");
+  const text2 = (v, n = 60) => String(v ?? "").slice(0, n), types = (Array.isArray(d.types) ? d.types : []).slice(0, 40).filter(t => t && /^own-[\w-]+$/.test(t.id)).map(t => ({ id: t.id, name: text2(t.name) || "Equipment", shape: SHAPES.includes(t.shape) ? t.shape : "box", reads: (t.reads || []).slice(0, 5).map(r => ({ label: text2(r.label, 30) || "reading", type: r.type === "bit" ? "bit" : "num", unit: text2(r.unit, 12), digits: clamp(num(r.digits ?? 1), 0, 4) })), cmds: (t.cmds || []).slice(0, 3).map(c => text2(c, 30)) }));
+  const known = { ...CATALOG.kinds }; for (const t of types) known[t.id] = ownKind(t);
+  const ids = {}, nodes = d.nodes.filter(n => known[n.kind] && /^[\w-]+$/.test(n.id) && !ids[n.id] && (ids[n.id] = n)).map(n => {
+    const set = {}; for (const [k, , v] of known[n.kind].set) set[k] = n.set?.[k] ?? v; return { id: n.id, kind: n.kind, x: +n.x || 0, y: +n.y || 0, title: String(n.title ?? known[n.kind].name), set };
+  });
+  const out = { format: d.format, name: String(d.name || "Diagram"), plant: d.plant, step: d.plant === "water" ? 20 : 1, speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, view: readView(d.view ?? TEMPLATES.find(t => t.plant === d.plant).view, nodes) };
+  const e = new Engine(out, CATALOG);
+  for (const w of d.wires) { const a = String(w[0]), b = String(w[1]); if (!bad(e, out, a, b)) { out.wires.push([a, b]); e.compile(); } }
+  return out;
+}
+// Keeps equipment whose kind this page can draw, and pipes that join two of them.
+function readView(v, nodes) {
+  const has2 = id => nodes.some(n => n.id === id), items = [], str = (x, n = 60) => (x === undefined ? undefined : String(x).slice(0, n));
+  for (const i of v?.items ?? []) {
+    if (!i || !/^[\w-]+$/.test(i.id) || items.some(q => q.id === i.id) || !(SIZE[i.type] || i.type === "own") || i.type === "own" && !has2(i.node)) continue;
+    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts"]) if (typeof i[k] === "string" && /^[\w.-]+$/.test(i[k])) o[k] = i[k];
+    for (const k of ["run", "min", "max", "lo", "hi", "stir", "slurry"]) if (i[k] !== undefined && i[k] !== "") o[k] = num(i[k]); if (Array.isArray(i.alarms)) o.alarms = i.alarms.map(String); items.push(o);
+  }
+  const ok = e => typeof e === "string" && /^[\w-]+\.[lrtb]$/.test(e) && items.some(i => i.id === e.split(".")[0]);
+  return { items, pipes: (v?.pipes ?? []).filter(p => p && ok(p.a) && ok(p.b)).map(p => ({ a: p.a, b: p.b, kind: KINDS[p.kind] ? p.kind : "water", flow: (p.flow ?? []).map(String) })) };
+}
+const KINDS = { water: "Water", power: "Power", air: "Air", lime: "Lime or powder", slurry: "Slurry" };
+// Why two ports can't be joined, or an empty string when they can.
+function bad(e, d, a, b) {
+  const [i, p] = a.split("."), [j, q] = b.split("."), m = d.nodes.find(n => n.id === i), n = d.nodes.find(x => x.id === j), o = m && e.cat[m.kind].out[+p], k = n && e.cat[n.kind].in[+q];
+  if (!o || !k) return "Those two don't join."; if (k[1] !== "any" && k[1] !== o[1]) return k[1] === "bit" ? "That input takes on or off, not a number." : "That input takes a number, not on or off.";
+  return e.loops(i, j) ? "That would make a loop." : "";
+}
+const snap = () => JSON.stringify([doc.nodes, doc.wires, doc.view, doc.types]);
+const save = () => store.set("harmonia:" + doc.plant, JSON.stringify(doc));
+const keep = () => { past.push(snap()); if (past.length > 60) past.shift(); $("undo").disabled = false; };
+const changed = () => { engine.compile(); save(); dirty = true; shownSide = ""; };
+function say(t) { $("say").textContent = t; $("say").hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $("say").hidden = true; }, 3500); }
+
+function open(d) {
+  doc = d; engine = new Engine(doc, CATALOG); for (let i = 0; i < doc.warm / doc.step; i++) engine.step(doc.step); engine.log = []; engine.alarms = engine.alarms.filter(a => a.active);
+  scene = new Scene(engine); plant = new PlantView(engine); plant.plotter = scene; plant.arrange = $("arrange").getAttribute("aria-pressed") === "true"; looks = {}; past = []; $("undo").disabled = true; owed = 0; shownSide = "";
+  $("fault").innerHTML = ""; for (const [v, t] of PLANTS[doc.plant].faults) $("fault").add(new Option(t, v)); $("speed").value = String(doc.speed);
+  for (const b of $("plants").children) b.setAttribute("aria-pressed", String(b.dataset.p === doc.plant)); store.set("harmonia:last", doc.plant); frame(); dirty = true;
+}
+const template = p => read(JSON.stringify(TEMPLATES.find(t => t.plant === p)));
+function load(p) { let d = null; try { const t = store.get("harmonia:" + p); if (t) d = read(t); } catch { d = null; } open(d || template(p)); }
+function frame() { const [a, b, c, d] = (mode === "plant" ? plant : scene).bounds(), w = svg.clientWidth || 900, h = svg.clientHeight || 600, full = Math.min(w / (c - a + 60), (h - 70) / (d - b + 40)); view.z = clamp(full, 0.55, 1.2); view.x = full < 0.55 ? 16 - a * view.z : (w - (c - a) * view.z) / 2 - a * view.z; view.y = 54 - b * view.z; dirty = true; }
+
+for (const t of TEMPLATES) { const b = document.createElement("button"); b.type = "button"; b.textContent = t.name; b.dataset.p = t.plant; b.onclick = () => load(t.plant); $("plants").append(b); }
+
+function paint() {
+  const p = new SvgPainter(), w = svg.clientWidth, h = svg.clientHeight, z = view.z, g = 24 * z; if (mode === "plant") plant.draw(p, C, still.matches ? 0 : playing ? performance.now() : 0); else scene.draw(p, C);
+  svg.innerHTML = `<defs><pattern id="dots" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="2" cy="2" r="1.3" fill="var(--dots)"/></pattern></defs>${mode === "plant" && !plant.arrange ? "" : `<rect width="${w}" height="${h}" fill="url(#dots)"/>`}<g transform="translate(${view.x} ${view.y}) scale(${z})">${p}</g>`;
+  const day = Math.floor(engine.t / 86400) + 1; $("when").textContent = "Day " + day + ", " + clock(engine.t) + ". Simulated readings, no plant is connected.";
+  const latest = engine.log.slice(0, 3); $("log").hidden = !latest.length || mode === "plant" && !plant.sel && !plant.arrange; $("log").replaceChildren(list(latest)); side(); if (screenId) full();
+}
+function list(rows) { const u = document.createElement("ul"); for (const r of rows) { const l = document.createElement("li"); l.textContent = clock(r.t) + "  " + r.text; if (r.bad) l.className = "bad"; u.append(l); } return u; }
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+
+// The panel shows the parts you can add, or the settings of the picked part.
+function side() {
+  if (mode === "plant") { plantSide(); return; }
+  const n = scene.sel && scene.node(scene.sel), key = doc.plant + (n ? n.id : "") + doc.nodes.length; if (key === shownSide) return; shownSide = key; const s = $("side"); s.replaceChildren();
+  const pickF = el("label", "Pick a part", "f"), pick = el("select"); pick.id = "pick"; pick.add(new Option("None", "")); for (const m of doc.nodes) pick.add(new Option(m.title, m.id)); pick.value = n ? n.id : ""; pick.onchange = () => { scene.sel = pick.value || null; scene.wire = null; dirty = true; }; pickF.append(pick);
+  if (!n) {
+    s.append(el("h2", "Add a part"), el("p", "Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them."));
+    for (const grp of [...CATALOG.groups, "Equipment"]) { s.append(el("h3", grp === "Equipment" ? "Your own equipment" : grp)); if (grp === "Equipment") { const b = el("button", "Define new equipment", "part"); b.type = "button"; b.style.setProperty("--g", "var(--Equipment)"); b.onclick = defineOwn; s.append(b); } for (const [k, d] of Object.entries(engine.cat)) if (d.group === grp) { const b = el("button", d.name, "part"); b.type = "button"; b.style.setProperty("--g", "var(--" + grp + ")"); b.append(el("small", d.about)); b.onclick = () => add(k); s.append(b); } }
+    s.append(pickF); return;
+  }
+  const k = scene.kind(n); s.append(el("h2", k.name), el("p", k.about + "."), pickF);
+  const field = (label, value, id, on) => { const f = el("label", label, "f"), i = el("input"); i.id = id; i.value = value; i.oninput = () => { on(i.value); save(); dirty = true; }; i.onfocus = keep; f.append(i); s.append(f); };
+  field("Name", n.title, "f-title", v => { n.title = v; });
+  for (const [key2, label, dflt] of k.set) field(label, n.set[key2], "f-" + key2, v => { n.set[key2] = typeof dflt === "number" && v.trim() !== "" && !isNaN(+v) ? +v : v; });
+  const r = el("div", "", "row"), del = el("button", "Remove"), more = el("button", "Add another part"); del.type = more.type = "button"; del.onclick = remove; more.onclick = () => { scene.sel = null; dirty = true; }; r.append(more, del); s.append(r);
+}
+// The nearest empty place to the middle of a view, so that a new part doesn't land on top of another.
+function room(which, w, h, taken) {
+  const v = mode === which ? view : looks[which] ?? { x: 0, y: 0, z: 1 }, mx = Math.round(((svg.clientWidth / 2 - v.x) / v.z - w / 2) / 4) * 4, my = Math.round(((svg.clientHeight / 2 - v.y) / v.z - h / 2) / 4) * 4;
+  const free = (x, y) => taken.every(([a, b, c, d]) => x + w + 20 < a || a + c + 20 < x || y + h + 20 < b || b + d + 20 < y);
+  for (let r = 0; r < 60; r++) for (let q = 0; q < Math.max(1, r * 8); q++) { const u = q / Math.max(1, r * 8) * Math.PI * 2, x = mx + Math.round(Math.cos(u) * r * 9) * 4, y = my + Math.round(Math.sin(u) * r * 7) * 4; if (free(x, y)) return [x, y]; }
+  return [mx, my];
+}
+function add(kind) {
+  keep(); const k = engine.cat[kind], set = {}; for (const [a, , v] of k.set) set[a] = v; let i = 1; while (doc.nodes.some(n => n.id === kind + i)) i++;
+  const [x, y] = room("rules", k.w, k.h, doc.nodes.map(n => [n.x, n.y, scene.kind(n).w, scene.tall(n)]));
+  doc.nodes.push({ id: kind + i, kind, x, y, title: k.name, set }); scene.sel = kind + i; if (k.own) addItem("own", { node: kind + i, label: k.name }, false); changed(); return kind + i;
+}
+function remove() {
+  if (scene.wire) { keep(); doc.wires = doc.wires.filter(w => w !== scene.wire); scene.wire = null; changed(); return; }
+  if (!scene.sel) return; keep(); const id = scene.sel; doc.nodes = doc.nodes.filter(n => n.id !== id); doc.wires = doc.wires.filter(w => w[0].split(".")[0] !== id && w[1].split(".")[0] !== id); scene.sel = null; dropItems(i => i.type === "own" && i.node === id); changed();
+}
+function dropItems(test) { const gone = doc.view.items.filter(test).map(i => i.id); doc.view.items = doc.view.items.filter(i => !gone.includes(i.id)); doc.view.pipes = doc.view.pipes.filter(p => !gone.includes(p.a.split(".")[0]) && !gone.includes(p.b.split(".")[0])); for (const p of doc.view.pipes) p.flow = p.flow.filter(f => !gone.includes(f.replace("!", ""))); }
+function undo() { const p = past.pop(); if (!p) return; [doc.nodes, doc.wires, doc.view, doc.types] = JSON.parse(p); scene.sel = scene.wire = plant.sel = plant.pipe = null; $("undo").disabled = !past.length; changed(); }
+function push(n) {
+  if (n.kind === "entry") { keep(); if (num(n.set.auto)) n.set.auto = 0; else { n.set.auto = 1; engine.press(n.id); } shownSide = ""; save(); }
+  else if (n.kind === "toggle") { keep(); n.set.on = num(n.set.on) ? 0 : 1; shownSide = ""; save(); }
+  else if (n.kind === "screen") { screenId = n.id; full(true); $("full").showModal(); }
+  else engine.press(n.id);
+  dirty = true;
+}
+
+// The panel beside the plant view: alarms, details of one machine, or the tools for arranging the screen.
+const btn = (text, act, dim) => { const b = el("button", text); b.type = "button"; b.disabled = !!dim; b.onclick = () => { act(); shownSide = ""; dirty = true; }; return b; };
+const machines = () => doc.view.items.filter(i => MACHINES.includes(plant.shape(i)) && (i.cmd || i.run));
+function plantDown(ev) {
+  const [x, y] = spot(ev), h = ev.button === 1 ? null : plant.hit(x, y); plant.pipe = null;
+  if (!h) { plant.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
+  else if (h.what === "button") { const n = scene.node(h.it.node); if (!plant.button(h.it).dim) push(n); drag = null; }
+  else if (h.what === "pipe") { plant.sel = null; plant.pipe = h.p; drag = null; }
+  else if (h.what === "side") { drag = { what: "pipe", from: h.it.id + "." + h.s }; plant.pull = { a: plant.side(h.it, h.s), b: [x, y] }; }
+  else { plant.sel = h.it.id; drag = plant.arrange ? { what: "equip", it: h.it, x: x - h.it.x, y: y - h.it.y, moved: false } : null; }
+}
+function plantSide() {
+  const it = plant.sel && plant.item(plant.sel), live = it ? describe(it) : "", key = ["plant", plant.arrange, plant.sel, plant.arrange ? doc.view.items.length + "/" + doc.view.pipes.indexOf(plant.pipe) + "/" + doc.types.length : live + engine.alarms.map(a => a.key + a.active + a.seen + (a.aside > engine.t)).join()].join("|");
+  if (key === shownSide) { if (it && !plant.arrange) freshen(it); return; }
+  const kept = document.activeElement?.id; shownSide = key; const s = $("side"); s.replaceChildren();
+  if (plant.arrange) arrangeSide(s, it); else if (it) face(s, it); else alarmSide(s);
+  if (kept && kept !== document.activeElement?.id && $(kept) && s.contains($(kept))) $(kept).focus();
+}
+function picker(s, label = "Pick equipment") { const f = el("label", label, "f"), q = el("select"); q.id = "pickeq"; q.add(new Option("None", "")); for (const i of doc.view.items) q.add(new Option(i.label || i.type, i.id)); q.value = plant.sel ?? ""; q.onchange = () => { plant.sel = q.value || null; plant.pipe = null; dirty = true; }; f.append(q); s.append(f); }
+
+function alarmCard(a) {
+  const aside = a.aside > engine.t, d = el("div", "", "al l" + a.level + (a.active ? "" : " over")), r = el("div", "", "row"); d.append(el("b", a.text), el("span", clock(a.t) + (a.active ? "" : ", over now") + (a.seen ? ", accepted" : "") + (aside ? ", set aside until " + clock(a.aside) : "")));
+  if (!a.seen) r.append(btn("Accept", () => engine.accept(a.key))); if (!aside && a.active) r.append(btn("Set aside 1 h", () => engine.setAside(a.key, 1))); if (aside) r.append(btn("Bring back", () => { a.aside = 0; })); if (r.children.length) d.append(r); return d;
+}
+function alarmSide(s) {
+  const now = engine.live(), away = engine.alarms.filter(a => a.aside > engine.t); s.append(el("h2", now.length ? "Alarms, most urgent first" : "No alarms")); if (!now.length) s.append(el("p", "Try a fault from the list at the top to see one."));
+  for (const a of now) s.append(alarmCard(a)); if (away.length) { s.append(el("h3", "Set aside")); for (const a of away) s.append(alarmCard(a)); } s.append(el("p", "Click any equipment to see what it's doing and why.")); picker(s);
+}
+
+// What decides the shape of the details panel. Numbers aren't in it: they are put in place without redrawing the buttons.
+function describe(it) { const st = plant.state(it), w = engine.watch[it.id] ?? {}; return JSON.stringify([st, w.asked, w.ran, reasons(it).map(r => [r.ok, r.text.split(":")[0]]), it.acts && engine.st[it.acts]?.run, it.acts && engine.inp[it.acts]?.[0], plant.alarm(it)?.key, it.value && has(plant.val(it.value))]); }
+const shown = it => { const v = plant.val(it.value), u = plant.unit(it.value); return has(v) ? fmt(v, u.digits) + " " + u.unit : "No data"; };
+const ownText = (own, j) => { const r = own.d.reads[j], z = engine.out[own.n.id]?.[j]; return r.label + ": " + (!has(z) ? "no data" : r.type === "bit" ? (z ? "on" : "off") : (fmt(z, r.digits) + " " + r.unit).trim()); };
+function freshen(it) { trendIn(it); if (it.value && $("nowv")) $("nowv").textContent = shown(it); const own = plant.own(it); if (own) own.d.reads.forEach((_, j) => { if ($("own" + j)) $("own" + j).textContent = ownText(own, j); }); reasons(it).forEach((r, j) => { if ($("why" + j) && $("why" + j).textContent !== r.text) $("why" + j).textContent = r.text; }); }
+function reasons(it) {
+  let from = it.cmd && engine.src[it.cmd]?.[0]; const list = []; if (it.cmd && num(scene.node(it.cmd)?.set.held)) return [{ ok: false, text: "Someone is holding it off by hand" }]; if (!from && it.band) from = [it.band, 0]; if (!from && it.type === "start") from = [it.node, 0]; if (!from) return list;
+  for (const r of engine.why(from[0], from[1])) if (!list.some(q => q.text === r.text)) list.push(r); return list;
+}
+function face(s, it) {
+  const st = plant.state(it), w = engine.watch[it.id] ?? {}, own = plant.own(it), a = plant.alarm(it), v = it.value ? plant.val(it.value) : undefined;
+  s.append(el("h2", it.label)); if (v !== undefined) { const b = el("p", shown(it), "big" + (has(v) ? "" : " bad2")); b.id = "nowv"; s.append(b); } else if (st.text) s.append(el("p", st.text, "big" + (st.key === "bad" || st.key === "lost" ? " bad2" : "")));
+  if (own) own.d.reads.forEach((_, j) => { const q = el("p", ownText(own, j)); q.id = "own" + j; s.append(q); });
+  if (it.cmd) s.append(el("p", "The rules ask for " + (w.asked ? "on" : "off") + (it.run ? ". It reports " + (has(w.ran) ? (w.ran ? "on" : "off") : "nothing") + "." : ".")));
+  if (it.cmd && num(scene.node(it.cmd)?.set.held)) s.append(el("p", "This isn't a safety lock. Cut the power at the machine before anyone works on it."));
+  if (it.value) { const g = document.createElementNS(NS, "svg"); g.id = "trend"; g.setAttribute("class", "tr"); g.setAttribute("viewBox", "0 0 260 60"); g.setAttribute("preserveAspectRatio", "none"); g.setAttribute("aria-hidden", "true"); s.append(g, el("p", "Last " + (doc.plant === "leach" ? "hour and a half" : "24 hours"))); trendIn(it); }
+  if (a) { const live = engine.alarms.find(q => q.key === a.key); s.append(alarmCard(live)); }
+  const why = reasons(it); if (why.length) { const on = it.cmd ? w.asked === 1 : why.every(r => r.ok); s.append(el("h3", it.cmd ? (on ? "Why the rules want it on" : "What's holding it off") : on ? "Within its limits" : "What's wrong")); const u = el("ul", "", "why"); why.forEach((r, j) => { const l = el("li", r.text, r.ok ? "" : "no"); l.id = "why" + j; u.append(l); }); s.append(u); }
+  const r = el("div", "", "row"), n = it.cmd && scene.node(it.cmd), go = it.acts ?? (it.type === "start" ? it.node : null);
+  if (go && scene.node(go)) { const run = engine.st[go].run; r.append(btn(run ? "Stop the plant" : "Start the plant", () => engine.press(go), !run && engine.inp[go]?.[0] !== 1)); }
+  if (n) r.append(btn(num(n.set.held) ? "Let the rules run it" : "Hold it off", () => { keep(); n.set.held = num(n.set.held) ? 0 : 1; save(); }));
+  const rule = it.cmd ?? it.node ?? it.value?.split(".")[0]; if (rule && scene.node(rule)) r.append(btn("Show its rules", () => { scene.sel = rule; show("rules"); centre(scene.node(rule)); }));
+  r.append(btn("Back to alarms", () => { plant.sel = null; })); s.append(r); picker(s, "Other equipment");
+}
+function centre(n) { const k = scene.kind(n); view.z = Math.max(view.z, 0.8); view.x = svg.clientWidth / 2 - (n.x + k.w / 2) * view.z; view.y = svg.clientHeight / 2 - (n.y + k.h / 2) * view.z; }
+function trendIn(it) { const g = $("trend"), s = engine.watch[it.id]?.trend; if (!g || !s) return; const p = new SvgPainter(); scene.spark(p, "var(--l1)", s.h ?? [], 0, 4, 6, 252, 48); g.innerHTML = p.toString(); }
+
+const PALETTE = [["Machines", [["pump", "Pump"], ["blower", "Fan or motor"], ["valve", "Valve"], ["beacon", "Beacon"]]], ["Tanks and vessels", [["tank", "Tank"], ["vessel", "Treatment vessel"], ["hopper", "Hopper"]]], ["Power", [["solar", "Solar panels"], ["inverter", "Inverter"], ["battery", "Battery"], ["homes", "Homes line"], ["shops", "Shops line"]]], ["Water and ends", [["river", "River"], ["taps", "Taps"], ["drain", "Drain"], ["end", "Arrow to elsewhere"]]], ["Readings", [["gauge", "Gauge"], ["trend", "Plot"]]]];
+function addItem(type, more = {}, pick = true) {
+  let i = 1; while (doc.view.items.some(q => q.id === "e" + i)) i++; const [w, h] = SIZE[type === "own" ? engine.cat[doc.nodes.find(n => n.id === more.node).kind].own.shape : type] ?? SIZE.box, [x, y] = room("plant", w, h + 40, doc.view.items.map(q => { const [c, d] = plant.size(q); return [q.x, q.y, c, d + 40]; }));
+  const it = { id: "e" + i, type, x, y, label: PALETTE.flatMap(g => g[1]).find(q => q[0] === type)?.[1] ?? type, ...more }; if (type === "gauge") Object.assign(it, { min: 0, max: 100 }); doc.view.items.push(it); if (pick) { plant.sel = it.id; plant.pipe = null; } shownSide = ""; save(); dirty = true; return it;
+}
+function removeItem() { if (plant.pipe) { keep(); doc.view.pipes = doc.view.pipes.filter(p => p !== plant.pipe); plant.pipe = null; } else if (plant.sel) { keep(); const id = plant.sel, it = plant.item(id); dropItems(i => i.id === id); if (it.type === "own") { doc.nodes = doc.nodes.filter(n => n.id !== it.node); doc.wires = doc.wires.filter(q => q[0].split(".")[0] !== it.node && q[1].split(".")[0] !== it.node); engine.compile(); } plant.sel = null; } save(); shownSide = ""; dirty = true; }
+function arrangeSide(s, it) {
+  const pickOne = (label, id, list, now, set) => { const f = el("label", label, "f"), q = el("select"); q.id = id; q.add(new Option("Nothing", "")); for (const [v, t] of list) q.add(new Option(t, v)); q.value = now ?? ""; q.onchange = () => { keep(); set(q.value || undefined); save(); shownSide = ""; dirty = true; }; f.append(q); s.append(f); };
+  const type = (label, id, now, set) => { const f = el("label", label, "f"), q = el("input"); q.id = id; q.value = now ?? ""; q.onfocus = keep; q.oninput = () => { set(q.value); save(); dirty = true; }; f.append(q); s.append(f); };
+  if (plant.pipe) {
+    const p = plant.pipe; s.append(el("h2", "Pipe or cable")); pickOne("Carries", "pk", Object.entries(KINDS), p.kind, v => { p.kind = v ?? "water"; }); s.append(el("p", "It shows flow while these are on:"));
+    for (const m of machines()) { const l = el("label", "", "ck"), c = el("input"); c.type = "checkbox"; c.id = "fl-" + m.id; c.checked = p.flow.includes(m.id); c.onchange = () => { keep(); p.flow = p.flow.filter(f => f !== m.id && f !== "!" + m.id); if (c.checked) p.flow.push(m.id); save(); dirty = true; }; l.append(c, m.label + (p.flow.includes("!" + m.id) ? " (flows while it's off)" : "")); s.append(l); }
+    const r = el("div", "", "row"); r.append(btn("Remove", removeItem), btn("Done", () => { plant.pipe = null; })); s.append(r); return;
+  }
+  if (it) {
+    const T = plant.shape(it), outs = t => doc.nodes.flatMap(n => engine.cat[n.kind].out.map((o, j) => [n.id + "." + j, n.title + (engine.cat[n.kind].out.length > 1 ? ", " + o[0] : ""), o[1]])).filter(o => o[2] === t), of = k => doc.nodes.filter(n => n.kind === k).map(n => [n.id, n.title]);
+    s.append(el("h2", "Set up this symbol")); type("Name", "e-label", it.label, v => { it.label = v; });
+    if (it.type === "own") s.append(el("p", "Its readings and channels are on its box in Rules."));
+    else if (MACHINES.includes(T)) { pickOne("Switched by this command", "e-cmd", of("command"), it.cmd, v => { it.cmd = v; }); type("Channel that says it's running", "e-run", it.run, v => { it.run = v.trim() ? num(v) : undefined; }); }
+    else if (["solar", "inverter", "battery", "tank", "gauge"].includes(T)) { pickOne("Shows this reading", "e-value", outs("num"), it.value, v => { it.value = v; it.node = v?.split(".")[0]; }); if (T === "gauge") { type("Bottom of the scale", "e-min", it.min, v => { it.min = num(v); }); type("Top of the scale", "e-max", it.max, v => { it.max = num(v); }); pickOne("Normal range from this rule", "e-band", of("range"), it.band, v => { it.band = v; }); } }
+    else if (T === "trend") pickOne("Shows this plot from Rules", "e-node", of("plot"), it.node, v => { it.node = v; });
+    const r = el("div", "", "row"); r.append(btn("Remove", removeItem), btn("Add more", () => { plant.sel = null; })); s.append(r); return;
+  }
+  s.append(el("h2", "Arrange the plant"), el("p", "Drag equipment to move it, and its pipes follow. Drag from one blue dot to another to join two with a pipe. Click a pipe to change it."));
+  s.append(el("h3", "Your own equipment")); const put = (label, act, small) => { const b = el("button", label, "part"); b.type = "button"; b.style.setProperty("--g", "var(--Equipment)"); if (small) b.append(el("small", small)); b.onclick = () => { act(); shownSide = ""; dirty = true; }; s.append(b); };
+  put("Define new equipment", defineOwn); for (const t of doc.types) put(t.name, () => { add(t.id); plant.sel = doc.view.items.at(-1).id; }, t.reads.map(r => r.label).concat(t.cmds).join(", ")); for (const [g, list] of PALETTE) { s.append(el("h3", g)); for (const [k, label] of list) put(label, () => { keep(); addItem(k); }); } picker(s);
+}
+
+// The form for a new kind of equipment.
+$("oreads").innerHTML = [0, 1, 2, 3, 4].map(i => `<div class="grid4"><input id="or${i}" aria-label="Reading ${i + 1}" placeholder="${["Flow", "Pressure", "Running", "", ""][i]}" maxlength="30"><select id="ot${i}" aria-label="Kind of reading ${i + 1}"><option value="num">Number</option><option value="bit">On or off</option></select><input id="ou${i}" aria-label="Unit of reading ${i + 1}" placeholder="unit" maxlength="12"></div>`).join("");
+$("ocmds").innerHTML = [0, 1, 2].map(i => `<input id="oc${i}" aria-label="Switch ${i + 1}" placeholder="${["Run", "", ""][i]}" maxlength="30">`).join("");
+function defineOwn() { for (const q of $("own").querySelectorAll("input")) q.value = ""; for (const q of $("oreads").querySelectorAll("select")) q.value = "num"; $("os").value = "box"; $("oerr").textContent = ""; $("own").showModal(); }
+$("ono").onclick = () => $("own").close();
+$("ook").onclick = () => {
+  const name = $("on").value.trim(), reads = [0, 1, 2, 3, 4].map(i => ({ label: $("or" + i).value.trim(), type: $("ot" + i).value, unit: $("ou" + i).value.trim(), digits: 1 })).filter(r => r.label), cmds = [0, 1, 2].map(i => $("oc" + i).value.trim()).filter(Boolean);
+  if (!name) { $("oerr").textContent = "Give it a name."; return; } if (!reads.length && !cmds.length) { $("oerr").textContent = "Give it at least one reading or switch."; return; }
+  const before = snap(), depth = past.length; let i = 1; while (doc.types.some(t => t.id === "own-" + i)) i++; doc.types.push({ id: "own-" + i, name, shape: $("os").value, reads, cmds }); engine.compile(); add("own-" + i); past.length = depth; past.push(before); $("undo").disabled = false; plant.sel = doc.view.items.at(-1).id; $("own").close();
+  if (mode === "rules") scene.sel = doc.nodes.at(-1).id; say(name + " is on both screens. Set its channel numbers on its box in Rules."); shownSide = ""; dirty = true;
+};
+
+// Pointer work: drag parts, pull wires, slide numbers, or move the canvas.
+const spot = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left - view.x) / view.z, (ev.clientY - r.top - view.y) / view.z]; }, fingers = new Map();
+svg.addEventListener("pointerdown", ev => {
+  if (ev.button > 1) return; svg.focus({ preventScroll: true }); svg.setPointerCapture(ev.pointerId); fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { what: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; scene.pull = null; return; }
+  if (mode === "plant") { plantDown(ev); dirty = true; return; }
+  const [x, y] = spot(ev), h = ev.button === 1 ? null : scene.hit(x, y); scene.wire = null;
+  if (!h) { scene.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
+  else if (h.what === "wire") { scene.sel = null; scene.wire = h.w; drag = null; }
+  else if (h.what === "button") { push(h.n); drag = null; }
+  else if (h.what === "slide") { keep(); scene.sel = h.n.id; drag = { what: "slide", n: h.n }; slide(x); }
+  else if (h.what === "out") { drag = { what: "pull", end: h.n.id + "." + h.i }; scene.pull = { from: "out", a: outPort(h.n, h.i, scene.kind(h.n)), b: [x, y] }; }
+  else if (h.what === "in") {
+    const end = h.n.id + "." + h.i, w = doc.wires.find(q => q[1] === end);
+    if (w) { keep(); doc.wires = doc.wires.filter(q => q !== w); changed(); const [i, p] = w[0].split("."), m = scene.node(i); drag = { what: "pull", end: w[0], kept: true }; scene.pull = { from: "out", a: outPort(m, +p, scene.kind(m)), b: [x, y] }; }
+    else { drag = { what: "pull", end, back: true }; scene.pull = { from: "in", a: inPort(h.n, h.i), b: [x, y] }; }
+  } else { scene.sel = h.n.id; drag = { what: "node", n: h.n, x: x - h.n.x, y: y - h.n.y, moved: false }; const i = doc.nodes.indexOf(h.n); doc.nodes.push(...doc.nodes.splice(i, 1)); }
+  dirty = true;
+});
+function slide(x) { const n = drag.n, t = scene.track(n), a = num(n.set.min), b = num(n.set.max), d = clamp(num(n.set.digits), 0, 4); n.set.value = +(a + clamp((x - t.x) / t.w, 0, 1) * (b - a)).toFixed(d); shownSide = ""; }
+svg.addEventListener("pointermove", ev => {
+  if (fingers.has(ev.pointerId)) fingers.set(ev.pointerId, [ev.clientX, ev.clientY]);
+  const [x, y] = spot(ev);
+  if (!drag && mode === "plant") { const h = plant.hit(x, y); svg.style.cursor = !h ? "grab" : plant.arrange && h.what === "item" ? "move" : h.what === "side" ? "crosshair" : "pointer"; return; }
+  if (!drag) { const h = scene.hit(x, y); svg.style.cursor = !h ? "grab" : h.what === "node" ? "move" : h.what === "in" || h.what === "out" ? "crosshair" : "pointer"; return; }
+  if (drag.what === "pan") { view.x = ev.clientX - drag.x; view.y = ev.clientY - drag.y; }
+  else if (drag.what === "pinch" && fingers.size === 2) { const [a, b] = [...fingers.values()]; zoom(drag.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d / view.z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+  else if (drag.what === "node") { if (!drag.moved) { keep(); drag.moved = true; } drag.n.x = Math.round((x - drag.x) / 4) * 4; drag.n.y = Math.round((y - drag.y) / 4) * 4; }
+  else if (drag.what === "equip") { if (!drag.moved) { keep(); drag.moved = true; } drag.it.x = Math.round((x - drag.x) / 4) * 4; drag.it.y = Math.round((y - drag.y) / 4) * 4; }
+  else if (drag.what === "pipe") plant.pull.b = [x, y];
+  else if (drag.what === "slide") slide(x); else if (drag.what === "pull") scene.pull.b = [x, y];
+  dirty = true;
+});
+function up(ev) {
+  fingers.delete(ev.pointerId); if (!drag) return; const d = drag; drag = null;
+  if (d.what === "pull") {
+    scene.pull = null; const [x, y] = spot(ev), h = scene.hit(x, y);
+    if (h && h.what === (d.back ? "out" : "in")) { const a = d.back ? h.n.id + "." + h.i : d.end, b = d.back ? d.end : h.n.id + "." + h.i, why = bad(engine, doc, a, b); if (why) say(why); else { if (!d.kept) keep(); doc.wires = doc.wires.filter(w => w[1] !== b); doc.wires.push([a, b]); changed(); } }
+  }
+  if (d.what === "pipe") { plant.pull = null; const [x, y] = spot(ev), h = plant.hit(x, y); if (h?.what === "side" && h.it.id !== d.from.split(".")[0]) { keep(); const m = [d.from.split(".")[0], h.it.id].filter(i => MACHINES.includes(plant.item(i).type)); plant.pipe = { a: d.from, b: h.it.id + "." + h.s, kind: "water", flow: m }; doc.view.pipes.push(plant.pipe); plant.sel = null; shownSide = ""; save(); } else say("Drop it on another blue dot to join the two."); }
+  if (d.what === "node" && d.moved || d.what === "slide" || d.what === "equip" && d.moved) save(); dirty = true;
+}
+svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+function zoom(f, cx, cy) { const r = svg.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, z = clamp(view.z * f, 0.2, 2.5), q = z / view.z; view.x = px - (px - view.x) * q; view.y = py - (py - view.y) * q; view.z = z; dirty = true; }
+svg.addEventListener("wheel", ev => { ev.preventDefault(); if (ev.ctrlKey || !ev.deltaX && Math.abs(ev.deltaY) >= 40 || ev.metaKey) zoom(Math.exp(-ev.deltaY * 0.0016), ev.clientX, ev.clientY); else { view.x -= ev.deltaX; view.y -= ev.deltaY; dirty = true; } }, { passive: false });
+const mid = f => { const r = svg.getBoundingClientRect(); zoom(f, r.left + r.width / 2, r.top + r.height / 2); }; $("zi").onclick = () => mid(1.25); $("zo").onclick = () => mid(0.8); $("zf").onclick = frame;
+svg.addEventListener("keydown", ev => {
+  if (mode === "plant") { const it = plant.sel && plant.item(plant.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key]; if (k && it && plant.arrange) { keep(); it.x += k[0]; it.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if ((ev.key === "Delete" || ev.key === "Backspace") && plant.arrange) removeItem(); else if (ev.key === "Escape") plant.sel = plant.pipe = null; else return; ev.preventDefault(); dirty = true; return; }
+  const n = scene.sel && scene.node(scene.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key];
+  if (k && n) { keep(); n.x += k[0]; n.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if (ev.key === "Delete" || ev.key === "Backspace") remove(); else if (ev.key === "Escape") scene.sel = scene.wire = null; else if ((ev.key === "Enter" || ev.key === " ") && n && scene.button(n)) push(n); else return;
+  ev.preventDefault(); dirty = true;
+});
+document.addEventListener("keydown", ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(ev.target.tagName)) { ev.preventDefault(); undo(); } });
+
+$("undo").onclick = undo; $("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Run"; };
+$("speed").onchange = ev => { doc.speed = +ev.target.value; save(); }; $("fault").onchange = ev => { engine.plant.setFault(ev.target.value); dirty = true; };
+$("reset").onclick = () => { store.set("harmonia:before", JSON.stringify(doc)); store.del("harmonia:" + doc.plant); const old = snap(); open(template(doc.plant)); past = [old]; $("undo").disabled = false; say("Back to the first diagram. Undo brings yours back."); };
+$("copy").onclick = () => { const t = JSON.stringify(doc, null, 1); navigator.clipboard.writeText(t).then(() => say("Copied. Save it as a .json file for the desktop app.")).catch(() => { $("ptext").value = t; $("perr").textContent = "Your browser blocked the copy. Select the text above and copy it."; $("pd").showModal(); $("ptext").select(); }); };
+$("paste").onclick = () => { $("ptext").value = ""; $("perr").textContent = ""; $("pd").showModal(); }; $("pno").onclick = () => $("pd").close();
+$("pok").onclick = () => { try { open(read($("ptext").value)); save(); $("pd").close(); } catch (e) { $("perr").textContent = e instanceof SyntaxError ? "That text isn't a complete diagram." : e.message; } };
+
+// The operator screen, full size.
+function full(fresh) {
+  const n = scene.node(screenId); if (!n) { screenId = null; $("full").close(); return; } const s = engine.st[n.id], ins = engine.inp[n.id] || [];
+  $("ft").textContent = n.title; $("fw").textContent = doc.name + ", " + clock(engine.t);
+  const T = $("tiles"); T.replaceChildren();
+  for (let i = 0; i < 8; i++) {
+    const q = scene.source(n, i); if (!q) continue; const v = ins[i], src = scene.node(engine.src[n.id][i][0]), alarm = src.kind === "alarm" && v === 1, t = el("div", "", "tile" + (!has(v) || alarm ? " bad" : q.type === "bit" && v ? " on" : "")), b = el("b"); t.append(el("span", q.title));
+    if (!has(v)) b.textContent = "No data"; else if (q.type === "bit") b.textContent = alarm ? "Ringing" : src.kind === "alarm" ? "Quiet" : v ? "On" : "Off"; else { b.textContent = fmt(v, q.digits) + " "; b.append(el("small", q.unit)); }
+    t.append(b); if (q.type === "num") { const g = document.createElementNS(NS, "svg"), p = new SvgPainter(); g.setAttribute("viewBox", "0 0 240 52"); g.setAttribute("preserveAspectRatio", "none"); scene.spark(p, "var(--l1)", s.h || [], i, 0, 3, 240, 46); g.innerHTML = p.toString(); t.append(g); } T.append(t);
+  }
+  const A = $("acts"), list2 = doc.nodes.filter(m => m.kind === "start" || m.kind === "entry"), sig = list2.map(m => m.id + scene.button(m).label + (engine.inp[m.id]?.[0] ?? "")).join();
+  if (fresh || A.dataset.sig !== sig) { A.dataset.sig = sig; A.replaceChildren(); for (const m of list2) { const b = el("button", m.title + ": " + scene.button(m).label.toLowerCase()); b.type = "button"; b.disabled = m.kind === "start" && !engine.st[m.id].run && engine.inp[m.id]?.[0] !== 1; b.onclick = () => push(m); A.append(b); } }
+  $("flog").replaceChildren(engine.log.length ? list(engine.log.slice(0, 8)) : el("p", "Nothing yet."));
+}
+$("fx").onclick = () => $("full").close(); $("full").addEventListener("close", () => { screenId = null; });
+
+function tick(now) {
+  const gone = Math.min((now - lastTime) / 1000, 0.5);
+  if (gone >= 0.12 || dirty) {
+    if (gone >= 0.12) { lastTime = now; if (playing) { owed += gone * doc.speed / doc.step; let k = Math.min(Math.floor(owed), 1500); owed -= Math.floor(owed); while (k-- > 0) engine.step(doc.step); dirty = true; } }
+    if (dirty) { dirty = false; paint(); }
+  }
+  if (playing) { svg.style.setProperty("--d", String(-(now / 40) % 17)); svg.style.setProperty("--f", String(-(now / 45) % 22)); } // the live wires and pipes run
+  requestAnimationFrame(tick);
+}
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const sized = new ResizeObserver(() => { dirty = true; }); sized.observe(svg);
+for (const b of $("modes").children) b.onclick = () => show(b.dataset.m);
+function show(m) { if (mode !== m) { looks[mode] = view; mode = m; view = looks[m] ?? { x: 0, y: 0, z: 1 }; if (!looks[m]) frame(); } for (const b of $("modes").children) b.setAttribute("aria-pressed", String(b.dataset.m === m)); $("arrange").hidden = $("look").parentElement.hidden = m !== "plant"; svg.setAttribute("aria-label", m === "plant" ? "Plant screen. Pick equipment in the list beside it to see its details with the keyboard." : "Rules diagram. Pick a part in the list beside it to change it with the keyboard."); store.set("harmonia:mode", m); shownSide = ""; dirty = true; }
+$("arrange").onclick = () => { plant.arrange = !plant.arrange; $("arrange").setAttribute("aria-pressed", String(plant.arrange)); $("arrange").textContent = plant.arrange ? "Done arranging" : "Arrange"; plant.sel = plant.pipe = null; shownSide = ""; dirty = true; };
+const paintLook = v => { document.documentElement.dataset.look = v; $("look").value = v; store.set("harmonia:look", v); dirty = true; }; $("look").onchange = ev => paintLook(ev.target.value); paintLook(store.get("harmonia:look") === "calm" ? "calm" : "colour");
+// #leach or #water at the end of the address opens that plant.
+const named = () => TEMPLATES.find(t => "#" + t.plant === location.hash)?.plant; window.addEventListener("hashchange", () => { if (named()) load(named()); });
+load(named() || TEMPLATES.find(t => t.plant === store.get("harmonia:last"))?.plant || "water"); show(store.get("harmonia:mode") === "rules" ? "rules" : "plant"); requestAnimationFrame(tick);
+
+}
+</script>
+</body>
+</html>
