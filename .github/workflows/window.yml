@@ -34,7 +34,7 @@ jobs:
       - name: Install a virtual screen, a window manager and a mouse
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox xdotool imagemagick x11-utils libice6 libsm6 libfontconfig1
+          sudo apt-get install -y -qq xvfb openbox xdotool imagemagick ffmpeg x11-utils libice6 libsm6 libfontconfig1
       - name: Build the window
         run: dotnet build src/Harmonia.Desktop -c Release
       - name: Run the checks
@@ -48,6 +48,18 @@ jobs:
           dotnet build tests/Harmonia.WindowTest -c Release
           dotnet build src/Harmonia.Start -c Release
           bash tests/window/use.sh tests/Harmonia.WindowTest/bin/Release/net10.0/Harmonia.WindowTest out src/Harmonia.Start/bin/Release/net10.0/Harmonia.Start
+      - name: Film a plant that starts, a pump that fails, and the leach tank
+        run: bash tests/window/film.sh tests/Harmonia.WindowTest/bin/Release/net10.0/Harmonia.WindowTest out
+      - name: Measure what the moving plant costs the processor
+        run: |
+          bash tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "plant view"
+          bash tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "plant view, kept on one core" 0
+      - name: Measure the window from before the movement, on the same computer
+        run: |
+          git fetch -q --depth 1 origin dad76b38cb00c6dc1fc2c5afdd002e30c36122c1; git worktree add ../old FETCH_HEAD; cd ../old; git submodule update -q --init
+          dotnet build src/Harmonia.Desktop -c Release -v q
+          bash ../harmonia/tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "before the movement"
+          bash ../harmonia/tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "before the movement, kept on one core" 0
       - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -140,7 +152,7 @@ jobs:
           for os in ubuntu windows; do
             [ -d "got/window-$os" ] || continue
             mkdir "new/$os"
-            find "got/window-$os" -maxdepth 1 -type f \( -name '*.png' -o -name results.txt -o -name complaints.txt -o -name expected-here.txt -o -name window.txt -o -name use.log \) -exec cp {} "new/$os/" \;
+            find "got/window-$os" -maxdepth 1 -type f \( -name '*.png' -o -name '*.mp4' -o -name results.txt -o -name complaints.txt -o -name expected-here.txt -o -name window.txt -o -name use.log \) -exec cp {} "new/$os/" \;
           done
           if grep -rIlE 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|eyJ[A-Za-z0-9_-]{20,}\.|-----BEGIN|AccountKey=|(TOKEN|SECRET|PASSWORD|ACTIONS_RUNTIME[A-Z_]*|GITHUB_[A-Z_]+|RUNNER_[A-Z_]+)=' new; then
             echo "::error::The files above look as if they hold a token or a list of environment variables, so nothing was published."; exit 1

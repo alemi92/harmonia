@@ -10,7 +10,7 @@ using static Harmonia.WindowTest.Person;
 // Starts the real program, with its own start-up code, and uses its window from a second thread.
 var folder = args.Length > 0 ? args[0] : "."; var complaints = new Complaints(); Trace.Listeners.Add(complaints); var me = new Person(folder); Exception? crash = null;
 AppDomain.CurrentDomain.UnhandledException += (_, e) => Finish("The program crashed: " + e.ExceptionObject);
-var user = new Thread(() => { try { while (!Started) Thread.Sleep(100); UseIt(); } catch (Exception e) { crash = e; } finally { try { me.Try("Close the window", CloseIt); } catch (Exception e) { crash ??= e; } } }) { IsBackground = true };
+var user = new Thread(() => { try { while (!Started) Thread.Sleep(100); if (args.ElementAtOrDefault(1) == "film") FilmIt(); else UseIt(); } catch (Exception e) { crash = e; } finally { try { me.Try("Close the window", CloseIt); } catch (Exception e) { crash ??= e; } } }) { IsBackground = true };
 user.Start();
 var code = Harmonia.Desktop.Program.BuildAvaloniaApp().StartWithClassicDesktopLifetime([]);
 user.Join(5000); me.Check("The program ends by itself with no error code", code == 0, "code " + code); Finish(crash?.ToString()); return;
@@ -36,7 +36,26 @@ void UseIt()
         foreach (var item in new[] { "tank", "pump", "batt", "gntu", "treat", "homes" }) { me.Click(Symbol(item)); me.Check($"Clicking {item} shows it in the panel", Ui(() => ThePlant.Selected) == item && Words().Contains(Ui(() => TheEngine.Doc.View.Find(item)!.Label))); me.NothingCut("panel for " + item); if (item is "tank" or "pump") me.Shot("plant-panel-" + item); }
         me.Press("Back to alarms"); me.Check("Back to alarms clears the choice", Ui(() => ThePlant.Selected) == null);
     });
-
+    me.Try("Movement", () =>
+    {
+        // Everything that turns or flows, added up. It grows while something moves.
+        double Turned() => Ui(() => { var m = PlantSheet.Stage!.Motion; return TheEngine.Doc.View.Items.Sum(i => m.PoseOf(i).Spin) + TheEngine.Doc.View.Pipes.Sum(p => Math.Abs(m.FlowOf(p).Phase)); }); long Painted() => Ui(() => PlantSheet.Pictures);
+        (double Moved, double Pictures, double Core) In(double seconds) { var (a, n, cpu, clock) = (Turned(), Painted(), Environment.CpuUsage.TotalTime, Stopwatch.StartNew()); Thread.Sleep((int)(seconds * 1000)); var gone = clock.Elapsed.TotalSeconds; return (Turned() - a, (Painted() - n) / gone, (Environment.CpuUsage.TotalTime - cpu).TotalSeconds / gone); }
+        static string Said3((double Moved, double Pictures, double Core) q) => $"{q.Pictures:0} pictures a second, {q.Core * 100:0} % of a core";
+        me.Choose(Speeds, "240 times"); Thread.Sleep(4000); var full = In(6); me.Check("The running plant moves", full.Moved > 1 && full.Pictures > 10, Said3(full)); me.Shot("moving");
+        me.Choose(Moves, "Less"); Thread.Sleep(1500); var less = In(6); me.Check("With less movement nothing turns or flows", less.Moved == 0, Said3(less)); me.Shot("moving-less"); me.Choose(Moves, "As the computer is set");
+        me.Press("Rules"); Thread.Sleep(1500); var rules = In(6); me.Check("Behind the rules view nothing is painted", rules.Pictures == 0, Said3(rules)); me.Press("Plant"); Thread.Sleep(1000);
+        me.Press("Pause"); Thread.Sleep(2500); var one = me.Pixels(); var held = In(6); var two = me.Pixels(); me.Check("On pause it stands still, to the last dot", held.Moved == 0 && held.Pictures == 0 && one.SequenceEqual(two), Said3(held) + $", {one.Zip(two).Count(z => z.First != z.Second)} of {one.Length} differ"); me.Press("Run"); Thread.Sleep(1500);
+        // A small computer: the whole program gets one processor core.
+        static void Keep(string cores) { using var p = Process.Start(new ProcessStartInfo("taskset", $"-a -c -p {cores} {Environment.ProcessId}") { RedirectStandardOutput = true })!; p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("taskset ended with code " + p.ExitCode); }
+        var cores = Environment.ProcessorCount; try
+        {
+            Keep("0"); Thread.Sleep(12000); var small = In(6); var clock = Stopwatch.StartNew(); me.Click(Symbol("tank")); var took = Until(() => Ui(() => ThePlant.Selected) == "tank", 5) ? clock.Elapsed.TotalSeconds : 99;
+            me.Check("On one processor core it still moves, and a click still counts at once", small.Moved > 1 && small.Pictures > 5 && took < 1.5, Said3(small) + $", a click took {took:0.0} s with the mouse's own way there"); me.Press("Back to alarms");
+        }
+        finally { Keep("0-" + (cores - 1)); }
+        me.Choose(Speeds, "Real time"); Console.WriteLine($"::notice::Movement: full {Said3(full)}; less {Said3(less)}; on pause {Said3(held)}; rules view {Said3(rules)}");
+    });
     me.Try("Rules view, water and power", () => { me.Press("Rules"); me.Check("The rules view opens", Ui(() => RulesSheet.IsVisible && !PlantSheet.IsVisible)); Thread.Sleep(300); me.NothingCut("rules view"); me.Shot("rules-water"); });
     me.Try("Drag a box, and undo it", () =>
     {
@@ -137,6 +156,24 @@ void UseIt()
     });
 }
 
+// Plays three scenes for the camera. The mouse is the real one, and the plant is the simulated one.
+void FilmIt()
+{
+    if (!Until(() => Ui(() => Main.IsVisible && Main.IsActive), 15)) me.Check("The window opens and takes the keyboard", false); Dispatcher.UIThread.Invoke(() => { Main.Width = 1280; Main.Height = 720; }); Thread.Sleep(1500); me.Choose(Moves, "Full"); me.Press("Fit"); PlantItem Of(string item) => TheEngine.Doc.View.Find(item)!; bool Runs(string item) => Ui(() => TheEngine.WatchOf(Of(item)).Ran == 1);
+    me.Try("A plant starts up and runs", () =>
+    {
+        me.Choose(Speeds, "60 times"); if (!Until(() => Runs("valve"), 20)) throw new Exception("The plant wasn't running."); me.Click(Symbol("pump")); me.Press("Stop the plant"); if (!Until(() => !Runs("pump"), 20)) throw new Exception("The pump didn't stop."); Thread.Sleep(2500);
+        me.Film("plant-starts", 16, () => { Thread.Sleep(1200); me.Press("Start the plant"); me.Point(Ui(() => PlantSheet.PointToScreen(new Point(PlantSheet.Bounds.Width * 0.4, PlantSheet.Bounds.Height - 30)))); }); me.Check("Then the pump runs and the valve is open", Runs("pump") && Runs("valve"));
+    });
+    me.Try("A pump fails", () =>
+    {
+        me.Press("Back to alarms"); me.Choose(Speeds, "60 times"); Thread.Sleep(1000);
+        me.Film("pump-fails", 16, () => { Thread.Sleep(1500); me.Choose(Faults, "River pump won't start"); Until(() => Ui(() => TheEngine.Live().Any(a => a.Level == 1)), 8); Thread.Sleep(4000); me.Press("Accept"); }); me.Check("Then the pump stands still, and there is an alarm", !Runs("pump") && Ui(() => TheEngine.Live().Any(a => a.Level == 1)));
+        me.Choose(Faults, "Nothing wrong"); Thread.Sleep(500);
+    });
+    me.Try("The leach tank", () => { me.Press(Ui(() => Diagram.Read(Catalog.Text("leach-tank.json"), Catalog.Load()).Name)); me.Press("Fit"); Thread.Sleep(3000); me.Film("leach-tank", 8, () => { }); });
+}
+
 void LiveSite(string site)
 {
     string Key(string who) => File.ReadLines(Path.Combine(site, "passwords.txt")).First(l => l.StartsWith(who + ": ")).Split(' ')[1]; Window Form() => Other("Connect to Rapid SCADA") ?? throw new Exception("The form isn't there.");
@@ -170,7 +207,7 @@ void LiveSite(string site)
         Until(() => Out("lvl") != null, 60); me.Click(Symbol("h1")); me.Fill("Test result", "0.3");
         // Killed once, the server can be back before the last reading is too old to show, which is six seconds. So it's killed again each time it comes back, until the window says so.
         bool Down() { using (var kill = Process.Start("pkill", ["-9", "-f", site + "/ScadaServer/Harmonia.Service.dll"])) kill!.WaitForExit(); Thread.Sleep(400); return Lists("contact") && Out("lvl") == null; }
-        me.Check("No old value stays on the screen, and it says that there is no contact", Until(Down, 30) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact");
+        me.Check("No old value stays on the screen, and it says that there is no contact", Until(Down, 30) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact"); me.Check("And nothing on the plant view moves any more", Until(() => { Down(); return Ui(() => { var m = PlantSheet.Stage!.Motion; return TheEngine.Out("lvl").ElementAtOrDefault(0) == null && TheEngine.Doc.View.Items.All(i => m.PoseOf(i).Pace == 0) && TheEngine.Doc.View.Pipes.All(p => m.FlowOf(p).Pace == 0); }); }, 10));
         var typed = Ui(() => Main.FindAll<TextBox>().FirstOrDefault(b => b.PlaceholderText == "Test result")); me.Check("What the person was typing is still there", Ui(() => typed?.Text) == "0.3", Ui(() => typed?.Text) ?? "gone"); me.Check("The server comes back by itself, and so do the readings", Until(() => Out("lvl") != null && !Lists("contact"), 60)); me.Shot("live-back"); me.Press("Leave the site"); Until(() => Words().Contains("Simulated readings"), 5);
     });
 }

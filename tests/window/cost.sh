@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Measures how much of one processor core the program takes while the plant view is open and the plant runs.
+# There is no graphics card here, so the processor paints everything. That is the hardest case.
+# Use: cost.sh <program> <a name for this measurement> [processor core to keep it on]
+set -euo pipefail
+app=$(realpath "$1"); export DISPLAY=:95; keep=(); [ -z "${3:-}" ] || keep=(taskset -c "$3")
+Xvfb :95 -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 & xvfb=$!; trap 'kill $pid $xvfb 2>/dev/null || true' EXIT
+for _ in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.2; done
+openbox >/dev/null 2>&1 & sleep 1
+"${keep[@]}" "$app" >/dev/null 2>&1 & pid=$!; sleep 20
+used() { awk '{print $14 + $15}' "/proc/$pid/stat"; }
+a=$(used); x=$(awk '{print $14 + $15}' "/proc/$xvfb/stat"); sleep 30; b=$(used); y=$(awk '{print $14 + $15}' "/proc/$xvfb/stat")
+echo "::notice::Cost, $2: $(( (b - a) * 100 / $(getconf CLK_TCK) / 30 )) % of a core for the program, $(( (y - x) * 100 / $(getconf CLK_TCK) / 30 )) % for the screen it paints on, $(awk '/VmRSS/ {print int($2 / 1024)}' "/proc/$pid/status") MB of memory."

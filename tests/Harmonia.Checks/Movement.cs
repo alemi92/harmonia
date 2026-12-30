@@ -4,14 +4,33 @@ using Harmonia.Canvas;
 /// <summary>Movement on the plant view is a claim about the plant. These checks hold it to that.</summary>
 static class Movement
 {
+    // What counts as proof, written down here once more and apart from the program, so that a mistake there shows.
+    static bool Says(Engine e, PlantItem it)
+    {
+        double? Of(End? end) => end is { } q ? e.Out(q.Node).ElementAtOrDefault(q.Port) : null;
+        if (it.Type == "own" && it.Node is { } id && e.Find(id) is { } n) { var reads = e.KindOf(n).Own!.Reads; var o = e.Out(id); var k = Array.FindIndex(reads, r => r.Type == PortType.OnOff); return k >= 0 ? o.ElementAtOrDefault(k) == 1 : Enumerable.Range(0, reads.Length).Any(j => o.ElementAtOrDefault(j) > 0 && (reads[j].Unit.EndsWith("W") || reads[j].Unit == "A" || reads[j].Unit.Contains('/'))); }
+        return it.Run is > 0 ? e.WatchOf(it).Ran == 1 : it.Type is "solar" or "inverter" && Of(it.Value) > 0;
+    }
+    static bool Proven(Engine e, PlantPipe p)
+    {
+        double? Of(End end) => e.Out(end.Node).ElementAtOrDefault(end.Port); if (p.Rate is { } rate && Of(rate) is null or 0) return false; if (p.Flow.Count == 0) return p.Rate != null;
+        return p.Flow.All(f => { var it = e.Doc.View.Find(f.TrimStart('!'))!; var no = f[0] == '!'; return it.Run is null or 0 && it.Value is { } by ? Of(by) is { } v && v > 0 != no : no ? it.Run is > 0 && e.WatchOf(it).Ran == 0 : Says(e, it); });
+    }
+    // The same plant as someone might draw it who doesn't know, or doesn't say, which reading proves what.
+    static Diagram Unproven(Diagram d, Catalog cat, Random random)
+    {
+        var j = JsonNode.Parse(d.Write())!; foreach (var i in j["view"]!["items"]!.AsArray()) if (i!["run"] != null && random.Next(3) == 0) i.AsObject().Remove("run");
+        foreach (var p in j["view"]!["pipes"]!.AsArray()) if (random.Next(3) == 0) { p!.AsObject().Remove("rate"); p["flow"] = new JsonArray(); } return Diagram.Read(j.ToJsonString(), cat);
+    }
+
     public static void Run(Catalog cat, Func<string, Diagram> load, Action<string, bool, string> ok)
     {
         // 1. Trouble at random, on every example, at an uneven pace: what moves without proof?
-        var broke = new System.Collections.Concurrent.ConcurrentBag<string>(); int turned = 0, flowed = 0, stale = 0, dark = 0, asked = 0, layers = 0;
+        var broke = new System.Collections.Concurrent.ConcurrentBag<string>(); int turned = 0, flowed = 0, stale = 0, dark = 0, asked = 0, layers = 0, bare = 0;
         Parallel.For(0, 12, trial =>
         {
-            var file = new[] { "water-power.json", "leach-tank.json", "own-equipment.json" }[trial % 3]; var random = new Random(900 + trial); var d = load(file); var sim = Simulations.For(d.Plant); var spy = new Spy(sim); var e = new Engine(d, cat, spy) { SimulateOperator = true }; if (trial > 5) e.WarmUp();
-            var v = new PlantView(e); var stage = new Stage(v); var m = stage.Motion; double now = 0, clockAt = 0, clock = e.Time; bool running = true, stopped = false; var last = new Dictionary<string, string>(); var proofAt = new Dictionary<string, double>(); var was = new Dictionary<string, (double Spin, double Pace)>(); var ran = new Dictionary<PlantPipe, (double Phase, double At)>();
+            var file = new[] { "water-power.json", "leach-tank.json", "own-equipment.json" }[trial % 3]; var random = new Random(900 + trial); var d = trial % 4 == 1 ? Unproven(load(file), cat, random) : load(file); var sim = Simulations.For(d.Plant); var spy = new Spy(sim); var e = new Engine(d, cat, spy) { SimulateOperator = true }; if (trial > 5) e.WarmUp();
+            var v = new PlantView(e); var stage = new Stage(v); var m = stage.Motion; double now = 0, clockAt = 0, clock = e.Time; bool running = true, stopped = false; var last = new Dictionary<string, string>(); var proofAt = new Dictionary<string, double>(); var was = new Dictionary<string, (double Spin, double Pace)>(); var ran = new Dictionary<PlantPipe, (double Phase, double At, double Pace)>();
             for (var k = 0; k < 2600; k++)
             {
                 if (random.Next(150) == 0) sim.Fault = random.Next(3) == 0 ? "" : sim.Faults[random.Next(sim.Faults.Count)].Id; if (random.Next(120) == 0) e.Press(d.Plant == "water" ? "go" : "lime"); spy.Dark = spy.Dark ? random.Next(60) != 0 : random.Next(500) == 0;
@@ -21,16 +40,16 @@ static class Movement
                 void Wrong(string what) => broke.Add($"{file}, trial {trial}, picture {k}: {what}");
                 foreach (var it in d.View.Items)
                 {
-                    var q = m.PoseOf(it); var before = was.GetValueOrDefault(it.Id, (0, 0)); var spins = q.Spin != before.Item1; was[it.Id] = (q.Spin, q.Pace); var w = e.WatchOf(it); var proof = v.Proof(it); if (proof) proofAt[it.Id] = now; if (spins) Interlocked.Increment(ref turned);
+                    var q = m.PoseOf(it); var before = was.GetValueOrDefault(it.Id, (0, 0)); var spins = q.Spin != before.Item1; was[it.Id] = (q.Spin, q.Pace); var w = e.WatchOf(it); var proof = Says(e, it); if (proof) proofAt[it.Id] = now; if (spins) Interlocked.Increment(ref turned);
                     if (w.Asked == true && w.Ran == 0) Interlocked.Increment(ref asked);
                     if (spins && !fresh) Wrong($"{it.Id} turns while nobody knows whether anything still runs"); if (spins && v.StateOf(it).Key == "lost") Wrong($"{it.Id} turns while its signal is lost"); if (spins && m.Less) Wrong($"{it.Id} turns though less movement was asked for");
-                    if (spins && it.Run is > 0 && w.Ran != 1 && now - proofAt.GetValueOrDefault(it.Id, -1e9) > 1000 + 900) Wrong($"{it.Id} turns, and it hasn't said for a while that it runs"); if (q.Pace > before.Item2 && !proof) Wrong($"{it.Id} speeds up without proof that it runs");
+                    if (spins && !proof && now - proofAt.GetValueOrDefault(it.Id, -1e9) > 1000 + 900) Wrong($"{it.Id} turns, and it hasn't said for a while that it runs"); if (q.Pace > before.Item2 && !proof) Wrong($"{it.Id} speeds up without proof that it runs");
                     if (v.LevelOf(it) == null && q.Level != null) Wrong($"{it.Id} shows a level, and there is no reading");
                 }
                 foreach (var p in d.View.Pipes)
                 {
-                    var f = m.FlowOf(p); var key = v.Runs(p).Key; var (phase, provenAt) = ran.GetValueOrDefault(p, (0, -1e9)); if (key == "flow") provenAt = now; var moves = f.Phase != phase; ran[p] = (f.Phase, provenAt); if (moves) Interlocked.Increment(ref flowed);
-                    if (moves && !fresh) Wrong($"{p.From} flows while nobody knows whether anything still runs"); if (moves && m.Less) Wrong($"{p.From} flows though less movement was asked for"); if (moves && key is "lost" or "full" && moves) Wrong($"{p.From} flows, and nothing proves it"); if (moves && now - provenAt > 1000 + 900) Wrong($"{p.From} still flows long after it stopped");
+                    var f = m.FlowOf(p); var key = v.Runs(p).Key; var (phase, provenAt, pace) = ran.GetValueOrDefault(p, (0, -1e9, 0)); var proven = Proven(e, p); if (proven) provenAt = now; var moves = f.Phase != phase; ran[p] = (f.Phase, provenAt, Math.Abs(f.Pace)); if (moves) Interlocked.Increment(ref flowed);
+                    if (moves && !fresh) Wrong($"{p.From} flows while nobody knows whether anything still runs"); if (moves && m.Less) Wrong($"{p.From} flows though less movement was asked for"); if (Math.Abs(f.Pace) > pace && !proven) Wrong($"{p.From} flows, and nothing proves it"); if (key == "full") Interlocked.Increment(ref bare); if (f.Fill > 0 && key == "flow" && !proven) Wrong($"{p.From} says that something runs through it, and nothing proves it"); if (moves && now - provenAt > 1000 + 900) Wrong($"{p.From} still flows long after it stopped");
                     if (key == "lost" && f.Fill > 0) Wrong($"{p.From} looks full, and its signal is lost");
                 }
                 // 2. What the window doesn't paint again has to look just as it did when it was painted last. Looked at in every seventh picture, and in what was never painted since.
@@ -40,7 +59,7 @@ static class Movement
                 foreach (var it in d.View.Items) { Layer("the moving part of " + it.Id, stage.Live.Contains(it), t => v.Live(t, C, it, m)); if (it.Type != "trend" && k % 3 == 0) Layer("the words of " + it.Id, stage.Words.Contains(it), t => v.Words(t, C, it)); Layer("the alarm mark of " + it.Id, stage.Marks.Contains(it), t => v.Marks(t, C, it, m, now)); }
             }
         });
-        ok($"nothing moves without proof: {turned} turns and {flowed} flows looked at, {asked} times a machine was asked and didn't run, {dark} pictures without any reading, {stale} with a stopped clock or on pause", broke.IsEmpty && turned > 2000 && flowed > 5000 && asked > 200 && dark > 200 && stale > 2000, broke.Order().FirstOrDefault() ?? "too little happened to tell");
+        ok($"nothing moves without proof: {turned} turns and {flowed} flows looked at, {asked} times a machine was asked and didn't run, {bare} times a pipe had nothing to prove it, {dark} pictures without any reading, {stale} with a stopped clock or on pause", broke.IsEmpty && turned > 2000 && flowed > 5000 && asked > 200 && bare > 200 && dark > 200 && stale > 2000, broke.Order().FirstOrDefault() ?? "too little happened to tell");
         ok($"and what isn't painted again looks as it did ({layers} layers compared)", broke.IsEmpty && layers > 20000, "");
 
         // 3. A clock that stops and a pause freeze everything, and a level ends exactly where the reading is.

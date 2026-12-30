@@ -1,6 +1,7 @@
 """Checks the checks. It spoils one safety rule at a time in a copy of the code, and the checks must notice each one.
 
     python3 tests/spoil.py            every rule, several at a time
+    python3 tests/spoil.py movement   only the rules for movement on the plant view
 """
 import concurrent.futures, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
@@ -26,6 +27,8 @@ RULES = [
     ("a pipe with nothing to prove it flows all the same", MOTION, "q.Fill = q.Tone = 1; q.Pace = 0; }", "q.Fill = q.Tone = 1; q.Pace = 1; }"),
     ("a changed state isn't painted again", STAGE, "was != k || view.LiveMoved(it, Motion)", "view.LiveMoved(it, Motion)"),
 ]
+
+if sys.argv[1:] == ["movement"]: RULES = [r for r in RULES if r[1] in (VIEW, MOTION, STAGE)]; RULES.insert(0, ("nothing, so every check must pass", VIEW, "", ""))
 
 def spoil(rule):
     name, file, good, bad = rule
