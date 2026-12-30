@@ -91,7 +91,13 @@ void UseIt()
         me.Click(Symbol("pump")); me.Check("Clicking the pump says what's wrong", Words().Contains("Failed to start") || Words().Contains("Stopped by itself") || Words().Contains("tripped"), Words().Replace("\n", " / ")); me.NothingCut("panel for the failed pump"); me.Shot("fault-pump"); me.Press("Accept"); me.Check("Accept marks the alarm as seen", Ui(() => TheEngine.Alarms.Any(a => a.Key == "eq.pump" && a.Seen)) && Words().Contains("accepted")); me.Shot("fault-accepted");
         me.Press("Back to alarms"); me.Press("Set aside 1 h"); me.Check("An alarm can be set aside", Words().Contains("Set aside") && Words().Contains("Bring back")); me.Press("Bring back"); me.Check("It can be brought back", !Words().Contains("set aside until")); me.Choose(Faults, "Nothing wrong"); me.Choose(Speeds, "60 times"); me.Check("The alarm ends when the pump runs", Until(() => Ui(() => TheEngine.Live().All(a => a.Key != "eq.pump" || !a.Active)), 20)); me.Choose(Speeds, "Real time");
     });
-    me.Try("Hold a machine off", () => { me.Click(Symbol("homes")); me.Press("Hold it off"); Until(() => Words().Contains("Held off by hand"), 3); me.Check("It says that it's held, and that this is no safety lock", Words().Contains("Held off by hand") && Words().Contains("isn't a safety lock")); me.Shot("held-off"); me.Press("Let the rules run it"); me.Press("Back to alarms"); });
+    me.Try("Hold a machine off", () => { me.Click(Symbol("homes")); me.Press("Hold it off"); Until(() => Words().Contains("Held off by hand"), 3); me.Check("It says that it's held, and that this is no safety lock", Words().Contains("Held off by hand") && Words().Contains("isn't a safety lock")); me.Shot("held-off"); me.Press("Let the rules run it");
+        // Something changes at the plant while the button is down. The press must count all the same, and the panel must show the change after it.
+        Until(() => Words().Contains("Hold it off"), 3); Thread.Sleep(400); AlarmLine news = new() { Key = "test.0", Text = "Something new", Level = 3, From = "homes", Time = Ui(() => TheEngine.Time) };
+        me.PressSlowly("Hold it off", () => { Ui(() => { TheEngine.Alarms.Add(news); return true; }); Thread.Sleep(700); });
+        me.Check("A press counts, even when the plant changes while the button is down", Until(() => Ui(() => ThePlant.StateOf(TheEngine.Doc.View.Find("homes")!).Held), 3)); me.Check("The panel is made afresh after that", Until(() => Words().Contains("Held off by hand"), 3));
+        Ui(() => TheEngine.Alarms.Remove(news)); me.Press("Let the rules run it"); me.Press("Back to alarms");
+    });
     me.Try("Arrange the plant", () =>
     {
         me.Press("Arrange"); var (x, pipes) = Ui(() => (TheEngine.Doc.View.Find("taps")!.X, TheEngine.Doc.View.Pipes.Count)); var at = Symbol("taps"); me.Drag(at, new PixelPoint(at.X - 30, at.Y + 40)); me.Check("Equipment moves", Ui(() => TheEngine.Doc.View.Find("taps")!.X) < x); me.NothingCut("setting up a symbol"); me.Drag(Side("taps", 'b'), Side("waste", 'r')); me.Check("A pipe can be pulled between two blue dots", Ui(() => TheEngine.Doc.View.Pipes.Count) == pipes + 1, Said); me.NothingCut("setting up a pipe"); me.Shot("arranging"); me.Press("Undo"); me.Press("Undo"); me.Check("Undo twice puts it all back", Ui(() => TheEngine.Doc.View.Pipes.Count) == pipes && Ui(() => TheEngine.Doc.View.Find("taps")!.X) == x); me.Press("Done arranging");
@@ -143,7 +149,7 @@ void LiveSite(string site)
     });
     me.Try("Trouble at a live site", () =>
     {
-        me.Press("Leave the site"); me.Check("Leaving goes back to the simulation", Until(() => Words().Contains("Simulated readings"), 5)); Connect("admin", Key("admin")); Until(() => Words().Contains("signed in as admin") && Out("lvl") != null, 20); me.Choose(Faults, "River pump won't start"); me.Check("The pump's alarm comes from the server", Until(() => Lists("eq.pump"), 60), Said); Thread.Sleep(500); me.NothingCut("a live alarm"); me.Shot("live-alarm");
+        me.Press("Leave the site"); me.Check("Leaving goes back to the simulation", Until(() => Words().Contains("Simulated readings"), 5)); Connect("admin", Key("admin")); Until(() => Words().Contains("signed in as admin") && Out("lvl") != null, 20); me.Choose(Faults, "River pump won't start"); me.Check("The pump's alarm comes from the server", Until(() => Lists("eq.pump"), 60), Said); me.Check("The alarm says in the same words as the plant view what is wrong", Ui(() => TheEngine.Alarms.Find(a => a.Key == "eq.pump")?.Text) == "River pump failed to start", Said); Thread.Sleep(500); me.NothingCut("a live alarm"); me.Shot("live-alarm");
         me.Click(Symbol("pump")); me.Press("Accept"); me.Check("Accepting it is taken by the server", Until(() => Ui(() => TheEngine.Alarms.Exists(a => a.Key == "eq.pump" && a.Seen)), 12), Said); me.Choose(Faults, "Nothing wrong");
     });
     me.Try("Drag a new node in, and put it to work", () =>
@@ -154,7 +160,10 @@ void LiveSite(string site)
     });
     me.Try("The server falls while a person types", () =>
     {
-        Until(() => Out("lvl") != null, 60); me.Click(Symbol("h1")); me.Fill("Test result", "0.3"); using (var kill = Process.Start("pkill", ["-9", "-f", site + "/ScadaServer/Harmonia.Service.dll"])) kill!.WaitForExit(); me.Check("No old value stays on the screen, and it says that there is no contact", Until(() => Lists("contact") && Out("lvl") == null, 20) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact");
+        Until(() => Out("lvl") != null, 60); me.Click(Symbol("h1")); me.Fill("Test result", "0.3");
+        // Killed once, the server can be back before the last reading is too old to show, which is six seconds. So it's killed again each time it comes back, until the window says so.
+        bool Down() { using (var kill = Process.Start("pkill", ["-9", "-f", site + "/ScadaServer/Harmonia.Service.dll"])) kill!.WaitForExit(); Thread.Sleep(400); return Lists("contact") && Out("lvl") == null; }
+        me.Check("No old value stays on the screen, and it says that there is no contact", Until(Down, 30) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact");
         var typed = Ui(() => Main.FindAll<TextBox>().FirstOrDefault(b => b.PlaceholderText == "Test result")); me.Check("What the person was typing is still there", Ui(() => typed?.Text) == "0.3", Ui(() => typed?.Text) ?? "gone"); me.Check("The server comes back by itself, and so do the readings", Until(() => Out("lvl") != null && !Lists("contact"), 60)); me.Shot("live-back"); me.Press("Leave the site"); Until(() => Words().Contains("Simulated readings"), 5);
     });
 }

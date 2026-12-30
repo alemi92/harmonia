@@ -94,7 +94,14 @@ sealed class Person(string folder)
         throw new Exception($"\"{what}\" can't be scrolled into sight.");
     }
     T Look<T>(string what, Func<T, bool> which, Window? w) where T : Control { T? c = null; Until(() => Ui(() => (c = All<T>(w).FirstOrDefault(which)) != null), 4); return c ?? throw new Exception($"There is no {typeof(T).Name} \"{what}\" to be seen."); }
-    public void Press(string button, Window? w = null) { var b = Look<Button>(button, b => TextOf(b) == button, w); if (!Ui(() => b.IsEffectivelyEnabled)) throw new Exception($"\"{button}\" is greyed out."); Click(Reach(b, button)); }
+    public void Press(string button, Window? w = null) => Click(Where(button, w));
+    /// <summary>Where a button is. The panel is made afresh when the plant changes, so when the one that was found is gone, this looks again, as a person would.</summary>
+    PixelPoint Where(string button, Window? w = null)
+    {
+        for (var go = 1; ; go++) { var b = Look<Button>(button, b => TextOf(b) == button, w); try { if (!Ui(() => b.IsEffectivelyEnabled)) throw new Exception($"\"{button}\" is greyed out."); return Reach(b, button); } catch (Exception) when (go < 4 && Ui(() => TopLevel.GetTopLevel(b) == null)) { } }
+    }
+    /// <summary>Presses a button slowly, and does something between down and up.</summary>
+    public void PressSlowly(string button, Action between) { Point(Where(button)); Do("mousedown", "1"); Pause(60); try { between(); } finally { Do("mouseup", "1"); Pause(); } }
     public void Tick(string box, Window? w = null) => Click(Reach(Look<CheckBox>(box, b => TextOf(b) == box, w), box));
     /// <summary>Fills in the box that shows this hint, or that stands under this label.</summary>
     public void Fill(string hintOrLabel, string words, Window? w = null, int which = 0)

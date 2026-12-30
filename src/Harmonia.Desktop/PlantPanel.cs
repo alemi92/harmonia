@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Harmonia.Canvas;
@@ -12,7 +13,15 @@ public partial class MainWindow
     string shownKey = ""; readonly List<Action> fresh = [];
 
     // Rebuilds the panel only when something in it changed, so that a button isn't replaced while it's being pressed.
-    void PlantTick() { if (plant.Arranging) return; if (PanelKey() != shownKey) { Side(); return; } foreach (var f in fresh) f(); }
+    // While the mouse or a finger is down it waits, or the button would be gone before it's let go, and the press would be lost without a word.
+    // Never for longer than a few seconds, so that a release that nobody saw can't freeze the panel.
+    void PlantTick() { if (plant.Arranging) return; if (PanelKey() != shownKey && DateTime.UtcNow > pressedUntil) { Side(); return; } foreach (var f in fresh) f(); }
+    DateTime pressedUntil;
+    void WatchPresses(Control panel)
+    {
+        panel.AddHandler(PointerPressedEvent, (_, _) => pressedUntil = DateTime.UtcNow.AddSeconds(3), RoutingStrategies.Tunnel, true);
+        AddHandler(PointerReleasedEvent, (_, _) => pressedUntil = default, RoutingStrategies.Tunnel, true);
+    }
     // A beacon also goes on when something it depends on isn't known. Then there can be nothing in the list, and that needs saying.
     PlantItem? Ringing() => engine.Doc.View.Items.Find(i => plant.Shape(i) == "beacon" && plant.StateOf(i).On && plant.StateOf(i).Key != "none");
     string PanelKey()
@@ -50,7 +59,7 @@ public partial class MainWindow
         if (plant.AlarmOf(it) is { } a) Card(a);
         var why = engine.WhyOf(it); if (why.Count > 0) { var on = it.Command != null ? w.Asked == true : why.All(r => r.Ok); side.Children.Add(Heading(it.Command != null ? on ? "Why the rules want it on" : "What's holding it off" : on ? "Within its limits" : "What's wrong", 14)); for (var k = 0; k < why.Count; k++) { var j = k; Live(Words(""), () => engine.WhyOf(it).ElementAtOrDefault(j) is { } r ? (r.Ok ? "✓  " : "✕  ") + r.Text : ""); } }
         var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
-        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Press(go))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
+        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Operate(new(run ? Do.Stop : Do.Start, go)))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
         Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
     }
     /// <summary>A small line of what one reading has been doing.</summary>
