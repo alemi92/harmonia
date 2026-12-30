@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Rendering.Composition;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 
@@ -28,7 +29,8 @@ static class Program
         try { return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         catch (Exception e) { Console.Error.WriteLine("Harmonia stopped because of an error, written to " + Trouble.Write(e) + ".\n" + e); return 1; }
     }
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+    // Things that move lie far apart. So only their own places are painted again, and not everything between them.
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().With(new CompositionOptions { UseRegionDirtyRectClipping = true }).WithInterFont().LogToTrace();
 }
 
 /// <summary>Keeps errors that nobody foresaw in a file, so that somebody can find out what happened.</summary>

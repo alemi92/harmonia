@@ -86,27 +86,31 @@ public partial class MainWindow
     }
     void ArrangeSide(PlantItem? it)
     {
-        var d = engine.Doc; void Put(string label, Action act) { var b = Tool(label, act); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; side.Children.Add(b); } IEnumerable<(string, string)> Of(string kind) => d.Nodes.Where(n => n.Kind == kind).Select(n => (n.Id, n.Title));
+        var d = engine.Doc; var outs = d.Nodes.SelectMany(n => engine.KindOf(n).Out.Select((o, j) => (n, o, j))).Where(q => q.o.Type == PortType.Number).Select(q => ($"{q.n.Id}.{q.j}", engine.NameOf(new End(q.n.Id, q.j)))).ToList(); static End? Ends(string? v) => v == null ? null : new End(v[..v.LastIndexOf('.')], int.Parse(v[(v.LastIndexOf('.') + 1)..])); static double? Above(string s) => Diagram.Num(s) is > 0 and var n ? n : null;
+        void Speed(string label, string top, End? now, double? full, Action<End?> rate, Action<double?> most) { Pick(label, outs, now is { } e ? $"{e.Node}.{e.Port}" : null, v => rate(Ends(v))); if (now != null) Field(top, full?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", v => most(Above(v))); }
+        void Put(string label, Action act) { var b = Tool(label, act); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; side.Children.Add(b); } IEnumerable<(string, string)> Of(string kind) => d.Nodes.Where(n => n.Kind == kind).Select(n => (n.Id, n.Title));
         if (plant.SelectedPipe is { } p)
         {
-            side.Children.Add(Heading("Pipe or cable")); Pick("Carries", PlantPipe.Kinds.Select(k => (k, char.ToUpperInvariant(k[0]) + k[1..])), p.Kind, k => p.Kind = k ?? "water"); side.Children.Add(Words("It shows flow while these are on:"));
-            foreach (var m in d.View.Items.Where(i => PlantView.IsMachine(i.Type) && (i.Command != null || i.Run is > 0)))
+            side.Children.Add(Heading("Pipe or cable")); Pick("Carries", PlantPipe.Kinds.Select(k => (k, char.ToUpperInvariant(k[0]) + k[1..])), p.Kind, k => p.Kind = k ?? "water"); side.Children.Add(Words("It shows flow while all of these say they're on:"));
+            foreach (var m in d.View.Items.Where(i => PlantView.IsMachine(i.Type) && (i.Command != null || i.Run is > 0) || plant.OwnOf(i) is { } own && own.Kind.Reads.Any(r => r.Type == PortType.OnOff)))
             {
                 var tick = new CheckBox { Content = m.Label + (p.Flow.Contains("!" + m.Id) ? " (flows while it's off)" : ""), IsChecked = p.Flow.Contains(m.Id) }; side.Children.Add(tick);
                 tick.IsCheckedChanged += (_, _) => { Keep(); p.Flow.RemoveAll(f => f.TrimStart('!') == m.Id); if (tick.IsChecked == true) p.Flow.Add(m.Id); };
             }
+            Speed("Its speed follows this reading", "That reading at full speed", p.Rate, p.Full, v => p.Rate = v, v => p.Full = v); if (p.Flow.Count == 0 && p.Rate == null) side.Children.Add(Words("Nothing here says whether anything runs through it, so it's drawn full and never moves."));
             Row(Tool("Remove", board.RemovePicked), Tool("Done", () => { plant.SelectedPipe = null; Side(); })); return;
         }
         if (it != null)
         {
             var shape = plant.Shape(it); double? Opt(string s) => s.Trim() == "" ? null : Diagram.Num(s); string Txt(double? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""; side.Children.Add(Heading("Set up this symbol")); Field("Name", it.Label, v => it.Label = v);
             if (it.Type == "own") side.Children.Add(Words("Its readings and channels are on its box in Rules."));
-            else if (PlantView.IsMachine(shape)) { Pick("Switched by this command", Of("command"), it.Command, v => it.Command = v); Field("Channel that says it's running", Txt(it.Run), v => it.Run = Opt(v)); }
+            else if (PlantView.IsMachine(shape)) { Pick("Switched by this command", Of("command"), it.Command, v => it.Command = v); Field("Channel that says it's running", Txt(it.Run), v => it.Run = Opt(v)); if (shape is "pump" or "blower") Speed("Its speed follows this reading", "That reading at full speed", it.Rate, it.Full, v => it.Rate = v, v => it.Full = v); }
             else if (shape is "solar" or "inverter" or "battery" or "tank" or "gauge")
             {
-                var outs = d.Nodes.SelectMany(n => engine.KindOf(n).Out.Select((o, j) => (n, o, j))).Where(q => q.o.Type == PortType.Number).Select(q => ($"{q.n.Id}.{q.j}", engine.NameOf(new End(q.n.Id, q.j))));
-                Pick("Shows this reading", outs, it.Value is { } e ? $"{e.Node}.{e.Port}" : null, v => { it.Value = v == null ? null : new End(v[..v.LastIndexOf('.')], int.Parse(v[(v.LastIndexOf('.') + 1)..])); it.Node = it.Value?.Node; });
+                Pick("Shows this reading", outs, it.Value is { } e ? $"{e.Node}.{e.Port}" : null, v => { it.Value = Ends(v); it.Node = it.Value?.Node; });
                 if (shape == "gauge") { Field("Bottom of the scale", Txt(it.Min), v => it.Min = Opt(v)); Field("Top of the scale", Txt(it.Max), v => it.Max = Opt(v)); Pick("Normal range from this rule", Of("range"), it.Band, v => it.Band = v); }
+                if (shape is "solar" or "inverter") Field("That reading at full power", Txt(it.Full), v => it.Full = Above(v)); if (shape == "battery") Speed("Power into it, below 0 when it supplies", "That reading at full power", it.Rate, it.Full, v => it.Rate = v, v => it.Full = v);
+                if (shape == "tank") { Field("Channel that says its stirrer runs", Txt(it.Run), v => { it.Run = Opt(v); it.Stir = it.Run != null; }); Pick("Air comes in from", d.View.Items.Where(i => plant.Shape(i) == "blower").Select(i => (i.Id, i.Label)), it.Bubbles, v => it.Bubbles = v); }
             }
             else if (shape == "trend") Pick("Shows this plot from Rules", Of("plot"), it.Node, v => it.Node = v);
             Row(Tool("Remove", board.RemovePicked), Tool("Add more", () => { plant.Selected = null; Side(); })); return;

@@ -15,7 +15,7 @@ public partial class MainWindow : Window
     static readonly double[] speeds = [1, 20, 60, 240, 900]; static readonly FilePickerFileType diagrams = new("Harmonia diagram") { Patterns = ["*.json"] };
     readonly Catalog cat = Catalog.Load(); readonly CanvasView canvas; readonly PlantBoard board = new(); readonly StackPanel side = new() { Margin = new Thickness(14), Spacing = 6 }; readonly List<ScreenWindow> screens = []; readonly Stack<(string Json, int Stamp)> past = new();
     readonly TextBlock when = new() { VerticalAlignment = VerticalAlignment.Center }, log = new() { Margin = new Thickness(14, 8), TextWrapping = TextWrapping.Wrap };
-    readonly ComboBox speed = new() { ItemsSource = new[] { "Real time", "20 times", "60 times", "240 times", "900 times" } }, fault = new() { MinWidth = 190 }; readonly Button undo, play, plantTab, rulesTab, arrange; readonly CheckBox calm = new() { Content = "Calm grey look" };
+    readonly ComboBox speed = new() { ItemsSource = new[] { "Real time", "20 times", "60 times", "240 times", "900 times" } }, fault = new() { MinWidth = 190 }; readonly Button undo, play, plantTab, rulesTab, arrange; readonly CheckBox calm = new() { Content = "Calm grey look" }; readonly ComboBox moves = new() { ItemsSource = Movement.Names, SelectedIndex = Movement.Choice };
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(66) };
     Engine engine = null!; Scene scene = null!; PlantView plant = null!; bool playing = true, filling, rules; double owed; DateTime last = DateTime.UtcNow, saidUntil; string said = ""; int stamp, saved, stamps; bool leaving, broken; // each change gets a stamp, so that it's known whether this one is saved
     readonly TextBlock trouble = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold }; readonly Border banner = new() { Padding = new Thickness(14, 8), IsVisible = false };
@@ -24,10 +24,10 @@ public partial class MainWindow : Window
     {
         Title = "Harmonia canvas"; Width = 1500; Height = 900; canvas = new CanvasView(cat);
         undo = Tool("Undo", Undo); play = Tool("Pause", () => { playing = !playing; play!.Content = playing ? "Pause" : "Run"; });
-        plantTab = Tool("Plant", () => Turn(false)); rulesTab = Tool("Rules", () => Turn(true)); arrange = Tool("Arrange", () => { plant.Arranging = !plant.Arranging; plant.Selected = null; plant.SelectedPipe = null; arrange!.Content = plant.Arranging ? "Done arranging" : "Arrange"; Side(); });
+        plantTab = Tool("Plant", () => Turn(false)); rulesTab = Tool("Rules", () => Turn(true)); arrange = Tool("Arrange", () => { plant.Arranging = !plant.Arranging; plant.Selected = null; plant.SelectedPipe = null; arrange!.Content = plant.Arranging ? "Done arranging" : "Arrange"; Side(); board.Look(true); });
         var bar = new WrapPanel { Margin = new Thickness(8), ItemSpacing = 6, LineSpacing = 6 };
         var examples = Catalog.Examples.Reverse().Select(f => (Control)Tool(Diagram.Read(Catalog.Text(f), cat).Name, async () => { if (await MayLeave()) Open(Catalog.Text(f)); }));
-        foreach (var c in new Control[] { plantTab, rulesTab }.Concat(examples).Concat([Tool("Open", OpenFile), Tool("Save as", async () => await SaveFile()), play, Label("Speed"), speed, Label("Try a fault"), fault, undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm])) bar.Children.Add(c);
+        foreach (var c in new Control[] { plantTab, rulesTab }.Concat(examples).Concat([Tool("Open", OpenFile), Tool("Save as", async () => await SaveFile()), play, Label("Speed"), speed, Label("Try a fault"), fault, undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm, Label("Movement"), moves])) bar.Children.Add(c);
         signOut = Tool("Leave the site", async () => { if (await MayLeave()) Open(Catalog.Text("water-power.json")); }); putToWork = Tool("Put to work", PutToWork); foreach (var c in new Control[] { Tool("Rapid SCADA", ConnectPressed), signOut, mayswitch, draft, putToWork, when }) bar.Children.Add(c);
         mayswitch.IsCheckedChanged += (_, _) => { if (filling || mirror is not { } m || mayswitch.IsChecked is not { } on) return; waiting++; Say("Sent. Waiting for the plant's answer."); Answer(m.Order(PointMap.Sys.Live, on ? 1 : 0), on ? "The rules may switch machines now." : "The rules only watch now. The controller takes every machine to its safe side."); };
         var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(banner, Dock.Top); banner.Child = trouble; banner.Background = AvaloniaPainter.Brush(Palette.Light.Bad); DockPanel.SetDock(log, Dock.Bottom); var panel = new ScrollViewer { Width = 300, Content = side }; DockPanel.SetDock(panel, Dock.Right);
@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         foreach (var b in new Board[] { canvas, board }) { b.Changing += Keep; b.Changed += Rebuilt; b.Picked += Side; b.Pushed += Push; b.Said += Say; }
         speed.SelectionChanged += (_, _) => { if (!filling && speed.SelectedIndex >= 0) engine.Doc.Speed = speeds[speed.SelectedIndex]; };
         fault.SelectionChanged += (_, _) => { if (filling || fault.SelectedIndex < 0) return; if (engine.Plant is ISimulated s) s.Fault = s.Faults[fault.SelectedIndex].Id; else if (mirror is { } m) { waiting++; Answer(m.Order(PointMap.Sys.Fault, fault.SelectedIndex), fault.SelectedIndex == 0 ? "The pretend plant has no fault now." : "The pretend plant has that fault now."); } };
+        moves.SelectionChanged += (_, _) => { if (moves.SelectedIndex >= 0) Movement.Choice = moves.SelectedIndex; }; board.Less = () => Movement.Less; board.Running = () => OnSite ? link?.Up == true : playing; Movement.Ask(); Activated += (_, _) => Movement.Ask();
         ActualThemeVariantChanged += (_, _) => Repaint(); calm.IsCheckedChanged += (_, _) => Repaint(); Repaint();
         KeyDown += (_, e) => { if (e.Key == Key.Z && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && e.Source is not TextBox) { Undo(); e.Handled = true; } };
         Closing += async (_, e) => { if (leaving || stamp == saved) return; e.Cancel = true; if (await MayLeave()) { leaving = true; Close(); } };
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
         };
     }
     Palette Colours() => (ActualThemeVariant == ThemeVariant.Dark, calm.IsChecked == true) switch { (true, true) => Palette.DarkCalm, (true, _) => Palette.Dark, (_, true) => Palette.LightCalm, _ => Palette.Light };
-    void Repaint() { canvas.Colours = board.Colours = Colours(); canvas.InvalidateVisual(); board.InvalidateVisual(); }
+    void Repaint() { canvas.Colours = board.Colours = Colours(); canvas.Redraw(); board.Redraw(); }
     void Turn(bool toRules) { rules = toRules; canvas.IsVisible = rules; board.IsVisible = arrange.IsVisible = !rules; plantTab.IsEnabled = rules; rulesTab.IsEnabled = !rules; Side(); }
     static Button Tool(string text, Action act) { var b = new Button { Content = text }; b.Click += (_, _) => act(); return b; }
     static TextBlock Label(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
@@ -79,7 +80,7 @@ public partial class MainWindow : Window
                 var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) engine.Step(step); owed %= 1;
             }
         }
-        when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (rules) canvas.InvalidateVisual(); else { board.InvalidateVisual(); PlantTick(); } foreach (var w in screens) w.Refresh();
+        when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (rules) canvas.InvalidateVisual(); else { board.Look(true); PlantTick(); } foreach (var w in screens) w.Refresh();
     }
     string Status() => OnSite ? LiveStatus() : "Simulated readings, no plant is connected.";
 
