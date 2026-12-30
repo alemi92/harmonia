@@ -59,11 +59,11 @@ What it costs, on GitHub's computer, which has no graphics card, so that the pro
 | Plant view | Pictures a second | Of one processor core |
 |---|---|---|
 | before anything moved, when it painted all of it again each time | 15 | 15 to 22 % |
-| now, left to itself | 31 | 15 to 20 % |
+| now, left to itself | 31 | 15 to 24 % |
 | now, with less movement | 1 | 1 % |
 | now, on pause | 0 | 0 % |
 
-The figures are from three runs. It takes 240 to 310 MB of memory, where it was about 215 MB before, and in six minutes of running it didn't swell. When the computer is busy, it makes 20 or 12 pictures a second by itself, so that readings, alarms and clicks come first. A click counted at once, also with the whole program kept on one core. The web preview takes 23 % of a core in a browser without a graphics card, where it was 15 %.
+The figures are from several runs, and GitHub's computers aren't all as fast. It takes 240 to 310 MB of memory, where it was about 215 MB before, and in six minutes of running it didn't swell. When the computer is busy, it makes 20 or 12 pictures a second by itself, so that readings, alarms and clicks come first. A click counted at once, also with the whole program kept on one core. The web preview takes 23 % of a core in a browser without a graphics card, where it was 15 %.
 
 GitHub also types the README's one command on a fresh computer, on both, and checks that the plant and the window come up and that the plant goes on when the window closes.
 
