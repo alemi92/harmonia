@@ -170,7 +170,8 @@ public static class Safety
         doc.Parts.Add(p); doc.Nodes.RemoveAll(n => inside.Contains(n.Id)); doc.Nodes.Add(made); doc.Wires.Clear(); doc.Wires.AddRange(wires);
         // The plant screen and the history keep following the same things, now inside the new part.
         string? Move(string? r) => r != null && inside.Contains(r.Split('/')[0]) ? id + "/" + r : r;
-        foreach (var i in doc.View.Items) { if (i.Value is { } v) i.Value = v with { Node = Move(v.Node)! }; i.Node = Move(i.Node); i.Command = Move(i.Command); i.Band = Move(i.Band); i.Acts = Move(i.Acts); for (var q = 0; q < i.Alarms.Count; q++) i.Alarms[q] = Move(i.Alarms[q])!; }
+        foreach (var i in doc.View.Items) { if (i.Value is { } v) i.Value = v with { Node = Move(v.Node)! }; if (i.Rate is { } s) i.Rate = s with { Node = Move(s.Node)! }; i.Node = Move(i.Node); i.Command = Move(i.Command); i.Band = Move(i.Band); i.Acts = Move(i.Acts); for (var q = 0; q < i.Alarms.Count; q++) i.Alarms[q] = Move(i.Alarms[q])!; }
+        foreach (var q in doc.View.Pipes) if (q.Rate is { } s) q.Rate = s with { Node = Move(s.Node)! };
         doc.Points.Move(inside, id); return (id, null);
     }
 }

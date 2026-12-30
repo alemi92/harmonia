@@ -29,11 +29,11 @@ public record Palette(string Canvas, string Dots, string Ground, string Face, st
     string WireEdge, string Water, string Grid, string Button, string HeadButton, string Line1, string Line2, string Line3, string Readings, string Rules, string Screens, string Actions)
 {
     public static readonly Palette Light = new("#d3d8d2", "#bfc6bf", "#e3e6e1", "#fbfbf9", "#a9b0aa", "#1d2422", "#55605c", "#ffffff", "#0b6bcb", "#3f4b49", "#d97a00", "#8f9b95", "#bcc4be", "#c1121f", "#fde9e7", "#3f4b49", "#2e7fa8", "#cdd3cd", "#eceee9", "#5a6461", "#0f5e8c", "#b4500a", "#5a3d8a", "#1f5f66", "#7a5a12", "#2e3633", "#3a4f86");
-    public static readonly Palette Dark = new("#171b1a", "#262c2a", "#161a19", "#29302e", "#49524f", "#eef1ee", "#a9b4b0", "#ffffff", "#6db3ff", "#c3ccc8", "#f59a23", "#66716d", "#3f4946", "#ff6b6b", "#4a2222", "#c3ccc8", "#3f94bf", "#323a38", "#38413e", "#5a6461", "#6fbdf0", "#ffa65c", "#c3a6f5", "#2a727a", "#80601a", "#4a5451", "#46609f") { Plant = Metal.Dark };
-    public Metal Plant { get; init; } = Metal.Light;
+    public static readonly Palette Dark = new("#171b1a", "#262c2a", "#161a19", "#29302e", "#49524f", "#eef1ee", "#a9b4b0", "#ffffff", "#6db3ff", "#c3ccc8", "#f59a23", "#66716d", "#3f4946", "#ff6b6b", "#4a2222", "#c3ccc8", "#3f94bf", "#323a38", "#38413e", "#5a6461", "#6fbdf0", "#ffa65c", "#c3a6f5", "#2a727a", "#80601a", "#4a5451", "#46609f") { Plant = Metal.Dark, Night = true };
+    public Metal Plant { get; init; } = Metal.Light; public bool Night { get; init; } public bool Calm { get; init; }
     /// <summary>The calm look is grey until something is wrong, so that trouble is the only colour on the screen.</summary>
-    public static readonly Palette LightCalm = Light with { Water = "#7f9aa6", Plant = Metal.Light with { Steel = "#cfd4d0", SteelDark = "#6d7773", Run = "#f7f8f6", Stop = "#858e8a", Power = "#7b817c", Lime = "#c4c6be", Air = "#b4c0c2", Slurry = "#9b968c", Pipe = "#b4bcb6", Solar = "#75827f", Roof = "#9aa39e", Wall = "#e4e7e2", Good = "#b9c6cc" } };
-    public static readonly Palette DarkCalm = Dark with { Water = "#5f7c89", Plant = Metal.Dark with { Steel = "#4d5754", SteelDark = "#9aa5a1", Run = "#e4e9e6", Stop = "#6a7571", Power = "#a3aca7", Lime = "#7c807a", Air = "#75868a", Slurry = "#7b766d", Pipe = "#39423f", Solar = "#66736f", Roof = "#66716d", Wall = "#5a6461", Good = "#4e6068" } };
+    public static readonly Palette LightCalm = Light with { Calm = true, Water = "#7f9aa6", Plant = Metal.Light with { Steel = "#cfd4d0", SteelDark = "#6d7773", Run = "#f7f8f6", Stop = "#858e8a", Power = "#7b817c", Lime = "#c4c6be", Air = "#b4c0c2", Slurry = "#9b968c", Pipe = "#b4bcb6", Solar = "#75827f", Roof = "#9aa39e", Wall = "#e4e7e2", Good = "#b9c6cc" } };
+    public static readonly Palette DarkCalm = Dark with { Calm = true, Water = "#5f7c89", Plant = Metal.Dark with { Steel = "#4d5754", SteelDark = "#9aa5a1", Run = "#e4e9e6", Stop = "#6a7571", Power = "#a3aca7", Lime = "#7c807a", Air = "#75868a", Slurry = "#7b766d", Pipe = "#39423f", Solar = "#66736f", Roof = "#66716d", Wall = "#5a6461", Good = "#4e6068" } };
     public string Group(string g) => g switch { "Readings" => Readings, "Rules" => Rules, "Screens" => Screens, "Equipment" => Plant.Own, _ => Actions };
 }
 /// <summary>Colours of the equipment on the plant view.</summary>
@@ -275,9 +275,9 @@ public class Scene(Engine engine)
 }
 
 /// <summary>Paints to an SVG picture, for tests, reports and web pages.</summary>
-public class SvgPainter : IPainter
+public class SvgPainter : ILightPainter
 {
-    readonly StringBuilder o = new();
+    readonly StringBuilder o = new(); int ids;
     static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture); static string Esc(string s) => System.Security.SecurityElement.Escape(s) ?? "";
     public void Rect(double x, double y, double w, double h, double r, string? fill, string? stroke = null, double sw = 1) => o.Append($"<rect x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(w)}\" height=\"{N(h)}\" rx=\"{N(r)}\" fill=\"{fill ?? "none"}\"{(stroke == null ? "" : $" stroke=\"{stroke}\" stroke-width=\"{N(sw)}\"")}/>");
     public void Head(double x, double y, double w, double h, double r, string fill) => o.Append($"<path d=\"M{N(x)} {N(y + h)}V{N(y + r)}a{N(r)} {N(r)} 0 0 1 {N(r)} {N(-r)}H{N(x + w - r)}a{N(r)} {N(r)} 0 0 1 {N(r)} {N(r)}V{N(y + h)}z\" fill=\"{fill}\"/>");
@@ -286,5 +286,23 @@ public class SvgPainter : IPainter
     public void Poly(IReadOnlyList<(double X, double Y)> points, string fill, string? stroke = null, double sw = 1) => o.Append($"<polygon points=\"{string.Join(" ", points.Select(q => N(q.X) + "," + N(q.Y)))}\" fill=\"{fill}\"{(stroke == null ? "" : $" stroke=\"{stroke}\" stroke-width=\"{N(sw)}\" stroke-linejoin=\"round\"")}/>");
     public void Line(IReadOnlyList<(double X, double Y)> points, string stroke, double w, LineStyle style = LineStyle.Plain) => o.Append($"<polyline points=\"{string.Join(" ", points.Select(q => N(q.X) + "," + N(q.Y)))}\" fill=\"none\" stroke=\"{stroke}\" stroke-width=\"{N(w)}\" stroke-linejoin=\"round\" stroke-linecap=\"{(style == LineStyle.Plain ? "round" : "butt")}\"{style switch { LineStyle.Moving => " stroke-dasharray=\"10 12\"", LineStyle.Dotted => " stroke-dasharray=\"3 5\"", _ => "" }}/>");
     public void Curve(Curve c, string stroke, double w, WireStyle style) => o.Append($"<path d=\"M{N(c.X1)} {N(c.Y1)}C{N(c.Ax)} {N(c.Ay)} {N(c.Bx)} {N(c.By)} {N(c.X2)} {N(c.Y2)}\" fill=\"none\" stroke=\"{stroke}\" stroke-width=\"{N(w)}\"{(style == WireStyle.Broken ? " stroke-dasharray=\"6 5\"" : "")}/>");
+    // Light and see-through colours, for the plant view.
+    static string Way(Outline w) { var s = new StringBuilder(); var d = w.D; for (var i = 0; i < d.Count;) { var n = d[i] switch { 0 or 1 => 2, 2 => 6, _ => 0 }; s.Append(d[i] switch { 0 => 'M', 1 => 'L', 2 => 'C', _ => 'z' }); for (var k = 1; k <= n; k++) s.Append(k > 1 ? " " : "").Append(N(d[i + k])); i += n + 1; } return s.ToString(); }
+    static string See(string what, Hue c) => $" {what}=\"{c.Rgb}\"" + (c.Solid < 1 ? $" {what}-opacity=\"{c.Solid.ToString("0.###", CultureInfo.InvariantCulture)}\"" : "");
+    string With(string what, Paint p)
+    {
+        if (p.Shade is not { } s) return See(what, p.Colour); var id = "g" + ++ids; var stops = string.Concat(s.Stops.Select(q => $"<stop offset=\"{N(q.At)}\"{See("stop-color", q.Colour).Replace("stop-color-opacity", "stop-opacity")}/>"));
+        o.Append(s.R > 0 ? $"<radialGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" cx=\"{N(s.X1)}\" cy=\"{N(s.Y1)}\" r=\"{N(s.R)}\">{stops}</radialGradient>" : $"<linearGradient id=\"{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"{N(s.X1)}\" y1=\"{N(s.Y1)}\" x2=\"{N(s.X2)}\" y2=\"{N(s.Y2)}\">{stops}</linearGradient>"); return $" {what}=\"url(#{id})\"";
+    }
+    static string Edge(Hue? c, double w) => c is { } q ? See("stroke", q) + $" stroke-width=\"{N(w)}\" stroke-linejoin=\"round\"" : "";
+    public void Fill(Outline w, Paint paint) { var f = With("fill", paint); o.Append($"<path d=\"{Way(w)}\"{f}/>"); }
+    public void Stroke(Outline w, Paint paint, double width, double[]? dash = null, double off = 0, bool round = true) { var f = With("stroke", paint); o.Append($"<path d=\"{Way(w)}\" fill=\"none\"{f} stroke-width=\"{N(width)}\" stroke-linejoin=\"round\" stroke-linecap=\"{(round ? "round" : "butt")}\"{(dash == null ? "" : $" stroke-dasharray=\"{string.Join(" ", dash.Select(N))}\" stroke-dashoffset=\"{N(-off)}\"")}/>"); }
+    public void Push(double x, double y, double turn = 0, double sx = 1, double? sy = null) => o.Append($"<g transform=\"translate({N(x)} {N(y)}){(turn == 0 ? "" : $" rotate({N(turn * 180 / Math.PI)})")}{(sx == 1 && (sy ?? sx) == 1 ? "" : $" scale({N(sx)} {N(sy ?? sx)})")}\">");
+    public void Clip(Outline w) => o.Append($"<clipPath id=\"c{++ids}\"><path d=\"{Way(w)}\"/></clipPath><g clip-path=\"url(#c{ids})\">"); public void Fade(double a) => o.Append($"<g opacity=\"{N(a)}\">"); public void Pop() => o.Append("</g>");
+    public void Dot(double x, double y, double r, Paint fill, Hue? stroke = null, double sw = 1.4) { var f = With("fill", fill); o.Append($"<circle cx=\"{N(x)}\" cy=\"{N(y)}\" r=\"{N(r)}\"{f}{Edge(stroke, sw)}/>"); }
+    public void Rect(double x, double y, double w, double h, double r, Paint fill, Hue? stroke = null, double sw = 1) { var f = With("fill", fill); o.Append($"<rect x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(w)}\" height=\"{N(h)}\" rx=\"{N(r)}\"{f}{Edge(stroke, sw)}/>"); }
+    public void Poly(IReadOnlyList<(double X, double Y)> points, Hue fill, Hue? stroke = null, double sw = 1) => o.Append($"<polygon points=\"{string.Join(" ", points.Select(q => N(q.X) + "," + N(q.Y)))}\"{See("fill", fill)}{Edge(stroke, sw)}/>");
+    public void Line(IReadOnlyList<(double X, double Y)> points, Hue stroke, double w, LineStyle style = LineStyle.Plain) => Stroke(Outline.Way(points.ToArray()), stroke, w, style switch { LineStyle.Moving => [10, 12], LineStyle.Dotted => [3, 5], _ => null }, 0, style == LineStyle.Plain);
+    public void Text(double x, double y, string s, double size, bool bold, Hue fill, int align = -1) => Text(x, y, s, size, bold, fill.Rgb, align);
     public string Finish((double X, double Y, double W, double H) box, string background, double margin = 24) => $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{N(box.X - margin)} {N(box.Y - margin)} {N(box.W + 2 * margin)} {N(box.H + 2 * margin)}\" font-family=\"Inter, IBM Plex Sans, sans-serif\"><rect x=\"{N(box.X - margin)}\" y=\"{N(box.Y - margin)}\" width=\"100%\" height=\"100%\" fill=\"{background}\"/>{o}</svg>";
 }

@@ -94,6 +94,8 @@ public class PlantItem
     public string? Acts { get; set; } public string? At { get; set; } public string? Bubbles { get; set; }
     /// <summary>The channel on which the machine says that it's running.</summary>
     public double? Run { get; set; } public double? Min { get; set; } public double? Max { get; set; } public double? Low { get; set; } public double? High { get; set; }
+    /// <summary>The reading that says how fast it goes, or how much power runs into a battery, and what that reading is at full speed.</summary>
+    public End? Rate { get; set; } public double? Full { get; set; }
     public bool Stir { get; set; } public bool Slurry { get; set; } public List<string> Alarms { get; init; } = [];
 }
 /// <summary>A pipe or cable between two sides of two items, like "pump.r". It shows flow while everything in Flow is on; "!valve" means while the valve is shut.</summary>
@@ -101,6 +103,8 @@ public class PlantPipe
 {
     public static readonly string[] Kinds = ["water", "power", "air", "lime", "slurry"];
     public required string From { get; init; } public required string To { get; init; } public string Kind { get; set; } = "water"; public List<string> Flow { get; init; } = [];
+    /// <summary>The reading that says how much runs through it, below 0 for the other way, and what that reading is at full flow.</summary>
+    public End? Rate { get; set; } public double? Full { get; set; }
     public static (string Item, char Side)? Side(string end) => end.Length > 2 && end[^2] == '.' && "lrtb".Contains(end[^1]) ? (end[..^2], end[^1]) : null;
     public bool Touches(string item) => Side(From)?.Item == item || Side(To)?.Item == item;
 }
@@ -193,10 +197,12 @@ public class Diagram
             if (i is not JsonObject) continue; string id = Str(i["id"]), type = Str(i["type"]); string? Ref(string k) => Str(i[k]) is var s && s.Length > 0 && s.All(c => c is '.' or '/' || Word(c.ToString())) ? s : null; double? Opt(string k) => i[k] is { } q && Str(q) != "" ? Num(Str(q)) : null;
             if (!Word(id) || View.Find(id) != null || !(type == "own" ? Find(Ref("node")) != null : PlantView.Sizes.ContainsKey(type))) continue;
             View.Items.Add(new PlantItem { Id = id, Type = type, X = Num(Str(i["x"])), Y = Num(Str(i["y"])), Label = Cut(Str(i["label"]), 60), Value = Ref("value") is { } r ? Parse(r) : null, Node = Ref("node"), Command = Ref("cmd"), Band = Ref("band"), Acts = Ref("acts"), At = Ref("at"), Bubbles = Ref("bubbles"),
-                Run = Opt("run"), Min = Opt("min"), Max = Opt("max"), Low = Opt("lo"), High = Opt("hi"), Stir = Opt("stir") is > 0, Slurry = Opt("slurry") is > 0, Alarms = (i["alarms"] as JsonArray ?? []).Select(Str).ToList() });
+                Rate = Ref("rate") is { } q ? Parse(q) : null, Full = Opt("full"), Run = Opt("run"), Min = Opt("min"), Max = Opt("max"), Low = Opt("lo"), High = Opt("hi"), Stir = Opt("stir") is > 0, Slurry = Opt("slurry") is > 0, Alarms = (i["alarms"] as JsonArray ?? []).Select(Str).ToList() });
         }
+        // Symbols grew in December 2026. In a diagram from before, each one moves so that its pipes stay straight.
+        if (Num(Str((v as JsonObject)?["look"])) < 2) foreach (var i in View.Items) PlantView.Regrow(i, i.Type == "own" ? Types.FirstOrDefault(t => t.Id == Find(i.Node)?.Kind)?.Shape ?? "" : i.Type);
         bool Ok(string end) => PlantPipe.Side(end) is { } s && View.Find(s.Item) != null;
-        foreach (var p in (v as JsonObject)?["pipes"] as JsonArray ?? []) if (p is JsonObject && Str(p["a"]) is var a && Str(p["b"]) is var b && Ok(a) && Ok(b)) View.Pipes.Add(new PlantPipe { From = a, To = b, Kind = PlantPipe.Kinds.Contains(Str(p["kind"])) ? Str(p["kind"]) : "water", Flow = (p["flow"] as JsonArray ?? []).Select(Str).ToList() });
+        foreach (var p in (v as JsonObject)?["pipes"] as JsonArray ?? []) if (p is JsonObject && Str(p["a"]) is var a && Str(p["b"]) is var b && Ok(a) && Ok(b)) View.Pipes.Add(new PlantPipe { From = a, To = b, Kind = PlantPipe.Kinds.Contains(Str(p["kind"])) ? Str(p["kind"]) : "water", Flow = (p["flow"] as JsonArray ?? []).Select(Str).ToList(), Rate = Str(p["rate"]) is { Length: > 0 } r ? Parse(r) : null, Full = Num(Str(p["full"])) is > 0 and var full ? full : null });
     }
     internal static string Str(JsonNode? v) => v is JsonValue x ? x.TryGetValue<string>(out var s) ? s : x.ToString() : "";
     internal static End? Parse(string s) { var i = s.LastIndexOf('.'); return i > 0 && int.TryParse(s[(i + 1)..], out var p) ? new End(s[..i], p) : null; }
@@ -208,13 +214,14 @@ public class Diagram
             ["wires"] = new JsonArray(Wires.Select(w => (JsonNode)new JsonArray($"{w.From.Node}.{w.From.Port}", $"{w.To.Node}.{w.To.Port}")).ToArray()),
             ["types"] = new JsonArray(Types.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["shape"] = t.Shape, ["reads"] = new JsonArray(t.Reads.Select(r => (JsonNode)new JsonObject { ["label"] = r.Label, ["type"] = r.Type == PortType.OnOff ? "bit" : "num", ["unit"] = r.Unit, ["digits"] = r.Digits }).ToArray()), ["cmds"] = Texts(t.Switches) }).ToArray()),
             ["parts"] = new JsonArray(Parts.Select(p => p.Write()).ToArray()), ["points"] = Points.Write(),
-            ["view"] = new JsonObject { ["hours"] = View.Hours, ["items"] = new JsonArray(View.Items.Select(Item).ToArray()), ["pipes"] = new JsonArray(View.Pipes.Select(p => (JsonNode)new JsonObject { ["a"] = p.From, ["b"] = p.To, ["kind"] = p.Kind, ["flow"] = Texts(p.Flow) }).ToArray()) } };
+            ["view"] = new JsonObject { ["look"] = 2, ["hours"] = View.Hours, ["items"] = new JsonArray(View.Items.Select(Item).ToArray()), ["pipes"] = new JsonArray(View.Pipes.Select(Pipe).ToArray()) } };
+        static JsonNode Pipe(PlantPipe p) { var j = new JsonObject { ["a"] = p.From, ["b"] = p.To, ["kind"] = p.Kind, ["flow"] = Texts(p.Flow) }; if (p.Rate is { } r) j["rate"] = $"{r.Node}.{r.Port}"; if (p.Full is { } f) j["full"] = f; return j; }
         static JsonArray Texts(IEnumerable<string> l) => new(l.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray());
         static JsonNode Item(PlantItem i)
         {
             var j = new JsonObject { ["id"] = i.Id, ["type"] = i.Type, ["x"] = i.X, ["y"] = i.Y, ["label"] = i.Label };
-            foreach (var (k, t) in new[] { ("value", i.Value is { } v ? $"{v.Node}.{v.Port}" : null), ("node", i.Node), ("cmd", i.Command), ("band", i.Band), ("acts", i.Acts), ("at", i.At), ("bubbles", i.Bubbles) }) if (t != null) j[k] = t;
-            foreach (var (k, n) in new[] { ("run", i.Run), ("min", i.Min), ("max", i.Max), ("lo", i.Low), ("hi", i.High), ("stir", i.Stir ? 1 : null), ("slurry", i.Slurry ? 1 : (double?)null) }) if (n != null) j[k] = n;
+            foreach (var (k, t) in new[] { ("value", i.Value is { } v ? $"{v.Node}.{v.Port}" : null), ("node", i.Node), ("cmd", i.Command), ("band", i.Band), ("acts", i.Acts), ("at", i.At), ("bubbles", i.Bubbles), ("rate", i.Rate is { } r ? $"{r.Node}.{r.Port}" : null) }) if (t != null) j[k] = t;
+            foreach (var (k, n) in new[] { ("run", i.Run), ("min", i.Min), ("max", i.Max), ("lo", i.Low), ("hi", i.High), ("full", i.Full), ("stir", i.Stir ? 1 : null), ("slurry", i.Slurry ? 1 : (double?)null) }) if (n != null) j[k] = n;
             if (i.Alarms.Count > 0) j["alarms"] = Texts(i.Alarms); return j;
         }
         return o.ToJsonString(Pretty);

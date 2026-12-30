@@ -65,9 +65,9 @@ public sealed class LeachPlant : ISimulated
     }
     void Measure(double t)
     {
-        double? On(int c) => cmd.GetValueOrDefault(c) ? 1 : 0; val[211] = On(201); val[212] = fault == "blower" ? 0 : On(202); val[213] = On(203); // what the machines report back
+        double? On(int c) => cmd.GetValueOrDefault(c) ? 1 : 0; val[211] = On(201); val[212] = fault == "blower" ? 0 : On(202); val[213] = On(203); val[214] = 1; // what the machines report back
         val[101] = fault == "probe" ? null : phSeen + 0.012 * n.Next();
-        val[102] = oxSeen + 0.03 * n.Next(); val[103] = cn + 1.5 * n.Next(); val[105] = 81 + 1.4 * Math.Sin(t / 1800);
+        val[102] = oxSeen + 0.03 * n.Next(); val[103] = cn + 1.5 * n.Next(); val[105] = 81 + 1.4 * Math.Sin(t / 1800); val[106] = 41 + 2 * Math.Sin(t / 2600);
     }
     public bool Knows(int channel) => val.ContainsKey(channel);
     public double? Read(int channel) => val.GetValueOrDefault(channel);
@@ -89,13 +89,13 @@ public sealed class WaterPlant : ISimulated
         kw = h > 6.5 && h < 18.7 ? 40 * 0.78 * sky * Math.Pow(Math.Sin(Math.PI * (h - 6.5) / 12.2), 1.3) : 0;
         double homes = cmd.GetValueOrDefault(301) ? 0.8 + 4.4 * Bump(h, 20, 1.9) + 1.3 * Bump(h, 6.8, 1.2) : 0, shops = cmd.GetValueOrDefault(302) && h > 8 && h < 20 ? 2 : 0;
         bool pump = cmd.GetValueOrDefault(303) && Fault != "pump", open = cmd.GetValueOrDefault(304) && Fault != "valve", fill = pump && open;
-        use = homes + shops; kwh = Math.Clamp(kwh + (kw * 0.95 - (use + (pump ? 2.6 : 0) + 0.25) / 0.93) * dt / 3600, 0, 60);
+        use = homes + shops; double net = kw * 0.95 - (use + (pump ? 2.6 : 0) + 0.25) / 0.93, before = kwh; kwh = Math.Clamp(before + net * dt / 3600, 0, 60);
         var demand = 0.25 + 1.5 * Bump(h, 7.5, 1.8) + 1.8 * Bump(h, 18, 2);
-        m3 = Math.Clamp(m3 + ((fill ? 4 : 0) - demand) * dt / 3600, 0, 25);
+        m3 = Math.Clamp(m3 + ((fill ? 4 : 0) - demand) * dt / 3600, 0, 25); var drawn = m3 > 0 ? demand : 0;
         ntu += ((Fault == "mud" ? 6 : 0.6 + 0.12 * Math.Sin(t / 9000)) - ntu) * Math.Min(1, dt / 900);
         cl += ((Fault == "chlorine" ? 0.02 : 0.36 + 0.05 * Math.Sin(t / 8000)) - cl) * Math.Min(1, dt / 900);
         val[111] = Math.Max(0, kw * (1 + 0.05 * n.Next())); val[112] = kwh / 60 * 100; val[113] = Math.Max(0, use * (1 + 0.06 * n.Next()));
-        val[114] = m3 / 25 * 100; val[115] = Fault == "sensor" ? null : Math.Max(0, ntu + 0.5 * n.Next()); val[116] = cl;
+        val[114] = m3 / 25 * 100; val[115] = Fault == "sensor" ? null : Math.Max(0, ntu + 0.5 * n.Next()); val[116] = cl; val[117] = net > 0 && before >= 60 || net < 0 && before <= 0 ? 0 : net; val[118] = drawn;
         val[401] = cmd.GetValueOrDefault(301) ? 1 : 0; val[402] = cmd.GetValueOrDefault(302) ? 1 : 0; val[403] = pump ? 1 : 0; val[404] = open ? 1 : 0; // what the machines report back
     }
     public bool Knows(int channel) => val.ContainsKey(channel);
