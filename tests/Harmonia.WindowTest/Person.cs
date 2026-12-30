@@ -80,7 +80,7 @@ sealed class Person(string folder)
     /// <summary>Scrolls a control into sight with the wheel, as a person would, and checks that nothing covers it.</summary>
     PixelPoint Reach(Control c, string what)
     {
-        for (var turn = 0; turn < 60; turn++)
+        var again = 0; for (var turn = 0; turn < 60; turn++)
         {
             var (seen, at, scroll, down) = Ui(() =>
             {
@@ -89,7 +89,9 @@ sealed class Person(string folder)
             });
             if (!seen) { Wheel(scroll, down ? 1 : -1); continue; }
             var over = Ui(() => { var root = TopLevel.GetTopLevel(c)!; var hit = root.InputHitTest(root.PointToClient(at)) as Visual; return hit == null ? "nothing takes the click there" : hit == c || c.IsVisualAncestorOf(hit) ? "" : hit.GetType().Name + " is in front of it"; });
-            return over == "" ? at : throw new Exception($"\"{what}\" can't be clicked: {over}.");
+            if (over == "") return at;
+            // A panel that was made afresh this very moment has no places yet. What really covers a button still does so a second later.
+            if (++again > 10) throw new Exception($"\"{what}\" can't be clicked: {over}."); Pause(100);
         }
         throw new Exception($"\"{what}\" can't be scrolled into sight.");
     }
