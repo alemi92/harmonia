@@ -70,6 +70,8 @@ public class Scene(Engine engine)
     public Engine Engine { get; } = engine;
     Diagram Doc => Engine.Doc;
     public string? Selected { get; set; }
+    /// <summary>Parts picked together, to make one of them.</summary>
+    public HashSet<string> Group { get; } = [];
     public Wire? SelectedWire { get; set; }
     public (End End, bool FromOutput, double X, double Y)? Pull { get; set; }
 
@@ -164,7 +166,7 @@ public class Scene(Engine engine)
     {
         var k = KindOf(n); var kh = Tall(n); var ins = Engine.In(n.Id); var outs = Engine.Out(n.Id); var s = Engine.State(n.Id); double x = n.X, y = n.Y; var from = Engine.Source(n.Id);
         double? I(int i) => i < ins.Count ? ins[i] : null; double? O(int i) => i < outs.Count ? outs[i] : null; var ring = n.Kind == "alarm" && O(0) == 1;
-        if (Selected == n.Id) p.Rect(x - 4, y - 4, k.Width + 8, kh + 8, 9, null, C.Pick, 3);
+        if (Selected == n.Id || Group.Contains(n.Id)) p.Rect(x - 4, y - 4, k.Width + 8, kh + 8, 9, null, C.Pick, 3);
         p.Rect(x, y, k.Width, kh, 6, ring ? C.BadSoft : C.Face, ring ? C.Bad : C.Edge, ring ? 2 : 1); p.Head(x, y, k.Width, Top, 6, ring ? C.Bad : C.Group(k.Group));
         p.Text(x + 10, y + 18, Fit(n.Title, k.Width - (n.Kind == "screen" ? 112 : 20), 13), 13, true, C.OnHead);
         for (var i = 0; i < Rows(n); i++)

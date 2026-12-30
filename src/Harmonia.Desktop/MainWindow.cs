@@ -25,7 +25,8 @@ public partial class MainWindow : Window
         undo = Tool("Undo", Undo); play = Tool("Pause", () => { playing = !playing; play!.Content = playing ? "Pause" : "Run"; });
         plantTab = Tool("Plant", () => Turn(false)); rulesTab = Tool("Rules", () => Turn(true)); arrange = Tool("Arrange", () => { plant.Arranging = !plant.Arranging; plant.Selected = null; plant.SelectedPipe = null; arrange!.Content = plant.Arranging ? "Done arranging" : "Arrange"; Side(); });
         var bar = new WrapPanel { Margin = new Thickness(8), ItemSpacing = 6, LineSpacing = 6 };
-        foreach (Control c in new Control[] { plantTab, rulesTab, Tool("Water and power", () => Open(Catalog.Text("water-power.json"))), Tool("Leach tank", () => Open(Catalog.Text("leach-tank.json"))), Tool("Open", OpenFile), Tool("Save as", SaveFile), play, Label("Speed"), speed, Label("Try a fault"), fault, undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm }) bar.Children.Add(c);
+        var examples = Catalog.Examples.Reverse().Select(f => (Control)Tool(Diagram.Read(Catalog.Text(f), cat).Name, () => Open(Catalog.Text(f))));
+        foreach (var c in new Control[] { plantTab, rulesTab }.Concat(examples).Concat([Tool("Open", OpenFile), Tool("Save as", SaveFile), play, Label("Speed"), speed, Label("Try a fault"), fault, undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm])) bar.Children.Add(c);
 #if RAPIDSCADA
         bar.Children.Add(Tool("Rapid SCADA", Connect)); bar.Children.Add(commands); commands.IsCheckedChanged += (_, _) => { if (engine.Plant is Harmonia.RapidScada.RapidScadaPlant p) p.CommandsOn = commands.IsChecked == true; };
 #endif
@@ -33,7 +34,7 @@ public partial class MainWindow : Window
         var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(log, Dock.Bottom); var panel = new ScrollViewer { Width = 300, Content = side }; DockPanel.SetDock(panel, Dock.Right);
         root.Children.Add(bar); root.Children.Add(log); root.Children.Add(panel); var sheets = new Panel(); sheets.Children.Add(board); sheets.Children.Add(canvas); root.Children.Add(sheets); Content = root;
 
-        foreach (var b in new Board[] { canvas, board }) { b.Changing += Keep; b.Changed += () => engine.Compile(); b.Picked += Side; b.Pushed += Push; b.Said += Say; }
+        foreach (var b in new Board[] { canvas, board }) { b.Changing += Keep; b.Changed += Rebuilt; b.Picked += Side; b.Pushed += Push; b.Said += Say; }
         speed.SelectionChanged += (_, _) => { if (!filling && speed.SelectedIndex >= 0) engine.Doc.Speed = speeds[speed.SelectedIndex]; };
         fault.SelectionChanged += (_, _) => { if (!filling && engine.Plant is ISimulated s && fault.SelectedIndex >= 0) s.Fault = s.Faults[fault.SelectedIndex].Id; };
         ActualThemeVariantChanged += (_, _) => Repaint(); calm.IsCheckedChanged += (_, _) => Repaint(); Repaint();
@@ -54,11 +55,14 @@ public partial class MainWindow : Window
         foreach (var w in screens.ToList()) w.Close(); if (engine != null && !ReferenceEquals(engine.Plant, next.Plant)) (engine.Plant as IDisposable)?.Dispose();
         engine = next; if (warm) engine.WarmUp(); scene = new Scene(engine); plant = new PlantView(engine); arrange.Content = "Arrange"; owed = 0; past.Clear(); undo.IsEnabled = false; filling = true;
         speed.SelectedIndex = Math.Max(0, Array.IndexOf(speeds, engine.Doc.Speed)); var sim = engine.Plant as ISimulated; speed.IsEnabled = fault.IsEnabled = sim != null; fault.ItemsSource = sim?.Faults.Select(f => f.Label).ToArray(); fault.SelectedIndex = sim == null ? -1 : 0; filling = false;
-        play.IsEnabled = sim != null; last = DateTime.UtcNow; canvas.Show(scene); board.Show(plant); Turn(rules);
+        play.IsEnabled = sim != null; last = DateTime.UtcNow; canvas.Show(scene); board.Show(plant); Rebuilt(); Turn(rules);
 #if RAPIDSCADA
         commands.IsVisible = sim == null;
 #endif
     }
+    // After a change in the wiring: work out the new order, and look it over for what can't be safe.
+    void Rebuilt() { engine.Compile(); findings = Safety.Inspect(engine.Doc, cat); }
+    List<Finding> findings = [];
     void Tick()
     {
         var now = DateTime.UtcNow; var gone = (now - last).TotalSeconds;
@@ -78,8 +82,8 @@ public partial class MainWindow : Window
     void Keep() { past.Push(engine.Doc.Write()); undo.IsEnabled = true; }
     void Undo()
     {
-        if (!past.TryPop(out var json)) return; var old = Diagram.Read(json, cat); var d = engine.Doc; d.Nodes.Clear(); d.Nodes.AddRange(old.Nodes); d.Wires.Clear(); d.Wires.AddRange(old.Wires); d.Types.Clear(); d.Types.AddRange(old.Types); d.View.Items.Clear(); d.View.Items.AddRange(old.View.Items); d.View.Pipes.Clear(); d.View.Pipes.AddRange(old.View.Pipes);
-        scene.Selected = null; scene.SelectedWire = null; plant.Selected = null; plant.SelectedPipe = null; undo.IsEnabled = past.Count > 0; engine.Compile(); Side();
+        if (!past.TryPop(out var json)) return; var old = Diagram.Read(json, cat); var d = engine.Doc; d.Nodes.Clear(); d.Nodes.AddRange(old.Nodes); d.Wires.Clear(); d.Wires.AddRange(old.Wires); d.Types.Clear(); d.Types.AddRange(old.Types); d.Parts.Clear(); d.Parts.AddRange(old.Parts); d.View.Items.Clear(); d.View.Items.AddRange(old.View.Items); d.View.Pipes.Clear(); d.View.Pipes.AddRange(old.View.Pipes);
+        scene.Selected = null; scene.SelectedWire = null; plant.Selected = null; plant.SelectedPipe = null; undo.IsEnabled = past.Count > 0; scene.Group.Clear(); Rebuilt(); Side();
     }
     void Push(Node n)
     {
@@ -89,7 +93,7 @@ public partial class MainWindow : Window
             case "toggle": Keep(); n.Set["on"] = n.Num("on") != 0 ? "0" : "1"; Side(); break;
             case "entry" when engine.SimulateOperator: Keep(); if (n.Num("auto") != 0) n.Set["auto"] = "0"; else { n.Set["auto"] = "1"; engine.Press(n.Id); } Side(); break;
             case "entry": if (rules) scene.Selected = n.Id; Side(); Say("Type the test result in the panel on the right."); break;
-            default: engine.Press(n.Id); break;
+            default: if (engine.Press(n.Id) is { } no) Say(no); break;
         }
     }
 
@@ -97,17 +101,32 @@ public partial class MainWindow : Window
     void Side()
     {
         side.Children.Clear(); if (!rules) { PlantSide(); return; } var n = engine.Doc.Find(scene.Selected);
+        if (scene.Group.Count > 0) { GroupSide(); return; }
         if (n == null)
         {
-            side.Children.Add(Heading("Add a part")); side.Children.Add(Words("Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them."));
+            foreach (var (refuse, title) in new[] { (true, "Fix before it can run a real plant"), (false, "Worth knowing") })
+                if (findings.Where(f => f.Refuse == refuse).ToList() is { Count: > 0 } list) { side.Children.Add(Heading(title, 14)); foreach (var f in list) { var b = Tool("", () => { scene.Selected = f.Node.Split('/')[0]; Side(); }); b.Content = Words(f.Text); b.HorizontalAlignment = HorizontalAlignment.Stretch; side.Children.Add(b); } }
+            side.Children.Add(Heading("Add a part")); side.Children.Add(Words("Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them. Hold Shift and click several parts to make one part of them."));
             side.Children.Add(Tool("Define new equipment", DefineOwn));
             foreach (var g in engine.Parts.Groups) { side.Children.Add(Heading(g, 14)); foreach (var k in engine.Parts.Kinds.Values.Where(k => k.Group == g)) { var b = Tool(k.Name, () => Add(k)); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; ToolTip.SetTip(b, k.About); side.Children.Add(b); } }
             return;
         }
         var kind = engine.KindOf(n); side.Children.Add(Heading(kind.Name)); side.Children.Add(Words(kind.About + "."));
         if (n.Kind == "entry") TestBox(n);
-        Field("Name", n.Title, v => n.Title = v); foreach (var s in kind.Settings) Field(s.Label, n[s.Key], v => n.Set[s.Key] = v);
+        Field("Name", n.Title, v => n.Title = v); foreach (var s in kind.Settings) Field(s.Label, n[s.Key], v => { n.Set[s.Key] = v; Rebuilt(); });
         side.Children.Add(Tool("Remove", canvas.RemovePicked)); side.Children.Add(Tool("Add another part", () => { scene.Selected = null; Side(); }));
+    }
+    // Several parts picked together can become one.
+    void GroupSide()
+    {
+        side.Children.Add(Heading($"{scene.Group.Count} parts picked")); side.Children.Add(Words("Make one part of them, and use it again as often as you like. Its inputs, outputs and settings come from the parts inside."));
+        var name = new TextBox { PlaceholderText = "Name of the new part" }; side.Children.Add(name);
+        side.Children.Add(Tool("Make one part of these", () =>
+        {
+            Keep(); var (id, why) = Safety.MakePart(engine.Doc, cat, scene.Group, (name.Text ?? "").Trim()); if (why != null) { past.Pop(); undo.IsEnabled = past.Count > 0; Say(why); return; }
+            scene.Group.Clear(); scene.Selected = id; Rebuilt(); Side(); Say("Made. It's under My parts now, ready to use again.");
+        }));
+        side.Children.Add(Tool("Leave them as they are", () => { scene.Group.Clear(); Side(); }));
     }
     // On a real plant a person types the result of each hand test.
     void TestBox(Node n)
@@ -124,7 +143,7 @@ public partial class MainWindow : Window
     {
         Keep(); var (mx, my) = canvas.Middle(); var (x, y) = scene.Place(mx, my, k); var n = engine.Doc.Add(k, x, y); scene.Selected = n.Id;
         if (k.Own is { } own) { var (px, py) = board.Middle(); (px, py) = plant.Place(px, py, own.Shape); plant.Selected = engine.Doc.View.Add("own", k.Name, px, py, n.Id).Id; }
-        engine.Compile(); Side(); return n;
+        Rebuilt(); Side(); return n;
     }
     static TextBlock Heading(string text, double size = 17) => new() { Text = text, FontSize = size, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
     static TextBlock Words(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };

@@ -109,14 +109,15 @@ public static class Safety
         return sent;
     }
 
-    /// <summary>Joins two ends if that is safe. Answers why not, or null when they're joined.</summary>
-    public static string? TryJoin(Diagram doc, Catalog basic, End from, End to)
+    /// <summary>Why two ends mustn't be joined, or null when they may. It changes nothing.</summary>
+    public static string? WhyNotJoin(Diagram doc, Catalog basic, End from, End to)
     {
         if (doc.WhyNot(from, to, basic) is { } no) return no;
-        var before = Inspect(doc, basic).Where(x => x.Refuse).Select(x => x.Text).ToHashSet(); var old = doc.Wires.Find(w => w.To == to); doc.Join(from, to);
-        if (Inspect(doc, basic).Find(x => x.Refuse && !before.Contains(x.Text)) is not { } bad) return null;
-        doc.Wires.RemoveAll(w => w.To == to); if (old != null) doc.Wires.Add(old); return bad.Text;
+        var before = Inspect(doc, basic).Where(x => x.Refuse).Select(x => x.Text).ToHashSet(); var wires = doc.Wires.ToList(); doc.Join(from, to);
+        try { return Inspect(doc, basic).Find(x => x.Refuse && !before.Contains(x.Text))?.Text; } finally { doc.Wires.Clear(); doc.Wires.AddRange(wires); }
     }
+    /// <summary>Joins two ends if that is safe. Answers why not, or null when they're joined.</summary>
+    public static string? TryJoin(Diagram doc, Catalog basic, End from, End to) { if (WhyNotJoin(doc, basic, from, to) is { } no) return no; doc.Join(from, to); return null; }
 
     /// <summary>Makes one part out of several that are wired together, and puts it in their place. Answers its name in the diagram, or why it can't be done.</summary>
     public static (string? Id, string? Why) MakePart(Diagram doc, Catalog basic, IReadOnlyCollection<string> ids, string name)

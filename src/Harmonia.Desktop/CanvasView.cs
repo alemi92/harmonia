@@ -100,7 +100,7 @@ public class CanvasView(Catalog cat) : Board
         var hit = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? s.HitTest(p.X, p.Y) : new Hit(HitKind.None); s.SelectedWire = null;
         switch (hit.What)
         {
-            case HitKind.None: s.Selected = null; drag = "view"; grab = new Point(at.X - vx, at.Y - vy); break;
+            case HitKind.None: s.Selected = null; s.Group.Clear(); drag = "view"; grab = new Point(at.X - vx, at.Y - vy); break;
             case HitKind.Wire: s.Selected = null; s.SelectedWire = hit.Wire; break;
             case HitKind.Button: Push(hit.Node!); break;
             case HitKind.Slider: WillChange(); s.Selected = hit.Node!.Id; held = hit.Node; drag = "slide"; s.Slide(held, p.X); break;
@@ -109,8 +109,10 @@ public class CanvasView(Catalog cat) : Board
                 var end = new End(hit.Node!.Id, hit.Port);
                 if (s.Engine.Doc.Wires.Find(w => w.To == end) is { } old) { WillChange(); s.Engine.Doc.Wires.Remove(old); HasChanged(); StartPull(old.From, true, true, p); } else StartPull(end, false, false, p);
                 break;
+            case HitKind.Node when e.KeyModifiers.HasFlag(KeyModifiers.Shift):
+                if (s.Group.Count == 0 && s.Selected is { } first) s.Group.Add(first); if (!s.Group.Remove(hit.Node!.Id)) s.Group.Add(hit.Node.Id); s.Selected = null; break;
             case HitKind.Node:
-                held = hit.Node!; s.Selected = held.Id; drag = "part"; moved = false; grab = new Point(p.X - held.X, p.Y - held.Y); var all = s.Engine.Doc.Nodes; all.Remove(held); all.Add(held); break;
+                s.Group.Clear(); held = hit.Node!; s.Selected = held.Id; drag = "part"; moved = false; grab = new Point(p.X - held.X, p.Y - held.Y); var all = s.Engine.Doc.Nodes; all.Remove(held); all.Add(held); break;
         }
         HasPicked(); InvalidateVisual(); e.Handled = true;
     }
@@ -137,7 +139,7 @@ public class CanvasView(Catalog cat) : Board
             s.Pull = null; var p = Spot(e.GetPosition(this)); var hit = s.HitTest(p.X, p.Y);
             if (hit.What == (fromOutput ? HitKind.Input : HitKind.Output))
             {
-                var other = new End(hit.Node!.Id, hit.Port); var (a, b) = fromOutput ? (pullEnd, other) : (other, pullEnd); var why = s.Engine.Doc.WhyNot(a, b, cat);
+                var other = new End(hit.Node!.Id, hit.Port); var (a, b) = fromOutput ? (pullEnd, other) : (other, pullEnd); var why = Safety.WhyNotJoin(s.Engine.Doc, cat, a, b);
                 if (why != null) Say(why); else { if (!kept) WillChange(); s.Engine.Doc.Join(a, b); HasChanged(); }
             }
         }
@@ -147,7 +149,7 @@ public class CanvasView(Catalog cat) : Board
     {
         base.OnKeyDown(e); if (Scene is not { } s) return; var n = s.Engine.Doc.Find(s.Selected); var (dx, dy) = Arrow(e.Key);
         if ((dx, dy) != (0, 0)) { if (n != null) { WillChange(); n.X += dx; n.Y += dy; } else { vx -= dx * 5; vy -= dy * 5; } }
-        else if (e.Key is Key.Delete or Key.Back) RemovePicked(); else if (e.Key == Key.Escape) { s.Selected = null; s.SelectedWire = null; HasPicked(); }
+        else if (e.Key is Key.Delete or Key.Back) RemovePicked(); else if (e.Key == Key.Escape) { s.Group.Clear(); s.Selected = null; s.SelectedWire = null; HasPicked(); }
         else if (e.Key is Key.Enter or Key.Space && n != null && s.ButtonOf(n) != null) Push(n); else return;
         InvalidateVisual(); e.Handled = true;
     }
@@ -175,7 +177,7 @@ public class PlantBoard : Board
         switch (hit.What)
         {
             case PlantHitKind.None: v.Selected = null; drag = "view"; grab = new Point(at.X - vx, at.Y - vy); break;
-            case PlantHitKind.Button: if (v.Ready(hit.Item!) && v.Engine.Doc.Find(hit.Item!.Node) is { } n) { if (n.Kind == "entry") v.Selected = hit.Item.Id; Push(n); } break;
+            case PlantHitKind.Button: if (v.Ready(hit.Item!) && v.Engine.Find(hit.Item!.Node) is { } n) { if (n.Kind == "entry") v.Selected = hit.Item.Id; Push(n); } break;
             case PlantHitKind.Pipe: v.Selected = null; v.SelectedPipe = hit.Pipe; break;
             case PlantHitKind.Side: drag = "pipe"; held = hit.Item; from = $"{hit.Item!.Id}.{hit.Side}"; v.Pull = (from, p.X, p.Y); break;
             case PlantHitKind.Item: v.Selected = hit.Item!.Id; if (v.Arranging) { drag = "item"; held = hit.Item; moved = false; grab = new Point(p.X - held.X, p.Y - held.Y); } break;

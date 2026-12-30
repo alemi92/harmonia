@@ -25,7 +25,7 @@ public enum PointUse
 /// <param name="Slot">Its place in the controller's registers, or -1 when it isn't in the controller.</param>
 /// <param name="Orders">Whether a person or the rules may send a command to it.</param>
 /// <param name="SafeOn">For a machine: whether "on" is its safe side.</param>
-public record Point(string Key, int Channel, PointUse Use, string Name, bool OnOff, string Unit = "", double Digits = 1, bool Orders = false, int Slot = -1, bool SafeOn = false, int Level = 0);
+public record Signal(string Key, int Channel, PointUse Use, string Name, bool OnOff, string Unit = "", double Digits = 1, bool Orders = false, int Slot = -1, bool SafeOn = false, int Level = 0);
 
 /// <summary>The value of an alarm channel, as bits added together. 0 means that the alarm isn't in the list.</summary>
 [Flags] public enum AlarmBits { None = 0, Active = 1, Seen = 2, Aside = 4, Listed = 8 }
@@ -89,9 +89,9 @@ public class PointMap
     public static string[] DetailsOf(string kind) => kind switch { "reading" => ["state"], "entry" => ["time left"], "dose" => ["step", "doses given", "time left"], "hold" => ["time left"], "command" => ["asked", "changes"], _ => [] };
 
     /// <summary>Every point of a diagram. Points that have no number yet get one, which is kept in the diagram: save it after this.</summary>
-    public List<Point> Build(Diagram doc, Catalog basic)
+    public List<Signal> Build(Diagram doc, Catalog basic)
     {
-        var cat = basic.With(doc); var flat = new Flat(doc, cat); var all = new List<Point>(); var field = new Dictionary<int, Point>();
+        var cat = basic.With(doc); var flat = new Flat(doc, cat); var all = new List<Signal>(); var field = new Dictionary<int, Signal>();
         string Full(Node n) => n.Id.LastIndexOf('/') is > 0 and var i ? flat.All[n.Id[..i]].Title + ", " + n.Title : n.Title;
         void Field(int channel, PointUse use, string name, bool bit, string unit = "", double digits = 1, bool safeOn = false)
         {

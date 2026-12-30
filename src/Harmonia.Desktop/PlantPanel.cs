@@ -16,7 +16,7 @@ public partial class MainWindow
     string PanelKey()
     {
         var alarms = string.Join(",", engine.Alarms.Select(a => $"{a.Key}{a.Active}{a.Seen}{a.AsideUntil > engine.Time}")); if (engine.Doc.View.Find(plant.Selected) is not { } it) return "list|" + alarms; var w = engine.WatchOf(it);
-        return $"{it.Id}|{plant.StateOf(it)}|{w.Asked}|{w.Ran}|{string.Join(",", engine.WhyOf(it).Select(r => r.Ok + r.Text.Split(':')[0]))}|{(it.Acts ?? (it.Type == "start" ? it.Node : null)) is { } go && engine.Doc.Find(go) != null && engine.State(go).Running}|{plant.Ready(it)}|{plant.ValueOf(it) == null}|{alarms}";
+        return $"{it.Id}|{plant.StateOf(it)}|{w.Asked}|{w.Ran}|{string.Join(",", engine.WhyOf(it).Select(r => r.Ok + r.Text.Split(':')[0]))}|{(it.Acts ?? (it.Type == "start" ? it.Node : null)) is { } go && engine.Find(go) != null && engine.State(go).Running}|{plant.Ready(it)}|{plant.ValueOf(it) == null}|{alarms}";
     }
     void Live(TextBlock t, Func<string> text) { t.Text = text(); side.Children.Add(t); fresh.Add(() => { var now = text(); if (t.Text != now) t.Text = now; }); }
     void Row(params Button?[] buttons) { var r = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; foreach (var b in buttons) if (b != null) r.Children.Add(b); side.Children.Add(r); }
@@ -33,7 +33,7 @@ public partial class MainWindow
     {
         var aside = a.AsideUntil > engine.Time; var head = new TextBlock { Text = $"{a.Level}  {a.Text}", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }; if (a.Active && a.Level == 1) head.Foreground = AvaloniaPainter.Brush(Colours().Bad); side.Children.Add(head);
         side.Children.Add(Words(Scene.Clock(a.Time) + (a.Active ? "" : ", over now") + (a.Seen ? ", accepted" : "") + (aside ? ", set aside until " + Scene.Clock(a.AsideUntil) : "")));
-        Row(a.Seen ? null : Tool("Accept", () => { engine.Accept(a.Key); Side(); }), aside ? Tool("Bring back", () => { a.AsideUntil = 0; Side(); }) : a.Active ? Tool("Set aside 1 h", () => { engine.SetAside(a.Key, 1); Side(); }) : null);
+        Row(a.Seen ? null : Tool("Accept", () => { engine.Accept(a.Key); Side(); }), aside ? Tool("Bring back", () => { engine.Operate(new(Do.Back, a.Key)); Side(); }) : a.Active ? Tool("Set aside 1 h", () => { engine.SetAside(a.Key, 1); Side(); }) : null);
     }
 
     void Face(PlantItem it)
@@ -43,13 +43,13 @@ public partial class MainWindow
         if (plant.OwnOf(it) is { } own) foreach (var (r, j) in own.Kind.Reads.Select((r, j) => (r, j))) Live(Words(""), () => Scene.ReadingText(r, engine.Out(own.Node.Id).ElementAtOrDefault(j)));
         if (it.Command != null) side.Children.Add(Words("The rules ask for " + (w.Asked == true ? "on" : "off") + (it.Run is > 0 ? ". It reports " + (w.Ran == null ? "nothing" : w.Ran != 0 ? "on" : "off") + "." : ".")));
         if (st.Held) side.Children.Add(Words("This isn't a safety lock. Cut the power at the machine before anyone works on it."));
-        if (it.Type == "test" && engine.Doc.Find(it.Node) is { } test) TestBox(test);
-        if (it.Value != null) { var trend = new Trend(w.Trend, Colours) { Height = 60 }; side.Children.Add(trend); side.Children.Add(Words("Last " + (engine.Doc.Plant == "leach" ? "hour and a half" : "24 hours"))); fresh.Add(trend.InvalidateVisual); }
+        if (it.Type == "test" && engine.Find(it.Node) is { } test) TestBox(test);
+        if (it.Value != null) { var trend = new Trend(w.Trend, Colours) { Height = 60 }; side.Children.Add(trend); side.Children.Add(Words("Last " + engine.Doc.View.Hours.ToString(System.Globalization.CultureInfo.InvariantCulture) + " hours")); fresh.Add(trend.InvalidateVisual); }
         if (plant.AlarmOf(it) is { } a) Card(a);
         var why = engine.WhyOf(it); if (why.Count > 0) { var on = it.Command != null ? w.Asked == true : why.All(r => r.Ok); side.Children.Add(Heading(it.Command != null ? on ? "Why the rules want it on" : "What's holding it off" : on ? "Within its limits" : "What's wrong", 14)); for (var k = 0; k < why.Count; k++) { var j = k; Live(Words(""), () => engine.WhyOf(it).ElementAtOrDefault(j) is { } r ? (r.Ok ? "✓  " : "✕  ") + r.Text : ""); } }
-        var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Doc.Find(it.Command); var rule = engine.Doc.Find(it.Command ?? it.Node ?? it.Value?.Node); Button? start = null;
-        if (go != null && engine.Doc.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => engine.Press(go)); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
-        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => { Keep(); command.Set["held"] = command.Num("held") != 0 ? "0" : "1"; }), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
+        var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
+        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => engine.Press(go)); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
+        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
     }
     /// <summary>A small line of what one reading has been doing.</summary>
     sealed class Trend(PartState past, Func<Palette> colours) : Control { public override void Render(DrawingContext ctx) { ctx.DrawRectangle(AvaloniaPainter.Brush(colours().Ground), null, new Rect(Bounds.Size)); Scene.Spark(new AvaloniaPainter(ctx), colours().Line1, past, 0, 4, 6, Bounds.Width - 8, Bounds.Height - 12); } }
@@ -104,7 +104,7 @@ public partial class MainWindow
         {
             var list = reads.Where(r => Clean(r.Label) != "").Select(r => new OwnReading(Clean(r.Label), r.Type.SelectedIndex == 1 ? PortType.OnOff : PortType.Number, Clean(r.Unit))).ToArray(); var on = cmds.Select(Clean).Where(c => c != "").ToArray();
             if (Clean(name) == "") { error.Text = "Give it a name."; return; } if (list.Length + on.Length == 0) { error.Text = "Give it at least one reading or switch."; return; }
-            Keep(); var kind = engine.Doc.Define(Clean(name), shapes[looks.SelectedIndex], list, on); engine.Compile(); Add(engine.Parts.Kinds[kind.Id]); past.Pop(); ask.Close(); Say(kind.Name + " is on both screens. Set its channel numbers on its box in Rules."); // one step to undo, not two
+            Keep(); var kind = engine.Doc.Define(Clean(name), shapes[looks.SelectedIndex], list, on); engine.Compile(); Add(engine.Parts.Kinds[kind.Id]); past.Pop(); ask.Close(); Say(kind.Name + " is on both screens, with channels of its own."); // one step to undo, not two
         }));
         await ask.ShowDialog(this);
     }
