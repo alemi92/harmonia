@@ -1,0 +1,142 @@
+--- Slow the clock, so that the pictures hold still
+ok     Speed is real time
+--- Plant view, water and power
+ok     It opens on the plant view
+ok     No words are cut off: plant view
+--- Click equipment
+ok     Clicking tank shows it in the panel
+ok     No words are cut off: panel for tank
+ok     Clicking pump shows it in the panel
+ok     No words are cut off: panel for pump
+ok     Clicking batt shows it in the panel
+ok     No words are cut off: panel for batt
+ok     Clicking gntu shows it in the panel
+ok     No words are cut off: panel for gntu
+ok     Clicking treat shows it in the panel
+ok     No words are cut off: panel for treat
+ok     Clicking homes shows it in the panel
+ok     No words are cut off: panel for homes
+ok     Back to alarms clears the choice
+--- Rules view, water and power
+ok     The rules view opens
+ok     No words are cut off: rules view
+--- Drag a box, and undo it
+ok     The box moves with the mouse: 0,0 to 56,-44
+ok     Its settings show in the panel
+ok     No words are cut off: settings of a reading
+ok     Undo puts it back
+--- Move and zoom the sheet
+ok     Dragging the empty sheet moves it: (42.02307009760421, 21.188997338065633, 0.7062999112688554) to (102.0230700976042, -18.811002661934367, 0.7062999112688554)
+ok     The wheel zooms in
+ok     Fit shows it all again: 0.7062999112688554 then 0.7062999112688554
+--- Keys
+ok     An arrow key moves the box
+ok     Delete removes it
+ok     Ctrl+Z twice puts it all back
+--- Pull a wire
+ok     Pulling from a dot to a dot joins them: 46 wires, then 47
+ok     Ctrl+Z takes the wire away
+ok     A wire that doesn't fit is refused, and it says why: That input takes on or off, not a number.
+ok     A loop is refused, and it says why: That would make a loop.
+--- A plot with an upside-down scale
+ok     A new plot is on the sheet
+ok     Typing 500 for its bottom does no harm
+ok     Undo takes it all back
+--- Make one part out of several
+ok     Shift and click picks several: rsen,rntu,rcl
+ok     No words are cut off: several parts picked
+ok     The three become one: Made. It's under My parts now, ready to use again.
+ok     The new part is named
+ok     No words are cut off: settings of a part you made
+ok     Undo brings the three back
+--- What must be fixed
+ok     Two rules on one machine must be fixed: Tank fill valve and River pump switch the same machine, on channel 304. Give one of them another channel, or join the two rules into one command.
+ok     No words are cut off: what must be fixed
+ok     Undo clears it
+--- Define new equipment
+ok     No words are cut off: the form
+ok     An empty form isn't taken, and it says why
+ok     The new equipment is on both screens: Borehole pump 2 is on both screens, with channels of its own.
+ok     One Undo takes it away again
+--- Operator screen in a window of its own
+ok     Alt+F4 closes that window alone
+--- The river pump won't start
+ok     The most urgent alarm comes up: 1 River pump failed to start
+ok     No words are cut off: alarm list
+ok     Clicking the pump says what's wrong: Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Rapid SCADA / Day 2, 10:39. Simulated readings, no plant is connected. / 10:39  Alarm: River pump failed to start / River pump / Failed to start / The rules ask for on. It reports off. / 1  River pump failed to start / 10:39 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 80 %, on below 85, off above 98 / Stop the plant / Hold it off / Show its rules / Back to alarms
+ok     No words are cut off: panel for the failed pump
+ok     Accept marks the alarm as seen
+ok     An alarm can be set aside
+ok     It can be brought back
+ok     The alarm ends when the pump runs
+--- Hold a machine off
+ok     It says that it's held, and that this is no safety lock
+--- Arrange the plant
+ok     Equipment moves
+ok     No words are cut off: setting up a symbol
+ok     A pipe can be pulled between two blue dots: 10:41  Let go of Homes line     10:41  Held off by hand: Homes line     10:40  Cleared: River pump
+ok     No words are cut off: setting up a pipe
+ok     Undo twice puts it all back
+--- The other diagram
+ok     No words are cut off: plant view, Leach tank
+--- Save, and open it again
+
+(Harmonia.WindowTest:5097): dbind-WARNING **: 00:51:10.946: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+ok     Save as writes the file, and says so: Saved harmonia-saved.json.
+ok     The file holds the diagram
+ok     No half-written file is left behind
+ok     After saving it leaves without asking
+
+(Harmonia.WindowTest:5097): Gtk-CRITICAL **: 00:51:18.832: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
+
+(Harmonia.WindowTest:5097): Gtk-CRITICAL **: 00:51:18.838: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
+ok     Open brings it back: the dialog was "Open a diagram", and now "Harmonia canvas" is in front
+ok     Where it may not write, it says that nothing was saved: The diagram wasn't saved: Access to the path '/usr/harmonia-saved.json.saving' is denied. "Harmonia canvas" is in front
+--- Leave with unsaved changes
+ok     A click alone is no change to save
+ok     No words are cut off: the question about saving
+ok     Keep working keeps the diagram
+ok     Closing asks as well
+ok     Don't save lets it go
+--- Connect to a site
+ok     No words are cut off: the connect form
+ok     A file that isn't there: it says so
+ok     A wrong password: it says so, and stays: The site's file. Harmonia.Start puts it in the site's folder. Take a copy of it to another computer to look from there. / Choose the file / Name or address of the site's computer / This computer / Your name / Your password (not saved) / The first names and passwords are in passwords.txt, in the site's folder. / Invalid username or password / Connect
+ok     The right one opens the site: Rapid SCADA
+ok     Readings come from the server
+ok     No words are cut off: a live site
+--- A morning at a live site
+ok     The first hand test is taken by the server: Done. Cloudiness by hand.
+ok     And the second: Done. Chlorine by hand.
+ok     Start reaches the pump, and it reports that it runs: Done. Operator start.
+ok     No words are cut off: the panel of a live pump
+ok     Holding it off stops it: Done. River pump.
+ok     Letting go starts it again: Done. River pump.
+ok     An operator can't decide whether the rules switch machines
+--- Trouble at a live site
+ok     Leaving goes back to the simulation
+ok     The pump's alarm comes from the server: 09:42  Sent by HarmoniaRules     09:40  admin: tries a fault on the pretend plant     09:40  Sent by HarmoniaRules
+ok     No words are cut off: a live alarm
+ok     Accepting it is taken by the server: Done. River pump failed to start.
+--- Drag a new node in, and put it to work
+ok     A new node is wired to the tank: The pretend plant has that fault now.
+ok     It says that the plant doesn't run this yet
+ok     No words are cut off: a changed live site
+ok     No words are cut off: the question before it goes to work
+ok     It goes to work, and the new node shows what the server works out: Another diagram runs at the plant now. This is it. / Day 1, 09:48. Live from Rapid SCADA. admin.
+--- The server falls while a person types
+ok     No old value stays on the screen, and it says that there is no contact: Day 1, 09:48. NO CONTACT since 00:52:29. Client is not logged in. Try again later..
+ok     What the person was typing is still there: 0.3
+ok     The server comes back by itself, and so do the readings
+--- A small laptop screen
+ok     No words are cut off: plant view on a small screen
+ok     No words are cut off: rules view on a small screen
+--- In the dark
+--- An error that nobody foresaw
+ok     There was no error until now
+ok     The window stays, and says so
+ok     No words are cut off: the error line
+ok     It still works after that
+--- Close the window
+ok     The program ends by itself with no error code: code 0
+::notice::107 of 107 checks were right.

@@ -1,0 +1,11 @@
+[X11Platform] SMLib/ICELib reported a new error: SESSION_MANAGER environment variable not defined (X11PlatformLifetimeEvents #41962596)
+[OpenGL]Unable to initialize GLX-based rendering: 'Avalonia.OpenGL.OpenGlException: Renderer 'llvmpipe (LLVM 20.1.2, 256 bits)' is blacklisted by 'llvmpipe'
+   at Avalonia.X11.Glx.GlxDisplay..ctor(X11Info x11, IList`1 probeProfiles)
+   at Avalonia.X11.Glx.GlxPlatformGraphics.TryCreate(X11Info x11, IList`1 glProfiles)'
+[DBUS] Unable to connect to DBus: System.ArgumentNullException: Value cannot be null. (Parameter 'address')
+   at Tmds.DBus.Protocol.DBusConnectionOptions..ctor(String address)
+   at Avalonia.FreeDesktop.DBusHelper.TryCreateNewConnection(String dbusAddress)
+[X11Platform]AT-SPI server startup attempt failed: 'System.InvalidOperationException: Failed to resolve the accessibility bus address.
+   at Avalonia.FreeDesktop.AtSpi.AtSpiServer.StartAsync()
+   at Avalonia.X11.X11AtSpiAccessibility.<TryStartServerAsync>b__14_0()
+   at Avalonia.X11.X11AtSpiAccessibility.TryStartServerAsync()' (AvaloniaX11Platform #14421545)
