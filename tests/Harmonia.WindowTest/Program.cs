@@ -160,7 +160,10 @@ void LiveSite(string site)
     });
     me.Try("The server falls while a person types", () =>
     {
-        Until(() => Out("lvl") != null, 60); me.Click(Symbol("h1")); me.Fill("Test result", "0.3"); using (var kill = Process.Start("pkill", ["-9", "-f", site + "/ScadaServer/Harmonia.Service.dll"])) kill!.WaitForExit(); me.Check("No old value stays on the screen, and it says that there is no contact", Until(() => Lists("contact") && Out("lvl") == null, 20) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact");
+        Until(() => Out("lvl") != null, 60); me.Click(Symbol("h1")); me.Fill("Test result", "0.3");
+        // Killed once, the server can be back before the last reading is too old to show, which is six seconds. So it's killed again each time it comes back, until the window says so.
+        bool Down() { using (var kill = Process.Start("pkill", ["-9", "-f", site + "/ScadaServer/Harmonia.Service.dll"])) kill!.WaitForExit(); Thread.Sleep(400); return Lists("contact") && Out("lvl") == null; }
+        me.Check("No old value stays on the screen, and it says that there is no contact", Until(Down, 30) && Words().Contains("NO CONTACT"), Words().Split('\n').FirstOrDefault(l => l.Contains("CONTACT") || l.Contains("Live from")) ?? ""); me.Shot("live-no-contact");
         var typed = Ui(() => Main.FindAll<TextBox>().FirstOrDefault(b => b.PlaceholderText == "Test result")); me.Check("What the person was typing is still there", Ui(() => typed?.Text) == "0.3", Ui(() => typed?.Text) ?? "gone"); me.Check("The server comes back by itself, and so do the readings", Until(() => Out("lvl") != null && !Lists("contact"), 60)); me.Shot("live-back"); me.Press("Leave the site"); Until(() => Words().Contains("Simulated readings"), 5);
     });
 }
