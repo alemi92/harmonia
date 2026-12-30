@@ -20,6 +20,8 @@ public interface IHost
     void Publish(IReadOnlyList<(int Channel, double? Value)> values);
     /// <summary>Keeps an event, and answers its number.</summary>
     long Record(HostEvent e);
+    /// <summary>Marks a kept event as seen by a person.</summary>
+    void Seen(long eventId, int userId);
     /// <summary>Free space where history is kept, in bytes, or null when it can't be told.</summary>
     long? FreeSpace();
     /// <summary>When history last stored something, or null when it stored nothing lately.</summary>
@@ -201,7 +203,7 @@ public sealed class RuleHost : IPlant
             else if (engine == null) no = "The rules aren't running. " + Reason;
             else if (p.Key == PointMap.Sys.Live) { live = value != 0; no = null; what = live ? "machines may be switched" : "watching only"; }
             else if (Acts.Decode(p.Key, value, engine) is not { } act) no = "That can't be ordered.";
-            else { no = engine.Operate(act, who); what = Acts.Say(act, engine, p); }
+            else { var line = act.What == Do.Accept ? engine.Alarms.Find(a => a.Key == act.On) : null; what = Acts.Say(act, engine, p); no = engine.Operate(act, who); if (no == null && line is { EventId: > 0 } seen) host.Seen(seen.EventId, userId); }
             dirty = true; host.Record(new(ch, no == null ? $"{who}: {what}" : $"Refused for {who}, {p.Name}: {no}", no == null ? 4 : 3, false, value, userId, commandId, no != null)); return no;
         }
     }
@@ -215,21 +217,21 @@ static class Chain { public static T Also<T>(this T it, Action<T> act) { act(it)
 /// <summary>What a person does, as a command on a channel, and back.</summary>
 public static class Acts
 {
-    /// <summary>The key and the value that stand for an act. Accepting an alarm isn't one, because Rapid SCADA has its own way for that.</summary>
-    public static (string Key, double Value)? Encode(Act a, Func<string, string?> kindOf) => a.What switch
+    /// <summary>The key and the value that stand for an act.</summary>
+    public static (string Key, double Value)? Encode(Act a) => a.What switch
     {
         Do.Start => ($"o:{a.On}.0", 1), Do.Stop => ($"o:{a.On}.0", 0), Do.Retry => ($"o:{a.On}.1", 0), Do.Test => ($"o:{a.On}.0", a.Value), Do.Set => ($"o:{a.On}.0", a.Value),
-        Do.Hold => ($"h:{a.On}", 1), Do.Release => ($"h:{a.On}", 0), Do.Aside => ($"a:{a.On}", a.Value), Do.Back => ($"a:{a.On}", 0), _ => null
+        Do.Hold => ($"h:{a.On}", 1), Do.Release => ($"h:{a.On}", 0), Do.Aside => ($"a:{a.On}", a.Value), Do.Back => ($"a:{a.On}", 0), Do.Accept => ($"a:{a.On}", -1), _ => null
     };
     public static Act? Decode(string key, double value, Engine e)
     {
-        var body = key[2..]; if (key.StartsWith("h:")) return new(value != 0 ? Do.Hold : Do.Release, body); if (key.StartsWith("a:")) return new(value > 0 ? Do.Aside : Do.Back, body, value);
+        var body = key[2..]; if (key.StartsWith("h:")) return new(value != 0 ? Do.Hold : Do.Release, body); if (key.StartsWith("a:")) return new(value > 0 ? Do.Aside : value < 0 ? Do.Accept : Do.Back, body, value);
         if (!key.StartsWith("o:") || body.LastIndexOf('.') is not (> 0 and var i) || e.Find(body[..i]) is not { } n) return null; var port = body[(i + 1)..];
         return (n.Kind, port) switch { ("start", "0") => new(value > 0 ? Do.Start : Do.Stop, n.Id), ("dose", "1") => new(Do.Retry, n.Id), ("entry", "0") => new(Do.Test, n.Id, value), ("number" or "toggle", "0") => new(Do.Set, n.Id, value), _ => null };
     }
     public static string Say(Act a, Engine e, Signal p)
     {
         var name = e.Find(a.On)?.Title ?? p.Name; string V(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
-        return a.What switch { Do.Start => "started " + name, Do.Stop => "stopped " + name, Do.Retry => "reset " + name, Do.Test => $"tested {name}: {V(a.Value)} {e.Find(a.On)?["unit"]}".Trim(), Do.Hold => "holds off " + name, Do.Release => "let go of " + name, Do.Set => $"set {name} to {V(a.Value)}", Do.Aside => $"set aside for {V(a.Value)} h: {p.Name}", Do.Back => "brought back: " + p.Name, _ => name };
+        return a.What switch { Do.Start => "started " + name, Do.Stop => "stopped " + name, Do.Retry => "reset " + name, Do.Test => $"tested {name}: {V(a.Value)} {e.Find(a.On)?["unit"]}".Trim(), Do.Hold => "holds off " + name, Do.Release => "let go of " + name, Do.Set => $"set {name} to {V(a.Value)}", Do.Aside => $"set aside for {V(a.Value)} h: {p.Name}", Do.Back => "brought back: " + p.Name, Do.Accept => "accepted: " + p.Name, _ => name };
     }
 }

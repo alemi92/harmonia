@@ -8,7 +8,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <NoWarn>$(NoWarn);CS1591;CS1573;CS0618;CS0672;SYSLIB0011;SYSLIB0021;SYSLIB0022;SYSLIB0050;SYSLIB0051;CA1416;NU1701</NoWarn>
+    <NoWarn>$(NoWarn);CS1591;CS1573;CS0618;CS0672;SYSLIB0011;SYSLIB0021;SYSLIB0022;SYSLIB0023;SYSLIB0050;SYSLIB0051;CA1416;NU1701</NoWarn>
     <RunAnalyzers>false</RunAnalyzers>
     <!-- With DEBUG set, Rapid SCADA's services stop at the start and wait for a debugger. -->
     <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>

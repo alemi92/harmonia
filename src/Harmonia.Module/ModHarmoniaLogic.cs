@@ -67,9 +67,7 @@ public class ModHarmoniaLogic(IServerContext context) : ModuleLogic(context), IH
 
     // What RuleHost needs from the server.
     public DateTime UtcNow => DateTime.UtcNow;
-    /// <summary>Only a live and good value counts. Rapid SCADA keeps the last value of a dead sensor and marks it Unreliable, and after a restart it brings back old values and marks them Archival. Both have a value, and neither may be trusted.</summary>
-    public double? Read(int channel) => ServerContext.GetCurrentData(channel) is var d && Good(d.Stat) && double.IsFinite(d.Val) ? d.Val : null;
-    public static bool Good(int status) => status is not (CnlStatusID.Undefined or CnlStatusID.Archival or CnlStatusID.FormulaError or CnlStatusID.Unreliable) && status > 0;
+    public double? Read(int channel) => ServerContext.GetCurrentData(channel) is var d && Status.Live(d.Stat) && double.IsFinite(d.Val) ? d.Val : null;
     public string? Order(int channel, double value)
     {
         var command = new TeleCommand(channel, value, user) { ClientName = Code }; lock (ours) { if (ours.Count > 1000) ours.Clear(); ours.Add(command); }
@@ -85,6 +83,7 @@ public class ModHarmoniaLogic(IServerContext context) : ModuleLogic(context), IH
         var ev = new Event { Timestamp = DateTime.UtcNow, CnlNum = e.Channel, CnlVal = e.Value, CnlStat = CnlStatusID.Defined, Severity = e.Level switch { 1 => Data.Const.Severity.Critical, 2 => Data.Const.Severity.Major, 3 => Data.Const.Severity.Minor, _ => Data.Const.Severity.Info }, AckRequired = e.Alarm, TextFormat = EventTextFormat.CustomText, Text = e.Text, Data = e.CommandId == 0 ? null : [e.Refused ? (byte)1 : (byte)0, .. BitConverter.GetBytes(e.CommandId)] };
         ev.EventID = ScadaUtils.GenerateUniqueID(ev.Timestamp); ServerContext.WriteEvent(ArchiveMask.Default, ev); return ev.EventID;
     }
+    public void Seen(long eventId, int userId) => ServerContext.SendCommand(new TeleCommand { CmdCode = ServerCmdCode.AckEvent, CmdVal = BitConverter.Int64BitsToDouble(eventId), UserID = userId, CreationTime = DateTime.UtcNow });
     public long? FreeSpace() { try { return new DriveInfo(AppDirs.InstanceDir).AvailableFreeSpace; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; } }
     public DateTime? LastStored() { var now = DateTime.UtcNow; try { return ServerContext.GetTrend(ArchiveBit.Minute, new TimeRange(now.AddMinutes(-10), now, true), beat).Points is { Count: > 0 } p ? p[^1].Timestamp : null; } catch (Exception) { return null; } }
 

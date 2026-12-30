@@ -11,8 +11,8 @@
     <ProjectReference Include="../RapidScada/ScadaCommon/ScadaCommon.csproj" />
     <!-- Rapid SCADA's own standard tables and texts, read from its source and not copied into this repository. -->
     <EmbeddedResource Include="$(Scada)Projects/HelloWorld/BaseXML/*.xml" LogicalName="base/%(Filename).xml" />
-    <EmbeddedResource Include="$(Scada)ScadaCommon/ScadaCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
-    <EmbeddedResource Include="$(Scada)ScadaServer/ScadaServer/ScadaServerCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
-    <EmbeddedResource Include="$(Scada)ScadaComm/ScadaComm/ScadaCommCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaCommon/ScadaCommon/Lang/*.xml" WithCulture="false" LogicalName="lang/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaServer/ScadaServer/ScadaServerCommon/Lang/*.xml" WithCulture="false" LogicalName="lang/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaComm/ScadaComm/ScadaCommCommon/Lang/*.xml" WithCulture="false" LogicalName="lang/%(Filename).xml" />
   </ItemGroup>
 </Project>

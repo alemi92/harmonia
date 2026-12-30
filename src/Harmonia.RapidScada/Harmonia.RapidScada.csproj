@@ -1,14 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Uses Rapid SCADA's own C# client. Put its source in external/scada-v6 first; the README says how. -->
+  <!-- Talks to Rapid SCADA's server through Rapid SCADA's own C# client. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Harmonia.RapidScada</RootNamespace>
-    <RapidScadaSource Condition="'$(RapidScadaSource)' == ''">$(MSBuildThisFileDirectory)../../external/scada-v6</RapidScadaSource>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" />
-    <ProjectReference Include="$(RapidScadaSource)/ScadaCommon/ScadaCommon/ScadaCommon.csproj" />
+    <ProjectReference Include="../RapidScada/ScadaCommon/ScadaCommon.csproj" />
   </ItemGroup>
 </Project>
