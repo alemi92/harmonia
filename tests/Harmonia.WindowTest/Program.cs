@@ -18,7 +18,7 @@ user.Join(5000); me.Check("The program ends by itself with no error code", code 
 void Finish(string? died)
 {
     // What a computer without a desktop session, a graphics card or D-Bus always says. Anything else counts as wrong.
-    string[] noDesktop = ["SESSION_MANAGER environment variable not defined", "is blacklisted by 'llvmpipe'", "[DBUS] Unable to connect to DBus"]; File.WriteAllLines(Path.Combine(folder, "expected-here.txt"), complaints.Lines.Distinct().Where(l => noDesktop.Any(l.Contains)).Select(l => l.Replace("\0", "")));
+    string[] noDesktop = ["SESSION_MANAGER environment variable not defined", "is blacklisted by 'llvmpipe'", "[DBUS] Unable to connect to DBus", "Failed to resolve the accessibility bus address"]; File.WriteAllLines(Path.Combine(folder, "expected-here.txt"), complaints.Lines.Distinct().Where(l => noDesktop.Any(l.Contains)).Select(l => l.Replace("\0", "")));
     var said = complaints.Lines.Distinct().Where(l => !noDesktop.Any(l.Contains)).ToList(); File.WriteAllLines(Path.Combine(folder, "complaints.txt"), said); if (died != null) me.Results.Add(("The program and its test keep running", false, died)); if (said.Count > 0) me.Results.Add(("Avalonia logs no warning and no error", false, string.Join(" | ", said.Take(8))));
     var wrong = me.Results.Where(r => !r.Ok).ToList(); File.WriteAllLines(Path.Combine(folder, "results.txt"), me.Results.Select(r => $"{(r.Ok ? "ok" : "WRONG")}\t{r.What}\t{r.Detail}"));
     static string One(string s) => s.Replace("%", "%25").Replace("\r", "").Replace("\n", "%0A"); Console.WriteLine($"::notice::{me.Results.Count - wrong.Count} of {me.Results.Count} checks were right.");
@@ -104,8 +104,8 @@ void UseIt()
         var file = Path.Combine(Path.GetTempPath(), "harmonia-saved.json"); File.Delete(file); me.Press("Rules"); var at = Head("ph"); me.Drag(at, new PixelPoint(at.X + 20, at.Y - 10)); var x = Ui(() => TheEngine.Doc.Find("ph")!.X);
         me.Press("Save as"); Thread.Sleep(2500); me.Shot("save-as"); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Save as writes the file, and says so", Until(() => File.Exists(file) && Said.Contains("Saved"), 6), Said); if (!File.Exists(file)) { me.Key("Escape"); return; }
         me.Check("The file holds the diagram", Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x); me.Check("No half-written file is left behind", !File.Exists(file + ".saving")); me.Press("Water and power"); me.Check("After saving it leaves without asking", Until(() => Ui(() => TheEngine.Doc.Name) == "Water and power", 3)); 
-        me.Press("Open"); Thread.Sleep(2500); me.Shot("open"); me.Key("ctrl+l"); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Open brings it back", Until(() => Ui(() => TheEngine.Doc.Name) == leach && Ui(() => TheEngine.Doc.Find("ph")!.X) == x, 6), Said);
-        me.Press("Save as"); Thread.Sleep(2000); me.Key("ctrl+a"); me.Type("/usr/harmonia-saved.json"); me.Key("Return"); me.Check("Where it may not write, it says that nothing was saved", Until(() => Said.Contains("wasn't saved"), 5), Said); me.Shot("not-saved"); me.Press("Plant");
+        me.Press("Open"); Thread.Sleep(2500); me.Shot("open"); var asker = Person.Active(); if (Other("Open a diagram") is { } own) { me.Click(Ui(() => { var b = own.FindAll<TextBox>().First(b => Directory.Exists(b.Text)); return b.PointToScreen(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2)); })); me.Key("ctrl+a"); me.Type(file); } else { me.Key("ctrl+l"); Thread.Sleep(500); me.Key("ctrl+a"); me.Type(file); Thread.Sleep(700); me.Shot("open-typed"); } me.Key("Return"); me.Check("Open brings it back", Until(() => Ui(() => TheEngine.Doc.Name) == leach && Ui(() => TheEngine.Doc.Find("ph")?.X) == x, 6), $"the dialog was \"{asker}\", and now \"{Person.Active()}\" is in front"); if (Person.Active() != "Harmonia canvas") { me.Key("Escape"); Thread.Sleep(500); }
+        me.Press("Save as"); Thread.Sleep(2000); me.Key("ctrl+a"); me.Type("/usr/harmonia-saved.json"); me.Key("Return"); me.Check("Where it may not write, it says that nothing was saved", Until(() => Said.Contains("wasn't saved"), 5), $"{Said} \"{Person.Active()}\" is in front"); me.Shot("not-saved"); if (Person.Active() != "Harmonia canvas") { me.Key("Escape"); Thread.Sleep(500); } me.Press("Plant");
     });
     me.Try("Leave with unsaved changes", () =>
     {
@@ -129,7 +129,7 @@ void UseIt()
     });
 }
 
-void CloseIt() { me.Key("alt+F4"); Thread.Sleep(600); if (Other("Save your changes?") is { } ask) me.Press("Don't save", ask); }
+void CloseIt() { me.Key("alt+F4"); Thread.Sleep(600); try { if (Other("Save your changes?") is { } ask) me.Press("Don't save", ask); } catch (TaskCanceledException) { } } // cancelled, because the window has closed already
 
 sealed class Complaints : TraceListener
 {

@@ -61,6 +61,8 @@ sealed class Person(string folder)
         var info = new ProcessStartInfo("xdotool") { RedirectStandardError = true }; foreach (var w in words) info.ArgumentList.Add(w);
         using var p = Process.Start(info)!; var wrong = p.StandardError.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("xdotool " + string.Join(" ", words) + ": " + wrong);
     }
+    /// <summary>The title of the window that has the keyboard, whichever program it belongs to.</summary>
+    public static string Active() { using var p = Process.Start(new ProcessStartInfo("xdotool", "getactivewindow getwindowname") { RedirectStandardOutput = true, RedirectStandardError = true })!; var name = p.StandardOutput.ReadToEnd().Trim(); p.WaitForExit(); return name; }
     static void Pause(int ms = 120) => Thread.Sleep(ms);
     static string N(int v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
     public void Point(PixelPoint p) { Do("mousemove", N(p.X), N(p.Y)); Pause(70); }
@@ -119,7 +121,7 @@ sealed class Person(string folder)
     /// <summary>One thing to try. If it goes wrong, it's written down and the rest goes on.</summary>
     public void Try(string what, Action steps)
     {
-        Console.WriteLine("--- " + what); try { steps(); } catch (Exception e) { Check(what, false, e.Message); foreach (var w in Ui(() => Windows.Where(w => w is not MainWindow).ToList())) Dispatcher.UIThread.Invoke(w.Close); }
+        Console.WriteLine("--- " + what); try { steps(); } catch (Exception e) { Check(what, false, e.Message); try { foreach (var w in Ui(() => Windows.Where(w => w is not MainWindow).ToList())) Dispatcher.UIThread.Invoke(w.Close); } catch (TaskCanceledException) { } }
     }
 
     /// <summary>Words outside the drawings that are cut off, or that reach past the edge of their window.</summary>
