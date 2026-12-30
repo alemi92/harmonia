@@ -174,6 +174,9 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
 }
 
 // 10. Pictures.
+// Nothing that a person types may stop the screens from being drawn.
+foreach (var file in new[] { "water-power.json", "leach-tank.json" }) { var odd = OddWords.Try(cat, Load(file)); Ok($"odd words typed into any box never stop the drawing: {file}", odd.Count == 0, $"{odd.Count} do:\n        " + string.Join("\n        ", odd.Take(40))); }
+
 if (args is ["pictures", var folder, ..])
 {
     Directory.CreateDirectory(folder);

@@ -83,7 +83,7 @@ public class Scene(Engine engine)
     public static (double X, double Y) InPort(Node n, int i) => (n.X, n.Y + First + i * Row);
     public (double X, double Y) OutPort(Node n, int i) => (n.X + KindOf(n).Width, n.Y + First + i * Row);
 
-    public static string Fmt(double? v, double digits) => v is { } x ? x.ToString("F" + (int)Math.Clamp(digits, 0, 4), CultureInfo.InvariantCulture) : "No data";
+    public static string Fmt(double? v, double digits) => v is { } x ? x.ToString(Math.Abs(x) < 1e12 ? "F" + (int)Math.Clamp(digits, 0, 4) : "G4", CultureInfo.InvariantCulture) : "No data";
     public static string Clock(double t) { var m = (long)Math.Floor(t / 60); return $"{m / 60 % 24:00}:{m % 60:00}"; }
     internal static string Fit(string s, double w, double size) { var k = (int)(w / (size * 0.52)); return s.Length > k ? s[..Math.Max(1, k - 1)] + "…" : s; }
     internal static double Wide(string s, double size) => s.Sum(c => c is '.' or ',' ? 0.29 : c == '-' ? 0.46 : 0.63) * size;
@@ -218,7 +218,7 @@ public class Scene(Engine engine)
         var nums = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: false }).ToList(); var bits = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: true }).ToList(); var ph = h - bits.Count * 12;
         var vals = s.History.SelectMany(r => nums.Select(i => r.V[i])).OfType<double>().ToList(); double lo = vals.Count > 0 ? vals.Min() : 0, hi = vals.Count > 0 ? vals.Max() : 1, pad = (hi - lo == 0 ? 1 : hi - lo) * 0.08;
         lo = n["min"].Trim() == "" ? lo - pad : vals.Count > 0 ? Math.Min(n.Num("min"), lo) : n.Num("min"); hi = n["max"].Trim() == "" ? hi + pad : vals.Count > 0 ? Math.Max(n.Num("max"), hi) : n.Num("max"); // the scale stretches rather than hide a reading
-        if (hi <= lo) hi = lo + 1;
+        if (hi <= lo) hi = lo + Math.Max(1, Math.Abs(lo) / 1000); // a scale that is upside down, or as flat as a line, can't be drawn
         double X(double t) => x + (t - t0) / span * w; double Y(double v) => y + ph - (Math.Clamp(v, lo, hi) - lo) / (hi - lo) * ph; string[] colours = [C.Line1, C.Line2, C.Line3]; var rows = s.History.Where(r => r.T >= t0).ToList();
         p.Rect(x, y, w, h, 0, C.Ground);
         for (var q = 0; q <= 2; q++) { var v = lo + (hi - lo) * q / 2; p.Line([(x, Y(v)), (x + w, Y(v))], C.Grid, 1); p.Text(x - 6, Y(v) + 4, Fmt(v, hi - lo < 3 ? 1 : 0), 11, false, C.Mute, 1); }
