@@ -29,6 +29,8 @@ These start Rapid SCADA 6.5.1's own server and its Modbus link, built from its o
 
 On the same servers: a wrong password gives no order. Someone who may only look gets a no from Rapid SCADA itself. An operator can't decide whether the rules may switch machines. An order straight to a machine, past the rules, is refused with the reason. Accepting an alarm is kept with the person's number.
 
+A quarter of an hour with a person at the plant, at twenty times the speed: it never went down, all 205 orders were taken, and the programs stayed the same size in memory.
+
 Rapid SCADA's Administrator can work with the project that Harmonia makes: its own code opens both examples, and saves them with nothing lost. Only its windows weren't opened, because they need Windows and a person.
 
 **These found faults that reading the code had not.** One was an order that sat in a dead line for a minute and started the pump for a moment when the line came back. Now the controller gets its own clock back as the heartbeat, so it can tell an old message from a new one. Another was the name of the person who accepts an alarm: Rapid SCADA drops it without a word when the alarm is accepted before its event has reached the disk. Now the rules look it up afterwards and write it again until it's there.
@@ -45,15 +47,17 @@ Rapid SCADA's Administrator can work with the project that Harmonia makes: its o
 
 ## Tested with the window open
 
-GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, and the server falling while a person types.
+GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, the server falling while a person types, and the plant changing while a button is down.
 
-On Windows it is opened and closed, and the one command starts a pretend plant on a real server. It is not used with a mouse there, and the servers are not broken on purpose there.
+GitHub also types the README's one command on a fresh computer, on both, and checks that the plant and the window come up and that the plant goes on when the window closes.
+
+On Windows the window is only opened and closed. It isn't used with a mouse there, and the servers aren't broken on purpose there.
 
 ## Not tested yet
 
 - **A real controller.** Only our pretend one has ever answered, on the same computer. A real one will have its own habits.
 - **A real plant, sensor, pump or valve.** The two simulated plants are rough models with made-up numbers. They test the rules, not the plants. The limits for dosing, air and cyanide are examples, not advice.
-- **Days and months.** The longest run on a real server is about five minutes. The 67 hours above are with a stand-in for it.
+- **Days and months.** The longest run on a real server is a quarter of an hour. The 67 hours above are with a stand-in for it. To try longer, leave `dotnet run --project tests/Harmonia.Live soak 600` on for a night: it runs a plant for 600 minutes and says whether anything stopped or swelled.
 - **The power going out for real,** and what that does to a cheap memory card. Only its results are tried: killed programs and half-written files.
 - **A small computer at a site,** such as a Raspberry Pi, and heat, dust and bad mains.
 - **Two computers.** The window and the watcher have only talked to a server on the same one, the watcher also by its network address.

@@ -14,7 +14,8 @@ for ($i = 0; $i -lt 420; $i++) { if ($p.HasExited) { Fail "It stopped by itself 
 if (-not (Well)) { Fail "The one command didn't bring up the plant." }; Write-Host "ok     the README's one command builds it all and brings up the plant ($i s)"
 $w = $null; for ($i = 0; $i -lt 80; $i++) { $w = Get-Process Harmonia -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($w) { break }; Start-Sleep -Milliseconds 500 }
 if (-not $w) { Fail 'No window opened.' }; Start-Sleep 5; Picture 'one-command.png'; Write-Host 'ok     the window opens by itself'
-for ($i = 0; $i -lt 4; $i++) { $w.Refresh(); if ($w.HasExited) { break }; $null = $w.CloseMainWindow(); $null = $w.WaitForExit(5000) }
+# The form that asks for a name stands in front, so it goes first, then the window, each with Alt+F4 as a person would.
+$keys = New-Object -ComObject WScript.Shell; for ($i = 0; $i -lt 6; $i++) { if ($w.HasExited) { break }; $null = $keys.AppActivate($w.Id); Start-Sleep -Milliseconds 500; $keys.SendKeys('%{F4}'); $null = $w.WaitForExit(4000) }
 if (-not $w.HasExited) { Fail "The window didn't close." }
 $before = (Get-Item "$site/status.json").LastWriteTimeUtc; Start-Sleep 12
 if ($p.HasExited -or -not (Well) -or (Get-Item "$site/status.json").LastWriteTimeUtc -le $before) { Fail "The plant didn't go on without the window." }; Write-Host 'ok     with the window closed, the plant goes on'

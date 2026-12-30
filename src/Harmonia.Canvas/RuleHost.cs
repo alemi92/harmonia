@@ -233,7 +233,7 @@ public sealed class RuleHost : IPlant
     }
     public bool Owns(int ch) => byChannel.ContainsKey(ch);
     /// <summary>Saves and lets go. Without a heartbeat, the controller takes its machines to their safe side.</summary>
-    public void Stop() { lock (gate) { if (engine != null) { dirty = true; Remember(engine); Remember(engine); } if (State == RuleState.Running) State = RuleState.Stopped; Show(); } }
+    public void Stop() { lock (gate) { foreach (var m in marks) if (host.WasSeen(m.Event) == false) host.Seen(m.Event, m.User, m.At); if (engine != null) { dirty = true; Remember(engine); Remember(engine); } if (State == RuleState.Running) State = RuleState.Stopped; Show(); } }
 }
 
 /// <summary>What a person does, as a command on a channel, and back.</summary>

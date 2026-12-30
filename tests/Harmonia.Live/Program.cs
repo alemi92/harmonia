@@ -53,7 +53,7 @@ static class Checks
             Thread.Sleep(20000); sizes.Add(Size()); if (turns % 6 == 0) Console.WriteLine($"  {c.Elapsed.TotalMinutes:0} min: {turns} turns, {refused} refused, {sizes[^1]:0} MB, {(s.Heard(Health.Down, start) ? "went DOWN" : "well")}");
         }
         var third = sizes.Count / 3; var (early, late) = (sizes.Skip(third).Take(third).Average(), sizes.Skip(2 * third).Average());
-        ok($"{c.Elapsed.TotalMinutes:0} minutes, which is {c.Elapsed.TotalHours * 20:0} hours at the plant: it never went down, and the screen never lost it", !s.Heard(Health.Down, start) && lost == 0, $"lost {lost} times"); ok($"  every one of {turns * 5} orders was taken", refused == 0, $"{refused} weren't: {why}");
+        ok($"{c.Elapsed.TotalMinutes:0} minutes, which is {c.Elapsed.TotalHours * 20:0.0} hours at the plant: it never went down, and the screen never lost it", !s.Heard(Health.Down, start) && lost == 0, $"lost {lost} times"); ok($"  every one of {turns * 5} orders was taken", refused == 0, $"{refused} weren't: {why}");
         ok($"  its programs stay the same size: {early:0} MB in the middle, {late:0} MB at the end", late < early * 1.08, string.Join(" ", sizes.Select(x => x.ToString("0"))));
     }
     public static void Whole(Action<string, bool, string> report)
