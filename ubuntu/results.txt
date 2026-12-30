@@ -31,12 +31,15 @@ ok	Ctrl+Z takes the wire away
 ok	A wire that doesn't fit is refused, and it says why	That input takes on or off, not a number.
 ok	A loop is refused, and it says why	That would make a loop.
 ok	A new plot is on the sheet	
+ok	And all of it is in sight	
 ok	Typing 500 for its bottom does no harm	
 ok	Undo takes it all back	
 ok	Shift and click picks several	rsen,rntu,rcl
 ok	No words are cut off: several parts picked	
 ok	The three become one	Made. It's under My parts now, ready to use again.
 ok	The new part is named	
+ok	The new part covers no other	
+ok	It works within a second, also on a slow clock	
 ok	No words are cut off: settings of a part you made	
 ok	Undo brings the three back	
 ok	Two rules on one machine must be fixed	Tank fill valve and River pump switch the same machine, on channel 304. Give one of them another channel, or join the two rules into one command.
@@ -58,7 +61,7 @@ ok	The alarm ends when the pump runs
 ok	It says that it's held, and that this is no safety lock	
 ok	Equipment moves	
 ok	No words are cut off: setting up a symbol	
-ok	A pipe can be pulled between two blue dots	10:41  Let go of Homes line     10:41  Held off by hand: Homes line     10:40  Cleared: River pump
+ok	A pipe can be pulled between two blue dots	10:41  Let go of Homes line     10:41  Held off by hand: Homes line     10:39  Cleared: River pump
 ok	No words are cut off: setting up a pipe	
 ok	Undo twice puts it all back	
 ok	No words are cut off: plant view, Leach tank	
@@ -79,23 +82,24 @@ ok	A wrong password: it says so, and stays	The site's file. Harmonia.Start puts 
 ok	The right one opens the site	Rapid SCADA
 ok	Readings come from the server	
 ok	No words are cut off: a live site	
-ok	The first hand test is taken by the server	Done. Cloudiness by hand.
-ok	And the second	Done. Chlorine by hand.
+ok	A beacon that rings with nothing in the list is spoken of	
+ok	The first hand test is taken by the server	Sent. Waiting for the plant's answer.
+ok	And the second	Sent. Waiting for the plant's answer.
 ok	Start reaches the pump, and it reports that it runs	Done. Operator start.
 ok	No words are cut off: the panel of a live pump	
 ok	Holding it off stops it	Done. River pump.
 ok	Letting go starts it again	Done. River pump.
 ok	An operator can't decide whether the rules switch machines	
 ok	Leaving goes back to the simulation	
-ok	The pump's alarm comes from the server	09:42  Sent by HarmoniaRules     09:40  admin: tries a fault on the pretend plant     09:40  Sent by HarmoniaRules
+ok	The pump's alarm comes from the server	09:41  Shops line: asked to go on     09:41  admin: tries a fault on the pretend plant     09:40  Homes line: asked to go on
 ok	No words are cut off: a live alarm	
 ok	Accepting it is taken by the server	Done. River pump failed to start.
 ok	A new node is wired to the tank	The pretend plant has that fault now.
 ok	It says that the plant doesn't run this yet	
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
-ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 09:48. Live from Rapid SCADA. admin.
-ok	No old value stays on the screen, and it says that there is no contact	Day 1, 09:48. NO CONTACT since 00:52:29. Client is not logged in. Try again later..
+ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 09:49. Live from Rapid SCADA, signed in as admin.
+ok	No old value stays on the screen, and it says that there is no contact	Day 1, 09:50. NO CONTACT since 01:03:56. Client is not logged in. Try again later.
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	
 ok	No words are cut off: plant view on a small screen	
