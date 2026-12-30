@@ -1,6 +1,10 @@
 # Harmonia canvas
 
-Screens and rules for small plants, on top of Rapid SCADA. There are two views of the same plant:
+Screens and rules for small plants, on top of Rapid SCADA.
+
+> **Not ready for a real plant yet.** The rules now move into Rapid SCADA's own server, so this page is changing. Until the list "What has been tested" says otherwise, use it with simulated plants only.
+
+There are two views of the same plant:
 
 - **Plant** shows the equipment: pumps, valves, tanks, pipes, gauges and alarms.
 - **Rules** shows what makes it run, as boxes and wires, the way Grasshopper does it.
@@ -52,7 +56,7 @@ This covers new equipment. A new kind of rule still needs code: see "Add a new k
 2. Run the app again. A **Rapid SCADA** button appears in the toolbar.
 3. Give each Reading and Command the channel number it has in your Rapid SCADA project, then connect.
 
-It starts by watching. It switches nothing until you tick **Let this diagram switch machines**. A reading that is undefined, or older than ten seconds, counts as missing, and a missing reading never counts as "yes".
+It starts by watching. It switches nothing until you tick **Let this diagram switch machines**. **Don't use this first link with real machines:** Rapid SCADA keeps the last value of a dead sensor and marks it "Unreliable", and this link still takes such a value as good. The server module that replaces it does not.
 
 ## What must not live here
 
