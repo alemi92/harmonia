@@ -83,7 +83,8 @@ public class ModHarmoniaLogic(IServerContext context) : ModuleLogic(context), IH
         var ev = new Event { Timestamp = DateTime.UtcNow, CnlNum = e.Channel, CnlVal = e.Value, CnlStat = CnlStatusID.Defined, Severity = e.Level switch { 1 => Data.Const.Severity.Critical, 2 => Data.Const.Severity.Major, 3 => Data.Const.Severity.Minor, _ => Data.Const.Severity.Info }, AckRequired = e.Alarm, TextFormat = EventTextFormat.CustomText, Text = e.Text, Data = e.CommandId == 0 ? null : [e.Refused ? (byte)1 : (byte)0, .. BitConverter.GetBytes(e.CommandId)] };
         ev.EventID = ScadaUtils.GenerateUniqueID(ev.Timestamp); ServerContext.WriteEvent(ArchiveMask.Default, ev); return ev.EventID;
     }
-    public void Seen(long eventId, int userId) => ServerContext.SendCommand(new TeleCommand { CmdCode = ServerCmdCode.AckEvent, CmdVal = BitConverter.Int64BitsToDouble(eventId), UserID = userId, CreationTime = DateTime.UtcNow });
+    public void Seen(long eventId, int userId, DateTime at) => ServerContext.SendCommand(new TeleCommand { CmdCode = ServerCmdCode.AckEvent, CmdVal = BitConverter.Int64BitsToDouble(eventId), UserID = userId, CreationTime = at });
+    public bool? WasSeen(long eventId) { try { return ServerContext.GetEventByID(ArchiveBit.Event, eventId)?.Ack ?? false; } catch (Exception) { return null; } }
     public long? FreeSpace() { try { return new DriveInfo(AppDirs.InstanceDir).AvailableFreeSpace; } catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; } }
     public DateTime? LastStored() { var now = DateTime.UtcNow; try { return ServerContext.GetTrend(ArchiveBit.Minute, new TimeRange(now.AddMinutes(-10), now, true), beat).Points is { Count: > 0 } p ? p[^1].Timestamp : null; } catch (Exception) { return null; } }
 

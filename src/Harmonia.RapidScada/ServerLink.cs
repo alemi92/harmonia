@@ -115,12 +115,14 @@ public sealed class ServerLink : IPlant, IHistorian, IDisposable
     void ReadEvents()
     {
         var filter = new DataFilter(typeof(Event)) { Limit = 300, OriginBegin = false }; Add(client.GetEvents(ArchiveBit.Event, new TimeRange(eventsFrom, DateTime.UtcNow.AddDays(1), true), filter, false, out _)); eventsAt = DateTime.UtcNow;
-        if (!events.IsEmpty) eventsFrom = events.Values.Max(e => e.Timestamp).AddSeconds(-30); if (events.Count > 1200) foreach (var e in events.Values.OrderByDescending(e => e.Timestamp).Skip(800).ToList()) events.TryRemove(e.EventID, out _);
+        if (!events.IsEmpty) eventsFrom = events.Values.Max(e => e.Timestamp).AddSeconds(-30); if (events.Count > 1200) foreach (var e in events.Values.OrderByDescending(e => e.Timestamp).Skip(800).ToList()) if (!e.AckRequired || AlarmEvent(e.CnlNum) != e) events.TryRemove(e.EventID, out _);
         // An alarm that has stood for longer than the events that were read: look for its start.
         if (latest is { } s) foreach (var (channel, d) in s.Values) if (d.Status > 0 && AlarmChannels.Contains(channel) && ((int)d.Value & (int)AlarmBits.Listed) != 0 && AlarmEvent(channel) == null && searched.Add(channel))
         {
             var one = new DataFilter(typeof(Event)) { Limit = 5, OriginBegin = false }; one.AddCondition(nameof(Event.CnlNum), FilterOperator.Equals, channel); Add(client.GetEvents(ArchiveBit.Event, new TimeRange(DateTime.UtcNow.AddDays(-90), DateTime.UtcNow.AddDays(1), true), one, false, out _)); break;
         }
+        // Who accepted it is written into the alarm's own event, which may be older than what is read again each second.
+        if (latest is { } t) foreach (var (channel, d) in t.Values) if (d.Status > 0 && AlarmChannels.Contains(channel) && ((int)d.Value & (int)AlarmBits.Seen) != 0 && AlarmEvent(channel) is { Ack: false } old && old.Timestamp < eventsFrom) { if (client.GetEventByID(ArchiveBit.Event, old.EventID) is { } now) Add([now]); break; }
     }
     /// <summary>Which channels carry alarms, so that the start of an old one can be looked up.</summary>
     public IReadOnlySet<int> AlarmChannels { get; set; } = new HashSet<int>();
