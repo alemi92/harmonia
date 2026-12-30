@@ -20,12 +20,12 @@ That last line is the whole start. The first time it also builds Rapid SCADA fro
 
 1. makes a Rapid SCADA project from the diagram, channel numbers included;
 2. starts Rapid SCADA's server, its link to the controller, and a **pretend** controller with a simulated solar and water plant behind it;
-3. opens the window;
+3. opens the window, which asks for a name and password;
 4. keeps watching, starts again what stops or hangs, and says so.
 
-Nothing real is connected. Press **Rapid SCADA** in the window to sign in. The names and passwords are made on your computer the first time. They are in `site/water-power/passwords.txt`.
+Nothing real is connected. The names and passwords are made on your computer the first time. They are in `site/water-power/passwords.txt`. Sign in as `operator` to run the plant, or as `admin` to change it too.
 
-Then try a morning at the plant: type the two water tests, press **Start**, and watch the pump. Pick something under **Try a fault**. Close the window: the plant goes on without it. Press Ctrl+C in the console to stop everything.
+Then try a morning at the plant: type the two water tests, press **Start**, and watch the pump. As `admin`, pick something under **Try a fault**. Close the window: the plant goes on without it. Press Ctrl+C in the console to stop everything.
 
 | To | Type |
 |---|---|
