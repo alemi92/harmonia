@@ -79,6 +79,14 @@ Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` 
 
 **New equipment:** press **Define new equipment**. Give it a name, a look, up to five readings and up to three switches. It appears in both views.
 
+**What moves is what is proven.** On the plant view a machine turns only while it reports that it runs. Being asked to run isn't enough. Water, power and air move only where the diagram names something that proves it:
+
+- **A machine:** give it the *channel that says it runs*. A stirrer in a tank has one of its own.
+- **A pipe or cable:** pick it while arranging, and say which equipment has to run, or which reading its speed follows and how much that is at full speed. Below zero it goes the other way, as with a battery. With neither, the pipe is only drawn as full, and nothing moves in it.
+- **When a reading is missing,** what depends on it stands still, and says so. When the server is gone, everything stands still.
+
+Under **Movement** you can ask for less: then nothing turns or flows, and levels go straight to their reading. It follows your computer's own setting until you choose. Only alarms and the beacon pulse, about once a second.
+
 **It checks the wiring before it runs.** With nothing picked, the panel lists what must change ("Fix before it can run a real plant") and what's worth knowing. A diagram where a dead sensor or a late test could switch a machine to its unsafe side is refused, with the reason in words. It also tells you when an urgent alarm has no way to reach anyone at the plant.
 
 **To put a changed diagram to work,** sign in on the site's own computer as `admin` and press **Put it to work**. The machines go to their safe side for some seconds while it changes over. If the new diagram can't run, the one before it comes back. Earlier ones are kept in the site's folder under `earlier`.
