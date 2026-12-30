@@ -113,6 +113,7 @@ class LeachPlant {
     v[103] = this.cn + 1.5 * n.next();
     v[105] = 81 + 1.4 * Math.sin(t / 1800);
   }
+  knows(ch) { return ch in this.val; }
   read(ch) { return ch in this.val ? this.val[ch] : null; }
   hand(ch) { return ch === 101 ? this.ph : ch === 102 ? this.ox : ch === 103 ? this.cn : this.read(ch); }
 }
@@ -143,8 +144,16 @@ class WaterPlant {
     v[114] = this.m3 / 25 * 100; v[115] = this.fault === "sensor" ? null : Math.max(0, this.ntu + 0.5 * n.next()); v[116] = this.cl;
     v[401] = bit(c[301] === 1); v[402] = bit(c[302] === 1); v[403] = bit(pump); v[404] = bit(open); // what the machines report back
   }
+  knows(ch) { return ch in this.val; }
   read(ch) { return ch in this.val ? this.val[ch] : null; }
   hand(ch) { return ch === 115 ? this.ntu : this.read(ch); }
+}
+
+// A plant for diagrams that have no simulation of their own. It knows no channel, so readings show their pretend value and machines do as they're told.
+class PretendPlant {
+  constructor() { this.fault = ""; }
+  static faults = [["", "Nothing wrong"], ["silent", "Every reading goes dead"], ["deaf", "Machines don't obey"]];
+  setFault(f) { this.fault = f; } write() {} step() {} knows() { return false; } read() { return null; } hand() { return null; }
 }
 
 // Equipment that a person defined in this diagram becomes a kind of part of its own. Its readings come out, its switches go in.
@@ -155,47 +164,82 @@ function ownKind(d) {
 }
 const HEAD0 = 26;
 
-const PLANTS = { leach: LeachPlant, water: WaterPlant };
+// Wide enough for the longest row of a made part, within reason, and how the words on one row share it.
+function partWidth(p) { let row = 0; for (let k = 0; k < Math.max(p.in.length, p.out.length); k++) row = Math.max(row, String(p.in[k]?.[0] ?? "").length + String(p.out[k]?.[0] ?? "").length); return Math.min(400, Math.max(216, Math.ceil(row * 6.5) + 46)); }
+function partRoom(k, row) { const all = k.w - 30, a = String(k.in[row]?.[0] ?? "").length, b = String(k.out[row]?.[0] ?? "").length; return !a || !b ? [all, all] : [all * a / (a + b) - 4, all * b / (a + b) - 4]; }
+// A part that a person made by wiring other parts together. From outside it looks like any other part.
+function partKind(p) { return { part: p, group: "My parts", name: p.name, about: p.about || "Made of other parts", w: partWidth(p), h: Math.max(84, HEAD0 + 14 + Math.max(p.in.length, p.out.length) * 22 + 6), in: p.in.map(i => [i[0], i[1]]), out: p.out.map(o => [o[0], o[1]]), set: p.set.map(q => [q[0], q[1], q[2], q[4]]) }; }
+function kindsOf(basic, doc) { const cat = { ...basic }; for (const d of doc.types ?? []) cat[d.id] = ownKind(d); for (const p of doc.parts ?? []) cat[p.id] = partKind(p); return cat; }
+
+const PLANTS = { leach: LeachPlant, water: WaterPlant }, plantOf = id => PLANTS[id] ?? PretendPlant;
 const has = v => v !== null && v !== undefined;
 const num = v => { const x = parseFloat(v); return isNaN(x) ? 0 : x; };
 const bit = v => (v ? 1 : 0);
+const filled = v => v !== undefined && v !== null && String(v).trim() !== "";
+
+// Opens up every made part, so that only basic parts are left. What was inside "pump1" is called "pump1/name".
+// wired: what a person sees at each input. feeds: the basic output that really drives it.
+function flatten(doc, cat) {
+  const all = {}, basic = [], wires = [];
+  const open = (nodes, links, at) => {
+    for (const n of nodes) {
+      const id = at + n.id, part = cat[n.kind].part, m = at ? { ...n, id, set: { ...n.set } } : n; all[id] = m; if (!part) { basic.push(m); continue; }
+      const inner = part.nodes.map(q => ({ ...q, set: { ...q.set } })); for (const [key, , , to] of part.set) for (const t of to) { const [i, k] = t.split("."), q = inner.find(x => x.id === i); if (q) q.set[k] = m.set[key]; }
+      open(inner, part.wires, id + "/");
+    }
+    for (const [a, b] of links) wires.push([at + a, at + b]);
+  };
+  open(doc.nodes, doc.wires, "");
+  const cut = e => { const i = e.lastIndexOf("."); return [e.slice(0, i), +e.slice(i + 1)]; };
+  const real = ([id, p]) => { for (let q; (q = all[id] && cat[all[id].kind].part?.out[p]);) { const [i, k] = cut(q[2]); id = id + "/" + i; p = k; } return [id, p]; };
+  const wired = {}, feeds = {}; for (const id in all) { wired[id] = cat[all[id].kind].in.map(() => null); feeds[id] = cat[all[id].kind].in.map(() => null); }
+  const reach = (id, p, from) => { if (!wired[id] || !(p in wired[id])) return; wired[id][p] = from; feeds[id][p] = real(from); for (const t of cat[all[id].kind].part?.in[p][2] ?? []) { const [i, k] = cut(t); reach(id + "/" + i, k, from); } };
+  for (const [a, b] of wires) { const [j, q] = cut(b); reach(j, q, cut(a)); }
+  // Every part comes after the ones that feed it.
+  const seen = {}, order = [], visit = id => { if (seen[id]) return; seen[id] = 1; for (const s of feeds[id]) if (s && all[s[0]]) visit(s[0]); order.push(all[id]); }; for (const n of basic) visit(n.id);
+  return { all, order, wired, feeds, real };
+}
+
+// Signals are "yes" (1), "no" (0) or unknown (null). Unknown never turns into yes: it travels along the wires until it reaches a machine, which then goes to its safe side.
+const allOf = v => (v.some(x => x === 0) ? 0 : v.some(x => !has(x)) ? null : bit(v.length > 0));
+const anyOf = v => (v.some(x => x === 1) ? 1 : v.some(x => !has(x)) ? null : 0);
 
 class Engine {
   constructor(doc, catalog) {
-    this.cat = this.base = catalog.kinds; this.doc = doc; this.t = doc.start; this.plant = new PLANTS[doc.plant]();
+    this.cat = this.base = catalog.kinds; this.doc = doc; this.t = doc.start; this.plant = new (plantOf(doc.plant))(); this.patience = 15;
     this.st = {}; this.out = {}; this.inp = {}; this.log = []; this.alarms = []; this.watch = {}; this.simulated = true; this.compile();
   }
   // Which outputs feed each input, and an order in which every part comes after the parts that feed it.
   compile() {
-    this.cat = { ...this.base }; for (const d of this.doc.types ?? []) this.cat[d.id] = ownKind(d);
-    const { nodes, wires } = this.doc; this.src = {}; this.wired = {};
-    for (const n of nodes) { this.src[n.id] = this.cat[n.kind].in.map(() => null); this.st[n.id] ??= {}; this.out[n.id] ??= this.cat[n.kind].out.map(() => null); }
-    for (const [a, b] of wires) { const [i, p] = a.split("."), [j, q] = b.split("."); if (this.src[j]) this.src[j][+q] = [i, +p]; }
-    const seen = {}, order = [], visit = n => { if (seen[n.id]) return; seen[n.id] = 1; for (const s of this.src[n.id]) { const m = s && nodes.find(x => x.id === s[0]); if (m) visit(m); } order.push(n); };
-    nodes.forEach(visit); this.order = order;
-    for (const id in this.st) if (!this.src[id]) { delete this.st[id]; delete this.out[id]; delete this.inp[id]; }
+    this.cat = kindsOf(this.base, this.doc); const f = flatten(this.doc, this.cat); this.all = f.all; this.src = f.wired; this.feeds = f.feeds; this.order = f.order; this.real = f.real;
+    for (const id in this.all) { const k = this.cat[this.all[id].kind]; this.st[id] ??= {}; if (this.out[id]?.length !== k.out.length) this.out[id] = k.out.map(() => null); }
+    for (const id in this.st) if (!this.all[id]) { delete this.st[id]; delete this.out[id]; delete this.inp[id]; this.alarms = this.alarms.filter(a => a.from !== id && !a.key.startsWith(id + ".")); }
   }
   // Would a wire from a to b make a loop?
   loops(a, b) { const seen = {}, up = id => { if (id === b) return true; if (seen[id]) return false; seen[id] = 1; return (this.src[id] || []).some(s => s && up(s[0])); }; return up(a); }
+  value([id, p]) { return this.out[id]?.[p] ?? null; }
   step(dt) {
     this.t += dt; this.plant.step(dt, this.t);
-    for (const n of this.order) {
-      const src = this.src[n.id], ins = src.map(s => (s ? this.out[s[0]]?.[s[1]] ?? null : null));
-      this.inp[n.id] = ins; this.out[n.id] = this.eval(n, ins, src, this.st[n.id], dt);
-    }
+    for (const n of this.order) { const src = this.feeds[n.id], ins = src.map(s => (s ? this.value(s) : null)); this.inp[n.id] = ins; this.out[n.id] = this.eval(n, ins, src, this.st[n.id], dt); }
+    for (const id in this.all) { const part = this.cat[this.all[id].kind].part; if (part) { this.inp[id] = this.feeds[id].map(s => (s ? this.value(s) : null)); this.out[id] = part.out.map((_, p) => this.value(this.real([id, p]))); } }
     this.check(dt);
   }
-  // Is each machine doing what it was asked? One that isn't, for longer than it needs, is an alarm.
+  // Is each machine doing what it was asked, and is each reading alive? One that isn't, for longer than it needs, is an alarm.
   check(dt) {
     const own = this.doc.view?.items ?? []; for (const id in this.watch) if (!own.some(i => i.id === id)) { delete this.watch[id]; this.alarms = this.alarms.filter(a => a.key !== "eq." + id); }
     for (const it of own) {
-      const w = (this.watch[it.id] ??= { bad: "", trend: {} }), [vn, vp] = (it.value || ".").split("."); if (it.value) this.record(w.trend, [this.out[vn]?.[+vp] ?? null], [null], this.doc.plant === "leach" ? 1.5 : 24);
-      const c = it.cmd && this.st[it.cmd], ran = it.run ? this.plant.read(num(it.run)) : null, asked = c ? c.sent : undefined;
+      const w = (this.watch[it.id] ??= { bad: "", trend: {} }), [vn, vp] = (it.value || ".").split("."); if (it.value) this.record(w.trend, [this.out[vn]?.[+vp] ?? null], [null], this.doc.view.hours ?? 24);
+      const c = it.cmd && this.st[it.cmd], asked = c ? c.sent : undefined, ran = !it.run ? null : this.pretends(it.run) ? (this.plant.fault === "deaf" ? 0 : asked ?? null) : this.plant.read(num(it.run));
       w.ran = ran; w.asked = asked; const off = it.run && asked !== undefined && has(ran) && (ran === 1) !== (asked === 1);
       if (!off) { w.since = undefined; if (w.bad) { w.bad = ""; this.clear("eq." + it.id, it.label); } continue; }
-      w.since ??= this.t; if (this.t - w.since < Math.max(15, 2 * dt + 1)) continue;
+      w.since ??= this.t; if (this.t - w.since < Math.max(this.patience, 2 * dt + 1)) continue;
       const verb = it.type === "valve" ? (asked ? "failed to open" : "failed to close") : asked ? "failed to start" : "failed to stop";
       if (w.bad !== verb) { w.bad = verb; this.raise("eq." + it.id, it.label + " " + verb, 1, it.id); }
+    }
+    for (const n of this.order) {
+      if (n.kind !== "reading" && !this.cat[n.kind].own) continue; const s = this.st[n.id], o = this.out[n.id], dead = o.some(v => !has(v)), key = "rd." + n.id;
+      if (!dead) { s.lostAt = undefined; if (s.lost) { s.lost = 0; this.clear(key, n.title + " reads again"); } continue; }
+      s.lostAt ??= this.t; if (!s.lost && this.t - s.lostAt >= Math.max(60, this.patience)) { s.lost = 1; this.raise(key, n.title + ": " + (s.say || "no signal"), 2, n.id); }
     }
   }
   // The alarm list: each one is active or over, accepted or not, and can be set aside for a while.
@@ -204,7 +248,10 @@ class Engine {
   accept(key) { const a = this.alarms.find(x => x.key === key); if (!a) return; a.seen = true; this.say("Accepted: " + a.text, 0); if (!a.active) this.alarms = this.alarms.filter(x => x !== a); }
   setAside(key, hours) { const a = this.alarms.find(x => x.key === key); if (a) { a.aside = this.t + hours * 3600; this.say("Set aside for " + hours + " h: " + a.text, 0); } }
   live() { return this.alarms.filter(a => a.aside <= this.t).sort((a, b) => a.level - b.level || b.t - a.t); }
-  press(id) { this.st[id].press = 1; }
+  // What a person does: start or stop, try a dose again, take a hand test, hold a machine off.
+  order1(id, on) { if (on && this.all[id].kind === "start" && this.inp[id]?.[0] !== 1) return; this.st[id].order = on ? 1 : -1; }
+  press(id) { this.order1(id, !this.st[id].run); }
+  hold(id, on) { const s = this.st[id]; if (!!s.held === !!on) return; s.held = on ? 1 : 0; this.say((on ? "Held off by hand: " : "Let go of ") + this.all[id].title, 0); }
   say(text, bad) { this.log.unshift({ t: this.t, text, bad }); if (this.log.length > 60) this.log.pop(); }
   // Keeps 240 points for a plot. A short pulse between two points still shows, because "on" is remembered until the next one.
   record(s, ins, src, hours) {
@@ -215,35 +262,46 @@ class Engine {
       s.last = this.t; s.h.push([this.t, ...ins.map((v, j) => (src[j] && this.type(src[j]) === "bit" && has(v) ? s.seen[j] : v))]); s.seen = ins.map(() => 0); if (s.h.length > 241) s.h.shift();
     }
   }
-  type([id, p]) { return this.cat[this.doc.nodes.find(x => x.id === id).kind].out[p][1]; }
+  type([id, p]) { return this.cat[this.all[id].kind].out[p][1]; }
   // Unit and decimals of an output.
-  unit(id, p) { const m = this.doc.nodes.find(x => x.id === id), d = this.cat[m.kind].own?.reads[p]; return d ? { unit: d.unit || "", digits: d.digits ?? 1 } : { unit: m.set.unit || "", digits: num(m.set.digits ?? 1) }; }
+  unit(id, p) { [id, p] = this.real([id, p]); const m = this.all[id], d = this.cat[m.kind].own?.reads[p]; return d ? { unit: d.unit || "", digits: d.digits ?? 1 } : { unit: m.set.unit || "", digits: num(m.set.digits ?? 1) }; }
+  // In a practice run, a channel that the simulation doesn't know shows its pretend value.
+  pretends(ch) { return this.simulated && !this.plant.knows(num(ch)); }
+  take(ch, pretend) { return !this.pretends(ch) ? this.plant.read(num(ch)) : this.plant.fault === "silent" ? null : num(pretend); }
   eval(n, i, src, s, dt) {
-    const g = n.set, t = this.t, v = i[0], pressed = s.press === 1, own = this.cat[n.kind].own; s.press = 0;
+    const g = n.set, t = this.t, v = i[0], own = this.cat[n.kind].own, order = s.order ?? 0; s.order = 0;
     if (own) {
       own.cmds.forEach((c, j) => { if (src[j]) this.plant.write(num(g["w" + j]), i[j] === 1 ? 1 : 0); });
-      return own.reads.map((r, j) => { const x = this.simulated ? num(g["p" + j]) : this.plant.read(num(g["c" + j])); return r.type === "bit" && has(x) ? bit(x !== 0) : x; }); // a simulated plant doesn't know this equipment
+      return own.reads.map((r, j) => { const x = this.take(g["c" + j], g["p" + j]); return r.type === "bit" && has(x) ? bit(x !== 0) : x; });
     }
     switch (n.kind) {
-      case "reading": return [this.plant.read(num(g.channel))];
-      case "number": return [num(g.value)];
-      case "toggle": return [bit(num(g.on))];
+      // A dead, impossible or frozen reading is no reading.
+      case "reading": {
+        const x = this.take(g.channel, g.pretend); if (!has(x)) { s.say = "no signal"; s.prev = undefined; return [null]; }
+        if (x !== s.prev || s.movedAt === undefined) { s.prev = x; s.movedAt = t; }
+        if (filled(g.least) && x < num(g.least) || filled(g.most) && x > num(g.most)) { s.say = "reads " + x.toFixed(clamp(num(g.digits), 0, 4)) + ", which can't be right"; return [null]; }
+        if (num(g.stuck) > 0 && !this.pretends(g.channel) && t - s.movedAt > num(g.stuck) * 60) { s.say = "hasn't moved for " + g.stuck + " minutes"; return [null]; }
+        s.say = ""; return [x];
+      }
+      case "number": return [s.manual ?? num(g.value)];
+      case "toggle": return [bit(s.manual ?? num(g.on))];
       case "entry": {
         const gap = num(g.every) * 3600, h = t / 3600 % 24, shift = h >= num(g.from) && h < num(g.to);
-        if (pressed || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
+        if (order > 0 || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
         const fresh = s.at !== undefined && t - s.at <= gap + 600;
         s.due = s.at === undefined ? 0 : gap - (t - s.at);
         return [s.val ?? null, bit(fresh), bit(!fresh)];
       }
-      case "range": { const ok = has(v) && v >= num(g.lo) && v <= num(g.hi); return [bit(ok), bit(!ok && src[0])]; }
-      case "switch":
-        if (!has(v)) s.on = 0;
-        else if (num(g.on) <= num(g.off)) { if (v < num(g.on)) s.on = 1; else if (v > num(g.off)) s.on = 0; }
-        else if (v > num(g.on)) s.on = 1; else if (v < num(g.off)) s.on = 0;
+      case "range": { if (!has(v)) return [null, null]; const ok = v >= num(g.lo) && v <= num(g.hi); return [bit(ok), bit(!ok)]; }
+      case "switch": {
+        const on = num(g.on), off = num(g.off), lost = num(g.lost);
+        if (!has(v)) { if (lost === 1) s.on = 1; else if (lost !== 2) { s.on = 0; return [null]; } }
+        else if (on <= off) { if (v < on) s.on = 1; else if (v > off) s.on = 0; } else if (v > on) s.on = 1; else if (v < off) s.on = 0;
         return [s.on ?? 0];
+      }
       case "dose": {
         s.ph ??= 0; s.n ??= 0; s.since ??= t; s.fault ??= 0;
-        if (pressed) { s.fault = 0; s.n = 0; s.ph = 0; }
+        if (order > 0) { s.fault = 0; s.n = 0; s.ph = 0; }
         const may = !src[1] || i[1] === 1;
         if (!has(v) || !may || s.fault || v > num(g.max)) { if (!s.fault) s.n = 0; s.ph = 0; s.say = s.fault ? "Gave up. Check the pump" : !has(v) ? "No reading, so no dosing" : may ? "Too high, so no dosing" : "Not allowed now"; return [0, s.fault]; }
         if (s.ph === 0) { if (v < num(g.below)) { s.ph = 1; s.since = t; s.n = 1; } }
@@ -261,8 +319,8 @@ class Engine {
         if (w !== s.o && t - s.since >= num(g.min) * 60) { s.o = w; s.since = t; }
         s.left = Math.max(0, num(g.min) * 60 - (t - s.since)); return [s.o];
       }
-      case "all": { let k = 0, ok = true; src.forEach((w, j) => { if (w) { k++; if (i[j] !== 1) ok = false; } }); return [bit(k > 0 && ok)]; }
-      case "any": return [bit(i.some(x => x === 1))];
+      case "all": return [allOf(i.filter((_, j) => src[j]))];
+      case "any": return [anyOf(i.filter((_, j) => src[j]))];
       case "not": return [has(v) ? bit(v !== 1) : null];
       case "maths": {
         if (!has(v) || !has(i[1])) return [null];
@@ -273,53 +331,45 @@ class Engine {
         if (!ok && s.run) { s.run = 0; this.say(n.title + ": stopped, and waits for a person", 0); }
         if (day > s.day) { s.day = day; s.want = bit(num(g.auto) === 1); }
         if (s.want && (t / 3600 - num(g.at)) % 24 > 8) s.want = 0;
-        if (pressed) { s.want = 0; s.run = s.run ? 0 : bit(ok); } else if (s.want && ok) { s.run = 1; s.want = 0; }
+        if (order) { s.want = 0; s.run = bit(order > 0 && ok); } else if (s.want && ok) { s.run = 1; s.want = 0; }
         return [s.run];
       }
-      case "shed": {
-        s.on ??= [1, 1, 1]; const b = num(g.back), lim = [num(g.pumps), num(g.shops), num(g.homes)];
-        // With no battery reading the pumps and shops go off, and the homes stay as they were.
-        lim.forEach((l, j) => {
-          const was = s.on[j]; if (!has(v)) { if (j < 2) s.on[j] = 0; } else if (v < l) s.on[j] = 0; else if (v >= l + b) s.on[j] = 1;
-          if (was !== s.on[j]) this.say(["Pumps", "Shops", "Homes"][j] + (s.on[j] ? " have power again" : " lose power, battery is low"), s.on[j] ? 0 : 1);
-        });
-        return s.on.slice();
-      }
       case "plot": case "screen": this.record(s, i, src, g.hours); return [];
-      case "command": if (src[0]) { const w = v === 1 && !num(g.held) ? 1 : 0; if (s.sent !== w) { s.sent = w; s.n = (s.n ?? -1) + 1; } this.plant.write(num(g.channel), w); } return [];
+      // With nothing certain to go on, the machine goes to its safe side.
+      case "command": if (src[0]) { const w = s.held ? 0 : has(v) ? bit(v === 1) : bit(num(g.doubt) === 1); if (s.sent !== w) { s.sent = w; s.n = (s.n ?? -1) + 1; } this.plant.write(num(g.channel), w); } return [];
       case "alarm": {
-        s.since ??= {}; s.up ??= {}; let ring = 0; s.why = [];
+        s.since ??= {}; s.up ??= {}; let ring = 0, unsure = false; s.why = [];
         src.forEach((w, j) => {
-          if (!w) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.alarms = this.alarms.filter(a => a.key !== n.id + "." + j); } return; } const on = i[j] !== 0; // a lost signal counts too
-          if (!on) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.clear(n.id + "." + j, this.name(w)); } return; }
-          s.since[j] ??= t;
-          if (t - s.since[j] >= num(g.after) * 60) { if (!s.up[j]) { s.up[j] = 1; this.raise(n.id + "." + j, this.name(w), clamp(Math.round(num(g.level)) || 2, 1, 3), w[0]); } ring = 1; s.why.push(this.name(w)); }
+          const key = n.id + "." + j, name = this.src[n.id][j]; if (!w) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.alarms = this.alarms.filter(a => a.key !== key); } return; }
+          if (i[j] === 0) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.clear(key, this.name(name)); } return; }
+          s.since[j] ??= t; if (t - s.since[j] < num(g.after) * 60) return;
+          if (!has(i[j])) { unsure = true; return; } // unknown starts no alarm here, because the dead reading behind it has its own. It ends none either.
+          if (!s.up[j]) { s.up[j] = 1; this.raise(key, this.name(name), clamp(Math.round(num(g.level)) || 2, 1, 3), this.real(name)[0]); } ring = 1; s.why.push(this.name(name));
         });
-        return [ring];
+        return [ring ? 1 : unsure ? null : 0];
       }
     }
     return [];
   }
   // Why is this output on or off? Follows the wires back to the readings that decide it.
   why(id, port, depth = 0) {
-    const n = this.doc.nodes.find(x => x.id === id); if (!n || depth > 8) return [];
-    const g = n.set, s = this.st[id], i = this.inp[id] || [], src = this.src[id], v = i[0], on = this.out[id]?.[port] === 1, up = src[0], { unit, digits: dg } = up ? this.unit(up[0], up[1]) : { unit: "", digits: 1 };
+    [id, port] = this.real([id, port]); const n = this.all[id]; if (!n || depth > 12) return [];
+    const g = n.set, s = this.st[id], i = this.inp[id] || [], src = this.feeds[id], v = i[0], on = this.out[id]?.[port] === 1, up = src[0], { unit, digits: dg } = up ? this.unit(up[0], up[1]) : { unit: "", digits: 1 };
     const val = has(v) ? (v.toFixed(clamp(dg, 0, 4)) + " " + unit).trim() : "no reading", line = (ok, text) => [{ ok, text: n.title + ": " + text }];
     switch (n.kind) {
       case "all": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w : w.filter(q => !q[1])).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
       case "any": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w.filter(q => q[1]) : w).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
       case "start": return on ? line(true, "running") : i[0] === 1 ? line(false, "waits for a person to press Start") : line(false, "can't start yet").concat(up ? this.why(up[0], up[1], depth + 1) : []);
-      case "range": return line((port === 0) === on, val + ", allowed " + g.lo + " to " + g.hi);
-      case "switch": return line(on, val + ", on below " + g.on + ", off above " + g.off);
+      case "range": return line(has(v) && (port === 0) === on, val + ", allowed " + g.lo + " to " + g.hi);
+      case "switch": return line(on, val + (num(g.on) <= num(g.off) ? ", on below " + g.on + ", off above " + g.off : ", on above " + g.on + ", off below " + g.off));
       case "entry": return port === 0 ? line(true, "entered by the operator") : line(port === 1 ? on : !on, this.out[id][1] === 1 ? "test in date" : "test is late");
-      case "shed": return line(on, "battery " + val + ", " + ["pumps", "shops", "homes"][port] + " off below " + num([g.pumps, g.shops, g.homes][port]) + " %");
       case "hold": return line(on, on ? "on" : "off").concat(up && !on ? this.why(up[0], up[1], depth + 1) : []);
       case "dose": return line(port === 0 ? !s.fault : on, s.say || "");
-      case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : line(true, "quiet");
+      case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : has(this.out[id]?.[0]) ? line(true, "quiet") : line(false, "can't tell");
       default: return line(on, on ? "on" : "off");
     }
   }
-  name([id, p]) { const m = this.doc.nodes.find(x => x.id === id), o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
+  name([id, p]) { const m = this.all[id], o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
 }
 
 // Draws the diagram and answers "what is under the pointer". Mirrors src/Harmonia.Canvas/Scene.cs.
@@ -327,7 +377,7 @@ class Engine {
 const HEAD = 26, ROW = 22, P0 = HEAD + 17;
 const inPort = (n, i) => [n.x, n.y + P0 + i * ROW], outPort = (n, i, k) => [n.x + k.w, n.y + P0 + i * ROW];
 const fmt = (v, d) => (has(v) ? v.toFixed(clamp(num(d), 0, 4)) : "No data");
-const clock = t => { const m = Math.floor(t / 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+const clock = t => { const m = (Math.floor(t / 60) % 1440 + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
 const fit = (s, w, size) => { const k = Math.floor(w / (size * 0.52)); return s.length > k ? s.slice(0, Math.max(1, k - 1)) + "…" : s; };
 
 // Rough text width, close enough to set a unit after its number.
@@ -346,7 +396,7 @@ class Scene {
   node(id) { return this.e.doc.nodes.find(n => n.id === id); }
   kind(n) { return this.e.cat[n.kind]; }
   // The unit and decimals of whatever feeds an input, so that plots and screens can label it.
-  source(n, i) { const s = this.e.src[n.id]?.[i]; if (!s) return null; const m = this.node(s[0]), o = this.kind(m).out[s[1]]; const u = this.e.unit(m.id, s[1]), own = this.kind(m).own; return { title: own ? m.title + ", " + o[0] : m.title, type: o[1], unit: o[1] === "num" ? u.unit : "", digits: u.digits, node: m }; }
+  source(n, i) { const s = this.e.src[n.id]?.[i]; if (!s) return null; const m = this.node(s[0]), o = this.kind(m).out[s[1]]; const u = this.e.unit(m.id, s[1]), k = this.kind(m); return { title: k.own ? m.title + ", " + o[0] : k.part && k.out.length > 1 ? o[0] : m.title, type: o[1], unit: o[1] === "num" ? u.unit : "", digits: u.digits, node: m }; }
   button(n) {
     const k = this.kind(n), s = this.e.st[n.id] || {}, b = (label, w = 92, y = n.y + this.tall(n) - 32) => ({ x: n.x + 12, y, w, h: 24, label });
     if (n.kind === "entry") return b(num(n.set.auto) ? "Miss the tests" : "Test now", 104);
@@ -401,13 +451,13 @@ class Scene {
     k.in.forEach(([label, type], i) => {
       if (i >= this.rows(n)) return;
       const [px, py] = inPort(n, i), w = e.src[n.id]?.[i], src = w && this.source(n, i);
-      if (k.group !== "Screens" || n.kind === "lamp" || n.kind === "tank") p.text(px + 10, py + 4, n.kind === "all" || n.kind === "any" || n.kind === "alarm" ? (src ? fit(src.title, k.w - 62, 12) : "") : label, 12, 400, w ? C.ink : C.mute);
+      if (k.group !== "Screens" || n.kind === "lamp" || n.kind === "tank") p.text(px + 10, py + 4, n.kind === "all" || n.kind === "any" || n.kind === "alarm" ? (src ? fit(src.title, k.w - 62, 12) : "") : k.part ? fit(label, partRoom(k, i)[0], 12) : label, 12, 400, w ? C.ink : C.mute);
       p.dot(px, py, 4.5, w ? (type === "bit" || src.type === "bit" ? (ins[i] === 1 ? C.on : has(ins[i]) ? C.face : C.bad) : has(ins[i]) ? C.num : C.bad) : C.face, w ? C.wireEdge : C.edge);
     });
     k.out.forEach(([label, type], i) => {
       const [px, py] = outPort(n, i, k), v = out[i];
       if (k.own) { const r = k.own.reads[i]; p.text(px - 10, py + 4, fit(label + ": " + (!has(v) ? "no data" : type === "bit" ? (v ? "on" : "off") : (fmt(v, r.digits) + " " + (r.unit || "")).trim()), k.in.length ? 118 : 184, 12), 12, 400, has(v) ? C.ink : C.bad, "end"); }
-      else if (k.out.length > 1 || type === "bit") p.text(px - 10, py + 4, label, 12, 400, C.ink, "end");
+      else if (k.out.length > 1 || type === "bit") p.text(px - 10, py + 4, k.part ? fit(label, partRoom(k, i)[1], 12) : label, 12, 400, C.ink, "end");
       p.dot(px, py, 4.5, !has(v) ? C.bad : type === "bit" ? (v ? C.on : C.face) : C.num, C.wireEdge);
     });
     const big = (v, unit, d, yy, size = 26) => { if (!has(v)) { p.text(x + 12, yy, "No data", 18, 600, C.bad); return; } const t = fmt(v, d); p.text(x + 12, yy, t, size, 600, C.ink); p.text(x + 17 + wide(t, size), yy, unit || "", 13, 400, C.mute); };
@@ -420,13 +470,12 @@ class Scene {
       }
       case "number": { p.text(x + 12, y + 48, fmt(num(g.value), g.digits) + " " + (g.unit || ""), 16, 600, C.ink); const t = this.track(n), u = clamp((num(g.value) - num(g.min)) / (num(g.max) - num(g.min) || 1), 0, 1); p.rect(t.x, t.y, t.w, 4, 2, C.off, "none", 0); p.dot(t.x + t.w * u, t.y + 2, 7, C.pick, C.face); break; }
       case "range": small("From " + g.lo + " to " + g.hi, y + 86); break;
-      case "switch": small("On below " + g.on + ", off above " + g.off, y + 74); break;
+      case "switch": small(num(g.on) <= num(g.off) ? "On below " + g.on + ", off above " + g.off : "On above " + g.on + ", off below " + g.off, y + 74); break;
       case "dose": small(s.say || "", y + (s.fault ? 88 : 98), s.fault ? C.bad : C.mute); break;
       case "hold": small("At least " + g.min + " min each way", y + 71); break;
       case "maths": p.text(x + 12, y + 86, has(out[0]) ? "a " + g.op + " b = " + fmt(out[0], g.digits) + " " + (g.unit || "") : "No data", 12, 400, has(out[0]) ? C.mute : C.bad); break;
       case "start": small(s.run ? "Running" : ins[0] === 1 ? "Ready, press Start" : "Can't start yet", y + 68); break;
-      case "shed": small("Off below " + g.pumps + ", " + g.shops + " and " + g.homes + " %", y + 111); break;
-      case "command": p.text(x + 78, y + 47, num(g.held) ? "Held off" : s.sent === 1 ? "On" : s.sent === 0 ? "Off" : "Not wired", 18, 600, num(g.held) ? C.bad : s.sent === 1 ? C.on : C.mute); small("Channel " + g.channel + " · " + (s.n || 0) + (s.n === 1 ? " change" : " changes"), y + 81); break;
+      case "command": p.text(x + 78, y + 47, s.held ? "Held off" : s.sent === 1 ? "On" : s.sent === 0 ? "Off" : "Not wired", 18, 600, s.held ? C.bad : s.sent === 1 ? C.on : C.mute); small("Channel " + g.channel + " · " + (s.n || 0) + (s.n === 1 ? " change" : " changes"), y + 81); break;
       case "alarm": small(ring ? s.why[0] || "" : "Quiet", y + kh - 10, ring ? C.bad : C.mute); break;
       case "lamp": p.dot(x + k.w - 34, y + 54, 13, ins[0] === 1 ? C.on : C.off, C.edge); break;
       case "tank": {
@@ -512,10 +561,12 @@ class PlantView {
     if (!it.run && !it.cmd) return { on: true, key: "none", text: "" };
     const on = it.run ? w.ran === 1 : w.asked === 1; if (it.run && !has(w.ran)) return { on: false, key: "lost", text: "No signal" };
     if (w.bad) return { on, key: "bad", text: w.bad[0].toUpperCase() + w.bad.slice(1) };
-    const held = it.cmd && num(this.e.doc.nodes.find(n => n.id === it.cmd)?.set.held);
+    const held = it.cmd && !!this.e.st[it.cmd]?.held;
     return { on, key: on ? "on" : "off", held, text: held ? "Held off by hand" : t === "valve" ? (on ? "Open" : "Closed") : line ? (on ? "Power on" : "Power off") : t === "beacon" ? (on ? "Ringing" : "Quiet") : on ? "Running" : "Stopped" };
   }
-  flows(p) { return p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
+  // Whether anything is known now about what stands at one end of a pipe.
+  known(end) { const it = this.item(end.split(".")[0]); return !it || (!it.value || has(this.val(it.value))) && this.state(it).key !== "lost"; }
+  flows(p) { return !p.flow.length ? this.known(p.a) && this.known(p.b) : p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
   route(p) {
     const [i, s] = p.a.split("."), [j, r] = p.b.split("."), a = this.item(i), b = this.item(j); if (!a || !b) return null;
     const [x1, y1] = this.side(a, s), [x2, y2] = this.side(b, r), h1 = s === "l" || s === "r", h2 = r === "l" || r === "r", mx = Math.round((x1 + x2) / 2), my = Math.round((y1 + y2) / 2);
@@ -534,7 +585,7 @@ class PlantView {
   }
   pipes(it) { return !["gauge", "start", "test", "trend"].includes(it.type); }
   button(it) {
-    const s = this.e.st[it.node] ?? {}, n = this.e.doc.nodes.find(q => q.id === it.node); if (!n) return null;
+    const s = this.e.st[it.node] ?? {}, n = this.e.all[it.node]; if (!n) return null;
     if (it.type === "start") return { x: it.x + 12, y: it.y + 56, w: 74, h: 26, label: s.run ? "Stop" : "Start", dim: !s.run && this.e.inp[it.node]?.[0] !== 1 };
     if (it.type === "test") return { x: it.x + 12, y: it.y + 70, w: 108, h: 26, label: this.e.simulated && num(n.set.auto) ? "Miss the tests" : "Test now" }; return null;
   }
@@ -558,7 +609,7 @@ class PlantView {
         const u = clamp((v ?? 0) / 28, 0, 1); p.dot(x + w - 18, y + 14, 9 + 5 * u, u > 0.02 ? C.power : C.pipe, "none"); p.line([[x + 44, y + 74], [x + 44, y + h]], C.steelDark, 5); p.line([[x + 106, y + 74], [x + 106, y + h]], C.steelDark, 5);
         for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const px = q => x + 26 - (r + q[1]) * 11 + (c + q[0]) * 29, py = q => y + 18 + (r + q[1]) * 29; p.poly([[0, 0], [1, 0], [1, 1], [0, 1]].map(q => [px(q), py(q)]), C.solar, C.shine, 1.4); } break;
       }
-      case "inverter": p.rect(x, y, w, h, 5, C.steel, C.steelDark, 2); p.rect(x + 14, y + 12, w - 28, 34, 2, C.ground, "none", 0); p.line(Array.from({ length: 25 }, (_, k) => [x + 20 + k / 24 * (w - 40), y + 29 - 11 * Math.sin(k / 24 * Math.PI * 2 + (now / 300) % 6.283)]), C.power, 2.4); p.dot(x + 20, y + 60, 4, C.run, "none"); break;
+      case "inverter": p.rect(x, y, w, h, 5, C.steel, C.steelDark, 2); p.rect(x + 14, y + 12, w - 28, 34, 2, C.ground, "none", 0); if (has(v) || !it.value) p.line(Array.from({ length: 25 }, (_, k) => [x + 20 + k / 24 * (w - 40), y + 29 - 11 * Math.sin(k / 24 * Math.PI * 2 + (now / 300) % 6.283)]), C.power, 2.4); p.dot(x + 20, y + 60, 4, has(v) || !it.value ? C.run : C.stop, "none"); break;
       case "battery": { const u = clamp((v ?? 0) / 100, 0, 1), low = u < 0.35; p.rect(x + 18, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x + w - 36, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x, y + 8, w, h - 8, 5, C.ground, C.steelDark, 3); for (let k = 0; k < 5; k++) p.rect(x + 9 + k * (w - 14) / 5, y + 18, (w - 14) / 5 - 5, h - 28, 2, u * 5 > k + 0.25 ? (low ? C.warn : C.run) : C.pipe, "none", 0); break; }
       case "homes": for (let k = 0; k < 3; k++) { const q = x + 2 + k * 42; p.poly([[q, y + 46], [q + 20, y + 24 - (k === 1 ? 8 : 0)], [q + 40, y + 46]], C.roof, "none"); p.rect(q + 4, y + 45, 32, h - 46, 0, C.wall, C.steelDark, 1); p.rect(q + 9, y + 54, 9, 11, 0, on ? C.power : C.pipe, C.steelDark, 0.8); p.rect(q + 23, y + 62, 9, h - 63, 0, C.steelDark, "none", 0); } break;
       case "shops": p.rect(x + 6, y + 30, w - 12, h - 31, 0, C.wall, C.steelDark, 1); for (let k = 0; k < 6; k++) p.poly([[x + k * w / 6 + 3, y + 14], [x + (k + 1) * w / 6 - 2, y + 14], [x + (k + 1) * w / 6, y + 36], [x + k * w / 6, y + 36]], k % 2 ? C.wall : C.roof, C.steelDark, 0.8); p.rect(x + 16, y + 46, 46, 26, 0, on ? C.power : C.pipe, C.steelDark, 1); p.rect(x + 76, y + 46, 22, h - 47, 0, C.steelDark, "none", 0); break;
@@ -589,7 +640,7 @@ class PlantView {
       }
       case "start": { const s = this.e.st[it.node] ?? {}; p.text(x + 12, y + 44, s.run ? "Running the plant" : this.e.inp[it.node]?.[0] === 1 ? "Ready to start" : "Not ready yet", 14, 400, C.mute); break; }
       case "test": { const o = this.e.out[it.node] ?? [], s = this.e.st[it.node] ?? {}, [lo, hi] = this.band(it), u = this.unit(it.node + ".0"), ok = has(o[0]) && o[0] >= lo && o[0] <= hi; p.text(x + 12, y + 44, has(o[0]) ? (fmt(o[0], u.digits) + " " + u.unit) : "No test yet", 18, 600, ok ? C.ink : C.bad); p.text(x + 12, y + 61, o[1] === 1 ? "Next in " + Scene.span(s.due) : "No test in date", 12, 400, o[1] === 1 ? C.mute : C.warn); break; }
-      case "trend": { const n = this.e.doc.nodes.find(q => q.id === it.node); if (n) this.plotter.plot(p, C, n, this.e.st[n.id] ?? {}, x + 40, y + 34, w - 54, h - 72); break; }
+      case "trend": { const n = this.e.all[it.node]; if (n) this.plotter.plot(p, C, n, this.e.st[n.id] ?? {}, x + 40, y + 34, w - 54, h - 72); break; }
     }
     const b = this.button(it); if (b) { p.rect(b.x, b.y, b.w, b.h, 4, b.dim ? C.ground : C.btn, C.edge, 1); p.text(b.x + b.w / 2, b.y + 17, b.label, 13, 600, b.dim ? C.mute : C.ink, "middle"); }
     if (!card && t !== "end") {
@@ -610,9 +661,9 @@ class PlantView {
   }
 }
 
-const CATALOG = {"groups":["Readings","Rules","Screens","Actions"],"kinds":{"reading":{"group":"Readings","name":"Reading","about":"One Rapid SCADA channel, live","w":176,"h":92,"in":[],"out":[["value","num"]],"set":[["channel","Channel number",101],["unit","Unit",""],["digits","Decimals",1]]},"entry":{"group":"Readings","name":"Hand test","about":"A test the operator does and types in, with a deadline","w":196,"h":134,"in":[],"out":[["value","num"],["in time","bit"],["late","bit"]],"set":[["channel","What it tests (channel)",101],["unit","Unit",""],["digits","Decimals",2],["every","Hours between tests",2],["from","Shift starts, hour",7],["to","Shift ends, hour",17],["auto","Operator does the tests (1 or 0)",1]]},"number":{"group":"Readings","name":"Number","about":"A slider you drag","w":196,"h":84,"in":[],"out":[["value","num"]],"set":[["value","Value",5],["min","Lowest",0],["max","Highest",10],["unit","Unit",""],["digits","Decimals",1]]},"toggle":{"group":"Readings","name":"Switch by hand","about":"On or off, set by a person","w":176,"h":84,"in":[],"out":[["on","bit"]],"set":[["on","On (1) or off (0)",0]]},"range":{"group":"Rules","name":"In range","about":"Is a reading between two limits?","w":186,"h":96,"in":[["value","num"]],"out":[["inside","bit"],["outside","bit"]],"set":[["lo","Lowest allowed",0],["hi","Highest allowed",100]]},"switch":{"group":"Rules","name":"On and off levels","about":"On below one level, off above another","w":186,"h":88,"in":[["value","num"]],"out":[["on","bit"]],"set":[["on","Turn on below",5],["off","Turn off above",6]]},"dose":{"group":"Rules","name":"Dose in pulses","about":"Short doses with a wait, until a target is reached","w":206,"h":130,"in":[["value","num"],["allow","bit"]],"out":[["pump","bit"],["fault","bit"]],"set":[["below","Start dosing below",10.5],["until","Stop when it reaches",10.7],["pulse","Dose, seconds",5],["wait","Wait, seconds",45],["max","Never dose above",11.8],["tries","Doses before it gives up",40]]},"hold":{"group":"Rules","name":"Hold","about":"Keeps a machine on or off for a minimum time","w":176,"h":84,"in":[["in","bit"]],"out":[["out","bit"]],"set":[["min","Shortest time, minutes",5]]},"all":{"group":"Rules","name":"All of these","about":"On only when every wired input is on","w":176,"h":172,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"],["5","bit"],["6","bit"]],"out":[["yes","bit"]],"set":[]},"any":{"group":"Rules","name":"Any of these","about":"On when at least one input is on","w":176,"h":128,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["yes","bit"]],"set":[]},"not":{"group":"Rules","name":"Not","about":"Turns on into off","w":130,"h":62,"in":[["in","bit"]],"out":[["out","bit"]],"set":[]},"maths":{"group":"Rules","name":"Maths","about":"Adds, subtracts, multiplies or divides two readings","w":166,"h":96,"in":[["a","num"],["b","num"]],"out":[["result","num"]],"set":[["op","Sum: + - * /","-"],["unit","Unit",""],["digits","Decimals",1]]},"start":{"group":"Rules","name":"Operator start","about":"Runs only after a person presses Start, and stops for good if the condition drops","w":196,"h":108,"in":[["allowed","bit"]],"out":[["running","bit"]],"set":[["at","Simulated operator starts at, hour",7.5],["auto","Simulate that start (1 or 0)",1]]},"shed":{"group":"Rules","name":"Who loses power first","about":"Drops loads in order as the battery empties","w":206,"h":124,"in":[["battery","num"]],"out":[["pumps","bit"],["shops","bit"],["homes","bit"]],"set":[["pumps","Pumps off below, %",35],["shops","Shops off below, %",27],["homes","Homes off below, %",20],["back","Back on this much higher, %",10]]},"plot":{"group":"Screens","name":"Plot","about":"Draws up to three readings over time","w":380,"h":212,"in":[["1","any"],["2","any"],["3","any"]],"out":[],"set":[["hours","Hours shown",6],["min","Bottom of the scale (blank for automatic)",""],["max","Top of the scale (blank for automatic)",""]]},"tank":{"group":"Screens","name":"Tank picture","about":"Shows a level, and whether it is filling","w":176,"h":212,"in":[["level","num"],["filling","bit"]],"out":[],"set":[]},"lamp":{"group":"Screens","name":"Lamp","about":"Lights up when its input is on","w":150,"h":84,"in":[["on","bit"]],"out":[],"set":[]},"screen":{"group":"Screens","name":"Operator screen","about":"Gathers up to eight signals on one screen you can open full size","w":380,"h":272,"in":[["1","any"],["2","any"],["3","any"],["4","any"],["5","any"],["6","any"],["7","any"],["8","any"]],"out":[],"set":[["hours","Hours in the small trends",6]]},"command":{"group":"Actions","name":"Command","about":"Asks Rapid SCADA to switch a machine","w":196,"h":92,"in":[["on","bit"]],"out":[],"set":[["channel","Command channel",201],["held","Held off by hand (1 or 0)",0]]},"alarm":{"group":"Actions","name":"Alarm","about":"Raises an alarm when any input is on","w":206,"h":146,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["ringing","bit"]],"set":[["after","Only after it lasts, minutes",1],["level","How urgent, 1 is most (1 to 3)",2]]}}};
-const TEMPLATES = [{"format":"harmonia-canvas/1","name":"Water and power","plant":"water","step":20,"speed":240,"start":0,"warm":123600,"nodes":[{"id":"sun","kind":"reading","x":0,"y":0,"title":"Solar power","set":{"channel":111,"unit":"kW","digits":1}},{"id":"bat","kind":"reading","x":0,"y":116,"title":"Battery","set":{"channel":112,"unit":"%","digits":0}},{"id":"use","kind":"reading","x":0,"y":232,"title":"Homes and shops","set":{"channel":113,"unit":"kW","digits":1}},{"id":"lvl","kind":"reading","x":0,"y":380,"title":"Clean tank level","set":{"channel":114,"unit":"%","digits":0}},{"id":"ntu","kind":"reading","x":0,"y":496,"title":"Cloudiness sensor","set":{"channel":115,"unit":"NTU","digits":1}},{"id":"tntu","kind":"entry","x":-10,"y":612,"title":"Cloudiness by hand","set":{"channel":115,"unit":"NTU","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"tcl","kind":"entry","x":-10,"y":770,"title":"Chlorine by hand","set":{"channel":116,"unit":"mg/L","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"shed","kind":"shed","x":250,"y":96,"title":"Who loses power first","set":{"pumps":35,"shops":27,"homes":20,"back":10}},{"id":"need","kind":"switch","x":250,"y":380,"title":"Tank needs water","set":{"on":85,"off":98}},{"id":"rsen","kind":"range","x":250,"y":496,"title":"Sensor looks clear","set":{"lo":0,"hi":2}},{"id":"rntu","kind":"range","x":250,"y":612,"title":"Clear enough","set":{"lo":0,"hi":1}},{"id":"rcl","kind":"range","x":250,"y":770,"title":"Chlorine is right","set":{"lo":0.2,"hi":0.5}},{"id":"rdy","kind":"all","x":510,"y":200,"title":"Ready to run","set":{}},{"id":"go","kind":"start","x":500,"y":390,"title":"Operator start","set":{"at":7.5,"auto":1}},{"id":"run","kind":"all","x":750,"y":300,"title":"Run the river pump","set":{}},{"id":"fill","kind":"all","x":750,"y":520,"title":"Water may fill the tank","set":{}},{"id":"cshop","kind":"command","x":750,"y":0,"title":"Shops line","set":{"channel":302}},{"id":"chome","kind":"command","x":750,"y":116,"title":"Homes line","set":{"channel":301}},{"id":"cpump","kind":"command","x":970,"y":300,"title":"River pump","set":{"channel":303}},{"id":"cfill","kind":"command","x":970,"y":520,"title":"Tank fill valve","set":{"channel":304}},{"id":"alm","kind":"alarm","x":750,"y":770,"title":"Water alarm","set":{"after":1}},{"id":"tank","kind":"tank","x":990,"y":690,"title":"Clean tank","set":{}},{"id":"pkw","kind":"plot","x":1210,"y":0,"title":"Power, kW","set":{"hours":24,"min":0,"max":""}},{"id":"ppc","kind":"plot","x":1210,"y":236,"title":"Battery and tank, %","set":{"hours":24,"min":0,"max":100}},{"id":"scr","kind":"screen","x":1210,"y":490,"title":"Operator screen","set":{"hours":24}}],"wires":[["bat.0","shed.0"],["shed.0","rdy.0"],["rsen.0","rdy.1"],["tntu.1","rdy.2"],["tcl.1","rdy.3"],["rdy.0","go.0"],["shed.1","cshop.0"],["shed.2","chome.0"],["go.0","run.0"],["lvl.0","need.0"],["need.0","run.1"],["run.0","cpump.0"],["ntu.0","rsen.0"],["tntu.0","rntu.0"],["tcl.0","rcl.0"],["run.0","fill.0"],["rsen.0","fill.1"],["rntu.0","fill.2"],["tntu.1","fill.3"],["rcl.0","fill.4"],["tcl.1","fill.5"],["fill.0","cfill.0"],["rsen.1","alm.0"],["rntu.1","alm.1"],["rcl.1","alm.2"],["lvl.0","tank.0"],["fill.0","tank.1"],["sun.0","pkw.0"],["use.0","pkw.1"],["bat.0","ppc.0"],["lvl.0","ppc.1"],["bat.0","scr.0"],["sun.0","scr.1"],["use.0","scr.2"],["lvl.0","scr.3"],["ntu.0","scr.4"],["run.0","scr.5"],["fill.0","scr.6"],["alm.0","scr.7"]],"types":[],"view":{"items":[{"id":"solar","type":"solar","x":40,"y":62,"label":"Solar panels","value":"sun.0","node":"sun"},{"id":"inv","type":"inverter","x":270,"y":70,"label":"Inverter","value":"use.0","node":"use"},{"id":"batt","type":"battery","x":262,"y":206,"label":"Battery","value":"bat.0","node":"bat"},{"id":"homes","type":"homes","x":480,"y":40,"label":"Homes line","cmd":"chome","run":401},{"id":"shops","type":"shops","x":480,"y":190,"label":"Shops line","cmd":"cshop","run":402},{"id":"river","type":"river","x":30,"y":472,"label":"River"},{"id":"pump","type":"pump","x":250,"y":482,"label":"River pump","cmd":"cpump","run":403,"acts":"go"},{"id":"treat","type":"vessel","x":390,"y":453,"label":"Treatment","alarms":["rsen","rntu","rcl"]},{"id":"waste","type":"drain","x":610,"y":640,"label":"Back to the river"},{"id":"valve","type":"valve","x":680,"y":482,"label":"Tank fill valve","cmd":"cfill","run":404},{"id":"tank","type":"tank","x":830,"y":420,"label":"Clean tank","value":"lvl.0","node":"lvl"},{"id":"taps","type":"taps","x":1070,"y":516,"label":"Taps and homes"},{"id":"gntu","type":"gauge","x":510,"y":340,"label":"Cloudiness sensor","value":"ntu.0","band":"rsen","min":0,"max":8,"at":"treat","node":"ntu"},{"id":"op","type":"start","x":195,"y":356,"label":"Operator","node":"go","at":"pump"},{"id":"h1","type":"test","x":760,"y":60,"label":"Cloudiness by hand","node":"tntu","band":"rntu"},{"id":"h2","type":"test","x":760,"y":180,"label":"Chlorine by hand","node":"tcl","band":"rcl"},{"id":"trend","type":"trend","x":996,"y":60,"label":"Battery and tank","node":"ppc"}],"pipes":[{"a":"solar.r","b":"inv.l","kind":"power","flow":["solar"]},{"a":"inv.b","b":"batt.t","kind":"power","flow":[]},{"a":"inv.r","b":"homes.l","kind":"power","flow":["homes"]},{"a":"inv.r","b":"shops.l","kind":"power","flow":["shops"]},{"a":"river.r","b":"pump.l","kind":"water","flow":["pump"]},{"a":"pump.r","b":"treat.l","kind":"water","flow":["pump"]},{"a":"treat.b","b":"waste.l","kind":"water","flow":["pump","!valve"]},{"a":"treat.r","b":"valve.l","kind":"water","flow":["pump","valve"]},{"a":"valve.r","b":"tank.l","kind":"water","flow":["pump","valve"]},{"a":"tank.r","b":"taps.l","kind":"water","flow":["tank"]}]}},
-{"format":"harmonia-canvas/1","name":"Leach tank","plant":"leach","step":1,"speed":20,"start":21600,"warm":9000,"nodes":[{"id":"ph","kind":"reading","x":0,"y":40,"title":"pH","set":{"channel":101,"unit":"","digits":2}},{"id":"do","kind":"reading","x":0,"y":270,"title":"Dissolved oxygen","set":{"channel":102,"unit":"mg/L","digits":2}},{"id":"cn","kind":"reading","x":0,"y":452,"title":"Free cyanide","set":{"channel":103,"unit":"mg/L","digits":0}},{"id":"lvl","kind":"reading","x":0,"y":568,"title":"Tank level","set":{"channel":105,"unit":"%","digits":0}},{"id":"lime","kind":"dose","x":250,"y":0,"title":"Lime dosing","set":{"below":10.5,"until":10.7,"pulse":5,"wait":45,"max":11.8,"tries":40}},{"id":"safe","kind":"range","x":250,"y":144,"title":"pH safe for air","set":{"lo":10.3,"hi":11.8}},{"id":"low","kind":"switch","x":250,"y":270,"title":"Oxygen is low","set":{"on":5,"off":6}},{"id":"hold","kind":"hold","x":480,"y":270,"title":"Hold 5 minutes","set":{"min":5}},{"id":"rcn","kind":"range","x":250,"y":452,"title":"Cyanide in range","set":{"lo":100,"hi":300}},{"id":"air","kind":"all","x":700,"y":200,"title":"Air allowed","set":{}},{"id":"cl","kind":"command","x":700,"y":0,"title":"Lime pump","set":{"channel":201}},{"id":"cb","kind":"command","x":940,"y":200,"title":"Air blower","set":{"channel":202}},{"id":"alm","kind":"alarm","x":700,"y":420,"title":"Tank alarm","set":{"after":1}},{"id":"ca","kind":"command","x":940,"y":420,"title":"Beacon and buzzer","set":{"channel":203}},{"id":"tank","kind":"tank","x":480,"y":420,"title":"Leach tank 1","set":{}},{"id":"pph","kind":"plot","x":1170,"y":-60,"title":"pH and lime pump","set":{"hours":1.5,"min":10,"max":11.2}},{"id":"pdo","kind":"plot","x":1170,"y":176,"title":"Oxygen and air blower","set":{"hours":1.5,"min":4,"max":7.5}},{"id":"scr","kind":"screen","x":1170,"y":412,"title":"Operator screen","set":{"hours":1.5}}],"wires":[["ph.0","lime.0"],["ph.0","safe.0"],["lime.0","cl.0"],["do.0","low.0"],["low.0","hold.0"],["safe.0","air.0"],["hold.0","air.1"],["air.0","cb.0"],["cn.0","rcn.0"],["safe.1","alm.0"],["lime.1","alm.1"],["rcn.1","alm.2"],["alm.0","ca.0"],["lvl.0","tank.0"],["ph.0","pph.0"],["lime.0","pph.1"],["do.0","pdo.0"],["air.0","pdo.1"],["ph.0","scr.0"],["do.0","scr.1"],["cn.0","scr.2"],["lvl.0","scr.3"],["lime.0","scr.4"],["air.0","scr.5"],["alm.0","scr.6"]],"types":[],"view":{"items":[{"id":"feed","type":"end","x":20,"y":245,"label":"Ore slurry in"},{"id":"limes","type":"hopper","x":220,"y":46,"label":"Lime tank"},{"id":"limep","type":"pump","x":380,"y":70,"label":"Lime pump","cmd":"cl","run":211,"alarms":["lime"]},{"id":"tank","type":"tank","x":540,"y":210,"label":"Leach tank 1","value":"lvl.0","node":"lvl","stir":1,"bubbles":"air","slurry":1,"alarms":["safe","rcn"]},{"id":"air","type":"blower","x":380,"y":430,"label":"Air blower","cmd":"cb","run":212},{"id":"out","type":"end","x":800,"y":392,"label":"To the next tank"},{"id":"beacon","type":"beacon","x":720,"y":60,"label":"Beacon and buzzer","cmd":"ca","run":213},{"id":"gph","type":"gauge","x":860,"y":60,"label":"pH","value":"ph.0","band":"safe","min":9,"max":13,"node":"ph"},{"id":"gdo","type":"gauge","x":860,"y":156,"label":"Dissolved oxygen","value":"do.0","lo":5,"hi":6.6,"min":0,"max":9,"node":"do"},{"id":"gcn","type":"gauge","x":860,"y":252,"label":"Free cyanide","value":"cn.0","band":"rcn","min":0,"max":400,"node":"cn"},{"id":"t1","type":"trend","x":1070,"y":60,"label":"pH and lime pump","node":"pph"},{"id":"t2","type":"trend","x":1070,"y":252,"label":"Oxygen and air blower","node":"pdo"}],"pipes":[{"a":"feed.r","b":"tank.l","kind":"slurry","flow":[]},{"a":"tank.r","b":"out.l","kind":"slurry","flow":[]},{"a":"limes.r","b":"limep.l","kind":"lime","flow":["limep"]},{"a":"limep.r","b":"tank.t","kind":"lime","flow":["limep"]},{"a":"air.r","b":"tank.b","kind":"air","flow":["air"]}]}}];
+const CATALOG = {"groups":["Readings","Rules","Screens","Actions"],"kinds":{"reading":{"group":"Readings","name":"Reading","about":"One Rapid SCADA channel, live","w":176,"h":92,"in":[],"out":[["value","num"]],"set":[["channel","Channel number (0 for a new one)",0,"in"],["unit","Unit",""],["digits","Decimals",1],["least","Lowest you'd believe (blank for any)",""],["most","Highest you'd believe (blank for any)",""],["stuck","Counts as dead if it never moves for, minutes (0 to skip)",0],["pretend","Pretend value, for practice",50]]},"entry":{"group":"Readings","name":"Hand test","about":"A test the operator does and types in, with a deadline","w":196,"h":134,"in":[],"out":[["value","num"],["in time","bit"],["late","bit"]],"set":[["channel","What it tests (channel, for practice)",0],["unit","Unit",""],["digits","Decimals",2],["every","Hours between tests",2],["from","Shift starts, hour",7],["to","Shift ends, hour",17],["auto","Operator does the tests (1 or 0)",1]]},"number":{"group":"Readings","name":"Number","about":"A slider you drag","w":196,"h":84,"in":[],"out":[["value","num"]],"set":[["value","Value",5],["min","Lowest",0],["max","Highest",10],["unit","Unit",""],["digits","Decimals",1]]},"toggle":{"group":"Readings","name":"Switch by hand","about":"On or off, set by a person","w":176,"h":84,"in":[],"out":[["on","bit"]],"set":[["on","On (1) or off (0)",0]]},"range":{"group":"Rules","name":"In range","about":"Is a reading between two limits?","w":186,"h":96,"in":[["value","num"]],"out":[["inside","bit"],["outside","bit"]],"set":[["lo","Lowest allowed",0],["hi","Highest allowed",100]]},"switch":{"group":"Rules","name":"On and off levels","about":"On below one level, off above another. Swap the two to work the other way","w":186,"h":88,"in":[["value","num"]],"out":[["on","bit"]],"set":[["on","Turn on below",5],["off","Turn off above",6],["lost","With no reading: 0 unknown, 1 on, 2 stay as it was",0]]},"dose":{"group":"Rules","name":"Dose in pulses","about":"Short doses with a wait, until a target is reached","w":206,"h":130,"in":[["value","num"],["allow","bit"]],"out":[["pump","bit"],["fault","bit"]],"set":[["below","Start dosing below",10.5],["until","Stop when it reaches",10.7],["pulse","Dose, seconds",5],["wait","Wait, seconds",45],["max","Never dose above",11.8],["tries","Doses before it gives up",40]]},"hold":{"group":"Rules","name":"Hold","about":"Keeps a machine on or off for a minimum time","w":176,"h":84,"in":[["in","bit"]],"out":[["out","bit"]],"set":[["min","Shortest time, minutes",5]]},"all":{"group":"Rules","name":"All of these","about":"On only when every wired input is on","w":176,"h":172,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"],["5","bit"],["6","bit"]],"out":[["yes","bit"]],"set":[]},"any":{"group":"Rules","name":"Any of these","about":"On when at least one input is on","w":176,"h":128,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["yes","bit"]],"set":[]},"not":{"group":"Rules","name":"Not","about":"Turns on into off","w":130,"h":62,"in":[["in","bit"]],"out":[["out","bit"]],"set":[]},"maths":{"group":"Rules","name":"Maths","about":"Adds, subtracts, multiplies or divides two readings","w":166,"h":96,"in":[["a","num"],["b","num"]],"out":[["result","num"]],"set":[["op","Sum: + - * /","-"],["unit","Unit",""],["digits","Decimals",1]]},"start":{"group":"Rules","name":"Operator start","about":"Runs only after a person presses Start, and stops for good if the condition drops","w":196,"h":108,"in":[["allowed","bit"]],"out":[["running","bit"]],"set":[["at","Simulated operator starts at, hour",7.5],["auto","Simulate that start (1 or 0)",1]]},"plot":{"group":"Screens","name":"Plot","about":"Draws up to three readings over time","w":380,"h":212,"in":[["1","any"],["2","any"],["3","any"]],"out":[],"set":[["hours","Hours shown",6],["min","Bottom of the scale (blank for automatic)",""],["max","Top of the scale (blank for automatic)",""]]},"tank":{"group":"Screens","name":"Tank picture","about":"Shows a level, and whether it is filling","w":176,"h":212,"in":[["level","num"],["filling","bit"]],"out":[],"set":[]},"lamp":{"group":"Screens","name":"Lamp","about":"Lights up when its input is on","w":150,"h":84,"in":[["on","bit"]],"out":[],"set":[]},"screen":{"group":"Screens","name":"Operator screen","about":"Gathers up to eight signals on one screen you can open full size","w":380,"h":272,"in":[["1","any"],["2","any"],["3","any"],["4","any"],["5","any"],["6","any"],["7","any"],["8","any"]],"out":[],"set":[["hours","Hours in the small trends",6]]},"command":{"group":"Actions","name":"Command","about":"Switches a machine. When in doubt, it goes to the side you say is safe","w":196,"h":92,"in":[["on","bit"]],"out":[],"set":[["channel","Command channel (0 for a new one)",0,"out"],["doubt","When in doubt: 0 off, 1 on",0]]},"alarm":{"group":"Actions","name":"Alarm","about":"Raises an alarm when any input is on","w":206,"h":146,"in":[["1","bit"],["2","bit"],["3","bit"],["4","bit"]],"out":[["ringing","bit"]],"set":[["after","Only after it lasts, minutes",1],["level","How urgent, 1 is most (1 to 3)",2]]}}};
+const TEMPLATES = [{"format":"harmonia-canvas/1","name":"Water and power","plant":"water","step":20,"speed":240,"start":0,"warm":123600,"nodes":[{"id":"sun","kind":"reading","x":0,"y":0,"title":"Solar power","set":{"channel":111,"unit":"kW","digits":1,"least":0,"most":60}},{"id":"bat","kind":"reading","x":0,"y":116,"title":"Battery","set":{"channel":112,"unit":"%","digits":0,"least":0,"most":100}},{"id":"use","kind":"reading","x":0,"y":232,"title":"Homes and shops","set":{"channel":113,"unit":"kW","digits":1,"least":0,"most":60}},{"id":"lvl","kind":"reading","x":0,"y":380,"title":"Clean tank level","set":{"channel":114,"unit":"%","digits":0,"least":0,"most":100}},{"id":"ntu","kind":"reading","x":0,"y":496,"title":"Cloudiness sensor","set":{"channel":115,"unit":"NTU","digits":1,"least":0,"most":100,"stuck":120}},{"id":"tntu","kind":"entry","x":-10,"y":612,"title":"Cloudiness by hand","set":{"channel":115,"unit":"NTU","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"tcl","kind":"entry","x":-10,"y":770,"title":"Chlorine by hand","set":{"channel":116,"unit":"mg/L","digits":2,"every":2,"from":7,"to":17,"auto":1}},{"id":"shed","kind":"part-shed","x":250,"y":96,"title":"Who loses power first","set":{"s1":35,"s2":45,"s3":27,"s4":37,"s5":20,"s6":30}},{"id":"need","kind":"switch","x":250,"y":380,"title":"Tank needs water","set":{"on":85,"off":98}},{"id":"rsen","kind":"range","x":250,"y":496,"title":"Sensor looks clear","set":{"lo":0,"hi":2}},{"id":"rntu","kind":"range","x":250,"y":612,"title":"Clear enough","set":{"lo":0,"hi":1}},{"id":"rcl","kind":"range","x":250,"y":770,"title":"Chlorine is right","set":{"lo":0.2,"hi":0.5}},{"id":"rdy","kind":"all","x":510,"y":200,"title":"Ready to run","set":{}},{"id":"go","kind":"start","x":500,"y":390,"title":"Operator start","set":{"at":7.5,"auto":1}},{"id":"run","kind":"all","x":750,"y":300,"title":"Run the river pump","set":{}},{"id":"fill","kind":"all","x":750,"y":520,"title":"Water may fill the tank","set":{}},{"id":"cshop","kind":"command","x":750,"y":0,"title":"Shops line","set":{"channel":302}},{"id":"chome","kind":"command","x":750,"y":116,"title":"Homes line","set":{"channel":301,"doubt":1}},{"id":"cpump","kind":"command","x":970,"y":300,"title":"River pump","set":{"channel":303}},{"id":"cfill","kind":"command","x":970,"y":520,"title":"Tank fill valve","set":{"channel":304}},{"id":"alm","kind":"alarm","x":750,"y":770,"title":"Water alarm","set":{"after":1}},{"id":"noh","kind":"not","x":500,"y":560,"title":"Homes have no power","set":{}},{"id":"low","kind":"switch","x":250,"y":930,"title":"Clean tank is nearly empty","set":{"on":20,"off":30}},{"id":"al2","kind":"alarm","x":750,"y":940,"title":"Supply alarm","set":{"after":5,"level":1}},{"id":"ring","kind":"any","x":990,"y":930,"title":"Any alarm","set":{}},{"id":"cbeac","kind":"command","x":1210,"y":930,"title":"Plant beacon","set":{"channel":305,"doubt":1}},{"id":"tank","kind":"tank","x":990,"y":690,"title":"Clean tank","set":{}},{"id":"pkw","kind":"plot","x":1210,"y":0,"title":"Power, kW","set":{"hours":24,"min":0,"max":""}},{"id":"ppc","kind":"plot","x":1210,"y":236,"title":"Battery and tank, %","set":{"hours":24,"min":0,"max":100}},{"id":"scr","kind":"screen","x":1210,"y":490,"title":"Operator screen","set":{"hours":24}}],"wires":[["bat.0","shed.0"],["shed.0","rdy.0"],["rsen.0","rdy.1"],["tntu.1","rdy.2"],["tcl.1","rdy.3"],["rdy.0","go.0"],["shed.1","cshop.0"],["shed.2","chome.0"],["go.0","run.0"],["lvl.0","need.0"],["need.0","run.1"],["run.0","cpump.0"],["ntu.0","rsen.0"],["tntu.0","rntu.0"],["tcl.0","rcl.0"],["run.0","fill.0"],["rsen.0","fill.1"],["rntu.0","fill.2"],["tntu.1","fill.3"],["rcl.0","fill.4"],["tcl.1","fill.5"],["fill.0","cfill.0"],["rsen.1","alm.0"],["rntu.1","alm.1"],["rcl.1","alm.2"],["shed.2","noh.0"],["noh.0","al2.0"],["lvl.0","low.0"],["low.0","al2.1"],["alm.0","ring.0"],["al2.0","ring.1"],["ring.0","cbeac.0"],["lvl.0","tank.0"],["fill.0","tank.1"],["sun.0","pkw.0"],["use.0","pkw.1"],["bat.0","ppc.0"],["lvl.0","ppc.1"],["bat.0","scr.0"],["sun.0","scr.1"],["use.0","scr.2"],["lvl.0","scr.3"],["ntu.0","scr.4"],["run.0","scr.5"],["fill.0","scr.6"],["alm.0","scr.7"]],"types":[],"parts":[{"id":"part-shed","name":"Who loses power first","about":"Drops loads in order as the battery empties","in":[["battery","num",["a.0","b.0","c.0"]]],"out":[["pumps","bit","a.0"],["shops","bit","b.0"],["homes","bit","c.0"]],"set":[["s1","Pumps off below, %",35,["a.off"]],["s2","Pumps back above, %",45,["a.on"]],["s3","Shops off below, %",27,["b.off"]],["s4","Shops back above, %",37,["b.on"]],["s5","Homes off below, %",20,["c.off"]],["s6","Homes back above, %",30,["c.on"]]],"nodes":[{"id":"a","kind":"switch","x":0,"y":0,"title":"Power for the pumps","set":{"on":45,"off":35,"lost":0}},{"id":"b","kind":"switch","x":0,"y":110,"title":"Power for the shops","set":{"on":37,"off":27,"lost":0}},{"id":"c","kind":"switch","x":0,"y":220,"title":"Power for the homes","set":{"on":30,"off":20,"lost":2}}],"wires":[]}],"view":{"hours":24,"items":[{"id":"solar","type":"solar","x":40,"y":62,"label":"Solar panels","value":"sun.0","node":"sun"},{"id":"inv","type":"inverter","x":270,"y":70,"label":"Inverter","value":"use.0","node":"use"},{"id":"batt","type":"battery","x":262,"y":206,"label":"Battery","value":"bat.0","node":"bat"},{"id":"homes","type":"homes","x":480,"y":40,"label":"Homes line","cmd":"chome","run":401},{"id":"shops","type":"shops","x":480,"y":190,"label":"Shops line","cmd":"cshop","run":402},{"id":"river","type":"river","x":30,"y":472,"label":"River"},{"id":"pump","type":"pump","x":250,"y":482,"label":"River pump","cmd":"cpump","run":403,"acts":"go"},{"id":"treat","type":"vessel","x":390,"y":453,"label":"Treatment","alarms":["rsen","rntu","rcl"]},{"id":"waste","type":"drain","x":610,"y":640,"label":"Back to the river"},{"id":"valve","type":"valve","x":680,"y":482,"label":"Tank fill valve","cmd":"cfill","run":404},{"id":"beacon","type":"beacon","x":1118,"y":300,"label":"Plant beacon","cmd":"cbeac","run":405},{"id":"tank","type":"tank","x":830,"y":420,"label":"Clean tank","value":"lvl.0","node":"lvl"},{"id":"taps","type":"taps","x":1070,"y":516,"label":"Taps and homes"},{"id":"gntu","type":"gauge","x":510,"y":340,"label":"Cloudiness sensor","value":"ntu.0","band":"rsen","min":0,"max":8,"at":"treat","node":"ntu"},{"id":"op","type":"start","x":195,"y":356,"label":"Operator","node":"go","at":"pump"},{"id":"h1","type":"test","x":760,"y":60,"label":"Cloudiness by hand","node":"tntu","band":"rntu"},{"id":"h2","type":"test","x":760,"y":180,"label":"Chlorine by hand","node":"tcl","band":"rcl"},{"id":"trend","type":"trend","x":996,"y":60,"label":"Battery and tank","node":"ppc"}],"pipes":[{"a":"solar.r","b":"inv.l","kind":"power","flow":["solar"]},{"a":"inv.b","b":"batt.t","kind":"power","flow":[]},{"a":"inv.r","b":"homes.l","kind":"power","flow":["homes"]},{"a":"inv.r","b":"shops.l","kind":"power","flow":["shops"]},{"a":"river.r","b":"pump.l","kind":"water","flow":["pump"]},{"a":"pump.r","b":"treat.l","kind":"water","flow":["pump"]},{"a":"treat.b","b":"waste.l","kind":"water","flow":["pump","!valve"]},{"a":"treat.r","b":"valve.l","kind":"water","flow":["pump","valve"]},{"a":"valve.r","b":"tank.l","kind":"water","flow":["pump","valve"]},{"a":"tank.r","b":"taps.l","kind":"water","flow":["tank"]}]}},
+{"format":"harmonia-canvas/1","name":"Leach tank","plant":"leach","step":1,"speed":20,"start":21600,"warm":9000,"nodes":[{"id":"ph","kind":"reading","x":0,"y":40,"title":"pH","set":{"channel":101,"unit":"","digits":2,"least":0,"most":14,"stuck":30}},{"id":"do","kind":"reading","x":0,"y":270,"title":"Dissolved oxygen","set":{"channel":102,"unit":"mg/L","digits":2,"least":0,"most":20,"stuck":30}},{"id":"cn","kind":"reading","x":0,"y":452,"title":"Free cyanide","set":{"channel":103,"unit":"mg/L","digits":0,"least":0,"most":1000}},{"id":"lvl","kind":"reading","x":0,"y":568,"title":"Tank level","set":{"channel":105,"unit":"%","digits":0,"least":0,"most":100}},{"id":"lime","kind":"dose","x":250,"y":0,"title":"Lime dosing","set":{"below":10.5,"until":10.7,"pulse":5,"wait":45,"max":11.8,"tries":40}},{"id":"safe","kind":"range","x":250,"y":144,"title":"pH safe for air","set":{"lo":10.3,"hi":11.8}},{"id":"low","kind":"switch","x":250,"y":270,"title":"Oxygen is low","set":{"on":5,"off":6}},{"id":"hold","kind":"hold","x":480,"y":270,"title":"Hold 5 minutes","set":{"min":5}},{"id":"rcn","kind":"range","x":250,"y":452,"title":"Cyanide in range","set":{"lo":100,"hi":300}},{"id":"air","kind":"all","x":700,"y":200,"title":"Air allowed","set":{}},{"id":"cl","kind":"command","x":700,"y":0,"title":"Lime pump","set":{"channel":201}},{"id":"cb","kind":"command","x":940,"y":200,"title":"Air blower","set":{"channel":202}},{"id":"alm","kind":"alarm","x":700,"y":420,"title":"Tank alarm","set":{"after":1}},{"id":"ca","kind":"command","x":940,"y":420,"title":"Beacon and buzzer","set":{"channel":203,"doubt":1}},{"id":"tank","kind":"tank","x":480,"y":420,"title":"Leach tank 1","set":{}},{"id":"pph","kind":"plot","x":1170,"y":-60,"title":"pH and lime pump","set":{"hours":1.5,"min":10,"max":11.2}},{"id":"pdo","kind":"plot","x":1170,"y":176,"title":"Oxygen and air blower","set":{"hours":1.5,"min":4,"max":7.5}},{"id":"scr","kind":"screen","x":1170,"y":412,"title":"Operator screen","set":{"hours":1.5}}],"wires":[["ph.0","lime.0"],["ph.0","safe.0"],["lime.0","cl.0"],["do.0","low.0"],["low.0","hold.0"],["safe.0","air.0"],["hold.0","air.1"],["air.0","cb.0"],["cn.0","rcn.0"],["safe.1","alm.0"],["lime.1","alm.1"],["rcn.1","alm.2"],["alm.0","ca.0"],["lvl.0","tank.0"],["ph.0","pph.0"],["lime.0","pph.1"],["do.0","pdo.0"],["air.0","pdo.1"],["ph.0","scr.0"],["do.0","scr.1"],["cn.0","scr.2"],["lvl.0","scr.3"],["lime.0","scr.4"],["air.0","scr.5"],["alm.0","scr.6"]],"types":[],"parts":[],"view":{"hours":1.5,"items":[{"id":"feed","type":"end","x":20,"y":245,"label":"Ore slurry in"},{"id":"limes","type":"hopper","x":220,"y":46,"label":"Lime tank"},{"id":"limep","type":"pump","x":380,"y":70,"label":"Lime pump","cmd":"cl","run":211,"alarms":["lime"]},{"id":"tank","type":"tank","x":540,"y":210,"label":"Leach tank 1","value":"lvl.0","node":"lvl","stir":1,"bubbles":"air","slurry":1,"alarms":["safe","rcn"]},{"id":"air","type":"blower","x":380,"y":430,"label":"Air blower","cmd":"cb","run":212},{"id":"out","type":"end","x":800,"y":392,"label":"To the next tank"},{"id":"beacon","type":"beacon","x":720,"y":60,"label":"Beacon and buzzer","cmd":"ca","run":213},{"id":"gph","type":"gauge","x":860,"y":60,"label":"pH","value":"ph.0","band":"safe","min":9,"max":13,"node":"ph"},{"id":"gdo","type":"gauge","x":860,"y":156,"label":"Dissolved oxygen","value":"do.0","lo":5,"hi":6.6,"min":0,"max":9,"node":"do"},{"id":"gcn","type":"gauge","x":860,"y":252,"label":"Free cyanide","value":"cn.0","band":"rcn","min":0,"max":400,"node":"cn"},{"id":"t1","type":"trend","x":1070,"y":60,"label":"pH and lime pump","node":"pph"},{"id":"t2","type":"trend","x":1070,"y":252,"label":"Oxygen and air blower","node":"pdo"}],"pipes":[{"a":"feed.r","b":"tank.l","kind":"slurry","flow":[]},{"a":"tank.r","b":"out.l","kind":"slurry","flow":[]},{"a":"limes.r","b":"limep.l","kind":"lime","flow":["limep"]},{"a":"limep.r","b":"tank.t","kind":"lime","flow":["limep"]},{"a":"air.r","b":"tank.b","kind":"air","flow":["air"]}]}}];
 const $ = id => document.getElementById(id), svg = $("c"), NS = "http://www.w3.org/2000/svg";
 const C = new Proxy({}, { get: (_, k) => "var(--" + String(k) + ")" });
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* private window */ } } };
@@ -725,7 +776,7 @@ const machines = () => doc.view.items.filter(i => MACHINES.includes(plant.shape(
 function plantDown(ev) {
   const [x, y] = spot(ev), h = ev.button === 1 ? null : plant.hit(x, y); plant.pipe = null;
   if (!h) { plant.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
-  else if (h.what === "button") { const n = scene.node(h.it.node); if (!plant.button(h.it).dim) push(n); drag = null; }
+  else if (h.what === "button") { const n = engine.all[h.it.node]; if (!plant.button(h.it).dim) push(n); drag = null; }
   else if (h.what === "pipe") { plant.sel = null; plant.pipe = h.p; drag = null; }
   else if (h.what === "side") { drag = { what: "pipe", from: h.it.id + "." + h.s }; plant.pull = { a: plant.side(h.it, h.s), b: [x, y] }; }
   else { plant.sel = h.it.id; drag = plant.arrange ? { what: "equip", it: h.it, x: x - h.it.x, y: y - h.it.y, moved: false } : null; }
@@ -754,7 +805,7 @@ const shown = it => { const v = plant.val(it.value), u = plant.unit(it.value); r
 const ownText = (own, j) => { const r = own.d.reads[j], z = engine.out[own.n.id]?.[j]; return r.label + ": " + (!has(z) ? "no data" : r.type === "bit" ? (z ? "on" : "off") : (fmt(z, r.digits) + " " + r.unit).trim()); };
 function freshen(it) { trendIn(it); if (it.value && $("nowv")) $("nowv").textContent = shown(it); const own = plant.own(it); if (own) own.d.reads.forEach((_, j) => { if ($("own" + j)) $("own" + j).textContent = ownText(own, j); }); reasons(it).forEach((r, j) => { if ($("why" + j) && $("why" + j).textContent !== r.text) $("why" + j).textContent = r.text; }); }
 function reasons(it) {
-  let from = it.cmd && engine.src[it.cmd]?.[0]; const list = []; if (it.cmd && num(scene.node(it.cmd)?.set.held)) return [{ ok: false, text: "Someone is holding it off by hand" }]; if (!from && it.band) from = [it.band, 0]; if (!from && it.type === "start") from = [it.node, 0]; if (!from) return list;
+  let from = it.cmd && engine.src[it.cmd]?.[0]; const list = []; if (it.cmd && engine.st[it.cmd]?.held) return [{ ok: false, text: "Someone is holding it off by hand" }]; if (!from && it.band) from = [it.band, 0]; if (!from && it.type === "start") from = [it.node, 0]; if (!from) return list;
   for (const r of engine.why(from[0], from[1])) if (!list.some(q => q.text === r.text)) list.push(r); return list;
 }
 function face(s, it) {
@@ -762,14 +813,14 @@ function face(s, it) {
   s.append(el("h2", it.label)); if (v !== undefined) { const b = el("p", shown(it), "big" + (has(v) ? "" : " bad2")); b.id = "nowv"; s.append(b); } else if (st.text) s.append(el("p", st.text, "big" + (st.key === "bad" || st.key === "lost" ? " bad2" : "")));
   if (own) own.d.reads.forEach((_, j) => { const q = el("p", ownText(own, j)); q.id = "own" + j; s.append(q); });
   if (it.cmd) s.append(el("p", "The rules ask for " + (w.asked ? "on" : "off") + (it.run ? ". It reports " + (has(w.ran) ? (w.ran ? "on" : "off") : "nothing") + "." : ".")));
-  if (it.cmd && num(scene.node(it.cmd)?.set.held)) s.append(el("p", "This isn't a safety lock. Cut the power at the machine before anyone works on it."));
+  if (it.cmd && engine.st[it.cmd]?.held) s.append(el("p", "This isn't a safety lock. Cut the power at the machine before anyone works on it."));
   if (it.value) { const g = document.createElementNS(NS, "svg"); g.id = "trend"; g.setAttribute("class", "tr"); g.setAttribute("viewBox", "0 0 260 60"); g.setAttribute("preserveAspectRatio", "none"); g.setAttribute("aria-hidden", "true"); s.append(g, el("p", "Last " + (doc.plant === "leach" ? "hour and a half" : "24 hours"))); trendIn(it); }
   if (a) { const live = engine.alarms.find(q => q.key === a.key); s.append(alarmCard(live)); }
   const why = reasons(it); if (why.length) { const on = it.cmd ? w.asked === 1 : why.every(r => r.ok); s.append(el("h3", it.cmd ? (on ? "Why the rules want it on" : "What's holding it off") : on ? "Within its limits" : "What's wrong")); const u = el("ul", "", "why"); why.forEach((r, j) => { const l = el("li", r.text, r.ok ? "" : "no"); l.id = "why" + j; u.append(l); }); s.append(u); }
-  const r = el("div", "", "row"), n = it.cmd && scene.node(it.cmd), go = it.acts ?? (it.type === "start" ? it.node : null);
-  if (go && scene.node(go)) { const run = engine.st[go].run; r.append(btn(run ? "Stop the plant" : "Start the plant", () => engine.press(go), !run && engine.inp[go]?.[0] !== 1)); }
-  if (n) r.append(btn(num(n.set.held) ? "Let the rules run it" : "Hold it off", () => { keep(); n.set.held = num(n.set.held) ? 0 : 1; save(); }));
-  const rule = it.cmd ?? it.node ?? it.value?.split(".")[0]; if (rule && scene.node(rule)) r.append(btn("Show its rules", () => { scene.sel = rule; show("rules"); centre(scene.node(rule)); }));
+  const r = el("div", "", "row"), n = it.cmd && engine.all[it.cmd], go = it.acts ?? (it.type === "start" ? it.node : null);
+  if (go && engine.all[go]) { const run = engine.st[go].run; r.append(btn(run ? "Stop the plant" : "Start the plant", () => engine.press(go), !run && engine.inp[go]?.[0] !== 1)); }
+  if (n) r.append(btn(engine.st[n.id].held ? "Let the rules run it" : "Hold it off", () => engine.hold(n.id, !engine.st[n.id].held)));
+  const rule = it.cmd ?? it.node ?? it.value?.split(".")[0]; const top = rule?.split("/")[0]; if (top && scene.node(top)) r.append(btn("Show its rules", () => { scene.sel = top; show("rules"); centre(scene.node(top)); }));
   r.append(btn("Back to alarms", () => { plant.sel = null; })); s.append(r); picker(s, "Other equipment");
 }
 function centre(n) { const k = scene.kind(n); view.z = Math.max(view.z, 0.8); view.x = svg.clientWidth / 2 - (n.x + k.w / 2) * view.z; view.y = svg.clientHeight / 2 - (n.y + k.h / 2) * view.z; }

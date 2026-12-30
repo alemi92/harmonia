@@ -54,7 +54,9 @@ public class PlantView(Engine engine)
         if (w.Bad != "") return new(on, "bad", char.ToUpperInvariant(w.Bad[0]) + w.Bad[1..]); var held = it.Command != null && Engine.Find(it.Command) != null && Engine.State(it.Command).Held;
         return new(on, on ? "on" : "off", held ? "Held off by hand" : t switch { "valve" => on ? "Open" : "Closed", "homes" or "shops" => on ? "Power on" : "Power off", "beacon" => on ? "Ringing" : "Quiet", _ => on ? "Running" : "Stopped" }, held);
     }
-    public bool Flows(PlantPipe p) => p.Flow.All(f => { var no = f.StartsWith('!'); if (Screen.Find(no ? f[1..] : f) is not { } it) return false; var on = it.Value != null && it.Run is not > 0 ? ValueOf(it) > 0.05 : StateOf(it).On; return on != no; });
+    // Whether anything is known now about what stands at one end of a pipe.
+    bool Known(string end) => PlantPipe.Side(end) is not { } s || Screen.Find(s.Item) is not { } it || (it.Value == null || ValueOf(it) != null) && StateOf(it).Key != "lost";
+    public bool Flows(PlantPipe p) => p.Flow.Count == 0 ? Known(p.From) && Known(p.To) : p.Flow.All(f => { var no = f.StartsWith('!'); if (Screen.Find(no ? f[1..] : f) is not { } it) return false; var on = it.Value != null && it.Run is not > 0 ? ValueOf(it) > 0.05 : StateOf(it).On; return on != no; });
     public List<(double X, double Y)>? Route(PlantPipe p)
     {
         if (PlantPipe.Side(p.From) is not { } a || PlantPipe.Side(p.To) is not { } b || Screen.Find(a.Item) is not { } i || Screen.Find(b.Item) is not { } j) return null;
@@ -116,7 +118,7 @@ public class PlantView(Engine engine)
             case "solar":
                 var sun = Math.Clamp((v ?? 0) / 28, 0, 1); p.Dot(x + w - 18, y + 14, 9 + 5 * sun, sun > 0.02 ? M.Power : M.Pipe, null); p.Line([(x + 44, y + 74), (x + 44, y + h)], M.SteelDark, 5); p.Line([(x + 106, y + 74), (x + 106, y + h)], M.SteelDark, 5);
                 for (var r = 0; r < 2; r++) for (var c = 0; c < 4; c++) p.Poly(new[] { (0, 0), (1, 0), (1, 1), (0, 1) }.Select(q => (x + 26 - (r + q.Item2) * 11 + (c + q.Item1) * 29, y + 18 + (r + q.Item2) * 29.0)).ToArray(), M.Solar, M.Shine, 1.4); break;
-            case "inverter": p.Rect(x, y, w, h, 5, M.Steel, M.SteelDark, 2); p.Rect(x + 14, y + 12, w - 28, 34, 2, C.Ground); p.Line(Enumerable.Range(0, 25).Select(k => (x + 20 + k / 24.0 * (w - 40), y + 29 - 11 * Math.Sin(k / 24.0 * Math.PI * 2 + now / 300 % 6.283))).ToArray(), M.Power, 2.4); p.Dot(x + 20, y + 60, 4, M.Run, null); break;
+            case "inverter": p.Rect(x, y, w, h, 5, M.Steel, M.SteelDark, 2); p.Rect(x + 14, y + 12, w - 28, 34, 2, C.Ground); if (v != null || it.Value == null) p.Line(Enumerable.Range(0, 25).Select(k => (x + 20 + k / 24.0 * (w - 40), y + 29 - 11 * Math.Sin(k / 24.0 * Math.PI * 2 + now / 300 % 6.283))).ToArray(), M.Power, 2.4); p.Dot(x + 20, y + 60, 4, v != null || it.Value == null ? M.Run : M.Stop, null); break;
             case "battery": Dark(x + 18, y, 18, 10, 2); Dark(x + w - 36, y, 18, 10, 2); p.Rect(x, y + 8, w, h - 8, 5, C.Ground, M.SteelDark, 3); for (var k = 0; k < 5; k++) p.Rect(x + 9 + k * (w - 14) / 5, y + 18, (w - 14) / 5 - 5, h - 28, 2, part * 5 > k + 0.25 ? part < 0.35 ? M.Warn : M.Run : M.Pipe); break;
             case "homes": for (var k = 0; k < 3; k++) { var q = x + 2 + k * 42; Roof((q, y + 46), (q + 20, y + 24 - (k == 1 ? 8 : 0)), (q + 40, y + 46)); p.Rect(q + 4, y + 45, 32, h - 46, 0, M.Wall, M.SteelDark); p.Rect(q + 9, y + 54, 9, 11, 0, on ? M.Power : M.Pipe, M.SteelDark, 0.8); Dark(q + 23, y + 62, 9, h - 63); } break;
             case "shops": p.Rect(x + 6, y + 30, w - 12, h - 31, 0, M.Wall, M.SteelDark); for (var k = 0; k < 6; k++) p.Poly([(x + k * w / 6 + 3, y + 14), (x + (k + 1) * w / 6 - 2, y + 14), (x + (k + 1) * w / 6, y + 36), (x + k * w / 6, y + 36)], k % 2 == 1 ? M.Wall : M.Roof, M.SteelDark, 0.8); p.Rect(x + 16, y + 46, 46, 26, 0, on ? M.Power : M.Pipe, M.SteelDark); Dark(x + 76, y + 46, 22, h - 47); break;
@@ -153,7 +155,7 @@ public class PlantView(Engine engine)
             case "test":
             {
                 if (Engine.Find(it.Node) is not { } n) break; var o = Engine.Out(n.Id); double? got = o.ElementAtOrDefault(0); var (lo, hi) = Band(it); var (unit, digits) = Engine.UnitOf(new End(n.Id, 0)); var ok = got >= lo && got <= hi; var due = o.ElementAtOrDefault(1) == 1;
-                p.Text(x + 12, y + 44, got == null ? "No test yet" : Scene.Fmt(got, digits) + " " + unit, 18, true, ok ? C.Ink : C.Bad); p.Text(x + 12, y + 61, due ? "Next in " + Scene.Span(Engine.State(n.Id).Due) : "No test in date", 12, false, due ? C.Mute : M.Warn); break;
+                p.Text(x + 12, y + 44, got == null ? "No test yet" : Scene.Fmt(got, digits) + " " + unit, 18, true, ok ? C.Ink : C.Bad); p.Text(x + 12, y + 61, due ? "Next in " + Scene.Span(Engine.State(n.Id).Due) : "No test in date", 12, false, due ? C.Mute : C.Line2); break;
             }
             case "trend": if (Doc.Find(it.Node) is { Kind: "plot" } plot) plotter.Plot(p, C, plot, Engine.State(plot.Id), x + 40, y + 34, w - 54, h - 72); break;
         }
@@ -163,7 +165,7 @@ public class PlantView(Engine engine)
             var below = Screen.Pipes.Any(q => q.From == it.Id + ".b" || q.To == it.Id + ".b"); var lx = below ? x + w / 2 + 14 : x + w / 2; var la = below ? -1 : 0; // step aside for a pipe that leaves below
             p.Text(lx, y + h + 18, it.Label, 13, true, C.Ink, la); var reads = it.Value != null && t != "tank"; var (unit, digits) = reads ? Engine.UnitOf(it.Value!.Value) : ("", 1);
             var say = OwnOf(it) is { } own ? OwnText(own.Node, own.Kind) is { Length: > 0 } words ? words : st.Text : reads ? v == null ? "No data" : Scene.Fmt(v, digits) + " " + unit : t == "tank" ? "" : st.Text;
-            p.Text(lx, y + h + 34, say, 12, false, wrong || reads && v == null ? C.Bad : st.Held ? M.Warn : C.Mute, la);
+            p.Text(lx, y + h + 34, say, 12, false, wrong || reads && v == null ? C.Bad : st.Held ? C.Line2 : C.Mute, la);
         }
         if (a != null) Mark(p, C, card ? x + w - 16 : x + w - 4, card ? y + 15 : y + 2, a, now);
         if (Arranging && !card) foreach (var s in "lrtb") { var (q, r) = Side(it, s); p.Dot(q, r, 5, C.Face, C.Pick); }

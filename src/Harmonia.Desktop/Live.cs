@@ -56,7 +56,7 @@ public partial class MainWindow
     string Told(Act a) => (engine.Find(a.On)?.Title ?? engine.Alarms.Find(q => q.Key == a.On)?.Text ?? "") is { Length: > 0 } n ? n + "." : "";
     /// <summary>Something was sent. The answer comes a moment later, through Answered.</summary>
     void Sent(string? no) { if (no != null) Say(no); else if (OnSite) { waiting++; Say("Sent. Waiting for the plant's answer."); } }
-    void LeaveLive() { if (link == null) return; var old = link; link = null; mirror = null; _ = Task.Run(old.Dispose); ShowLive(); }
+    void LeaveLive() { if (link == null) return; var old = link; link = null; mirror = null; _ = Task.Run(old.Dispose); if (!broken) banner.IsVisible = false; ShowLive(); }
 
     // The toolbar, for a live site or for a simulation.
     void ShowLive()
@@ -70,6 +70,8 @@ public partial class MainWindow
     void LiveTick(double gone)
     {
         if (link is not { } l || mirror is not { } m) return; engine.Follow(m, gone); filling = true; var may = m.Get(PointMap.Sys.Live); mayswitch.IsChecked = may == null ? null : may == 1; var practice = m.Get(PointMap.Sys.Fault); fault.IsEnabled = practice != null && l.Who?.MayChange == true; fault.SelectedIndex = practice is { } p && p < fault.ItemCount ? (int)p : -1; filling = false; ShowDraft();
+        // Without contact it says so across the whole window, because a person may be looking at one machine and not at the alarm list.
+        if (!broken) { banner.IsVisible = !l.Up; if (!l.Up) trouble.Text = $"NO CONTACT with Rapid SCADA since {l.Lost?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. Nothing on this screen is known now. The rules may still be running at the plant."; }
         if (l.Up && !wasUp || l.Up && DateTime.UtcNow - lookedAt > TimeSpan.FromSeconds(60)) CheckDiagram(); wasUp = l.Up;
     }
     // Somebody may have put another diagram to work. This window must not go on showing the old one.
@@ -100,5 +102,5 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("The diagram couldn't be handed over: " + e.Message); }
     }
 
-    string LiveStatus() => link is not { } l ? "" : l.Up ? $"Live from Rapid SCADA. {l.Who?.Name}{(l.Who?.MayRun == true ? "" : ", only looking")}." + (waiting > 0 ? " Waiting for an answer." : "") : $"NO CONTACT since {l.Lost?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. {l.Problem}.";
+    string LiveStatus() => link is not { } l ? "" : l.Up ? $"Live from Rapid SCADA, signed in as {l.Who?.Name}{(l.Who?.MayRun == true ? "" : ", only looking")}." + (waiting > 0 ? " Waiting for an answer." : "") : $"NO CONTACT since {l.Lost?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. {l.Problem.TrimEnd('.')}.";
 }

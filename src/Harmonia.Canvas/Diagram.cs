@@ -12,7 +12,12 @@ public enum PortType { Number, OnOff, Any }
 public record Port(string Label, PortType Type);
 /// <param name="Tag">"in" for the channel of a reading, "out" for the channel of a machine. Those get a number by themselves.</param>
 public record SettingInfo(string Key, string Label, string Default, string Tag = "");
-public record Kind(string Id, string Group, string Name, string About, double Width, double Height, Port[] In, Port[] Out, SettingInfo[] Settings) { public OwnKind? Own { get; init; } public MadePart? Part { get; init; } }
+public record Kind(string Id, string Group, string Name, string About, double Width, double Height, Port[] In, Port[] Out, SettingInfo[] Settings) 
+{
+    public OwnKind? Own { get; init; } public MadePart? Part { get; init; }
+    /// <summary>How wide the words on one row may be, so that an input and an output share it without running into each other.</summary>
+    public (double In, double Out) Room(int row) { double all = Width - 30, a = row < In.Length ? In[row].Label.Length : 0, b = row < Out.Length ? Out[row].Label.Length : 0; return a == 0 || b == 0 ? (all, all) : (all * a / (a + b) - 4, all * b / (a + b) - 4); }
+}
 
 public record OwnReading(string Label, PortType Type, string Unit = "", double Digits = 1);
 /// <summary>A kind of equipment that a person defined in a diagram: what it measures, and what can be switched on it.</summary>

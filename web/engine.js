@@ -84,8 +84,11 @@ function ownKind(d) {
 }
 const HEAD0 = 26;
 
+// Wide enough for the longest row of a made part, within reason, and how the words on one row share it.
+function partWidth(p) { let row = 0; for (let k = 0; k < Math.max(p.in.length, p.out.length); k++) row = Math.max(row, String(p.in[k]?.[0] ?? "").length + String(p.out[k]?.[0] ?? "").length); return Math.min(400, Math.max(216, Math.ceil(row * 6.5) + 46)); }
+function partRoom(k, row) { const all = k.w - 30, a = String(k.in[row]?.[0] ?? "").length, b = String(k.out[row]?.[0] ?? "").length; return !a || !b ? [all, all] : [all * a / (a + b) - 4, all * b / (a + b) - 4]; }
 // A part that a person made by wiring other parts together. From outside it looks like any other part.
-function partKind(p) { return { part: p, group: "My parts", name: p.name, about: p.about || "Made of other parts", w: 216, h: Math.max(84, HEAD0 + 14 + Math.max(p.in.length, p.out.length) * 22 + 6), in: p.in.map(i => [i[0], i[1]]), out: p.out.map(o => [o[0], o[1]]), set: p.set.map(q => [q[0], q[1], q[2], q[4]]) }; }
+function partKind(p) { return { part: p, group: "My parts", name: p.name, about: p.about || "Made of other parts", w: partWidth(p), h: Math.max(84, HEAD0 + 14 + Math.max(p.in.length, p.out.length) * 22 + 6), in: p.in.map(i => [i[0], i[1]]), out: p.out.map(o => [o[0], o[1]]), set: p.set.map(q => [q[0], q[1], q[2], q[4]]) }; }
 function kindsOf(basic, doc) { const cat = { ...basic }; for (const d of doc.types ?? []) cat[d.id] = ownKind(d); for (const p of doc.parts ?? []) cat[p.id] = partKind(p); return cat; }
 
 const PLANTS = { leach: LeachPlant, water: WaterPlant }, plantOf = id => PLANTS[id] ?? PretendPlant;
@@ -288,4 +291,4 @@ class Engine {
   }
   name([id, p]) { const m = this.all[id], o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
 }
-if (typeof module !== "undefined") module.exports = { Engine, Noise, allOf, anyOf, PLANTS, plantOf, SHAPES, ownKind, partKind, kindsOf, flatten, clamp, has, num, bit, filled };
+if (typeof module !== "undefined") module.exports = { Engine, Noise, allOf, anyOf, PLANTS, plantOf, SHAPES, ownKind, partKind, partRoom, kindsOf, flatten, clamp, has, num, bit, filled };

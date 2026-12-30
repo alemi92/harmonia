@@ -69,6 +69,13 @@ public abstract class Board : Control
     public (double X, double Y) Middle() => Bounds.Width > 0 || Extent() is not { } b ? ((Bounds.Width / 2 - vx) / zoom, (Bounds.Height / 2 - vy) / zoom) : (b.X + b.W / 2, b.Y + b.H / 2);
     public void Centre(double x, double y) { zoom = Math.Max(zoom, 0.8); vx = Bounds.Width / 2 - x * zoom; vy = Bounds.Height / 2 - y * zoom; InvalidateVisual(); }
 
+    /// <summary>Moves the sheet just far enough to show a part that would otherwise lie outside it, and zooms out if it's too big.</summary>
+    public void Reveal(double x, double y, double w, double h)
+    {
+        const double edge = 24; if (Bounds.Width <= 0) return; if ((w * zoom + 2 * edge > Bounds.Width) || h * zoom + 2 * edge > Bounds.Height) zoom = Math.Max(0.2, Math.Min((Bounds.Width - 2 * edge) / w, (Bounds.Height - 2 * edge) / h));
+        vx += Math.Min(0, Bounds.Width - edge - (vx + (x + w) * zoom)); vx += Math.Max(0, edge - (vx + x * zoom)); vy += Math.Min(0, Bounds.Height - edge - (vy + (y + h) * zoom)); vy += Math.Max(0, edge - (vy + y * zoom)); InvalidateVisual();
+    }
+
     public override void Render(DrawingContext ctx)
     {
         ctx.DrawRectangle(AvaloniaPainter.Brush(Colours.Canvas), null, new Rect(Bounds.Size)); if (Extent() == null) return;

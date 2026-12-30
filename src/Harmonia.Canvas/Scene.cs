@@ -84,7 +84,7 @@ public class Scene(Engine engine)
     public (double X, double Y) OutPort(Node n, int i) => (n.X + KindOf(n).Width, n.Y + First + i * Row);
 
     public static string Fmt(double? v, double digits) => v is { } x ? x.ToString(Math.Abs(x) < 1e12 ? "F" + (int)Math.Clamp(digits, 0, 4) : "G4", CultureInfo.InvariantCulture) : "No data";
-    public static string Clock(double t) { var m = (long)Math.Floor(t / 60); return $"{m / 60 % 24:00}:{m % 60:00}"; }
+    public static string Clock(double t) { var m = ((long)Math.Floor(t / 60) % 1440 + 1440) % 1440; return $"{m / 60:00}:{m % 60:00}"; }
     internal static string Fit(string s, double w, double size) { var k = (int)(w / (size * 0.52)); return s.Length > k ? s[..Math.Max(1, k - 1)] + "…" : s; }
     internal static double Wide(string s, double size) => s.Sum(c => c is '.' or ',' ? 0.29 : c == '-' ? 0.46 : 0.63) * size;
     internal static string Span(double s) { var m = (long)Math.Max(0, Math.Floor(s / 60 + 0.5)); return m >= 60 ? $"{m / 60} h {m % 60} min" : $"{m} min"; }
@@ -93,7 +93,7 @@ public class Scene(Engine engine)
     public SourceInfo? SourceOf(Node n, int i)
     {
         if (Engine.Source(n.Id) is not { } s || i >= s.Count || s[i] is not { } e || Doc.Find(e.Node) is not { } m) return null;
-        var o = KindOf(m); var bit = o.Out[e.Port].Type == PortType.OnOff; var (unit, digits) = Engine.UnitOf(e); return new(o.Own == null ? m.Title : m.Title + ", " + o.Out[e.Port].Label, bit, bit ? "" : unit, digits, m);
+        var o = KindOf(m); var bit = o.Out[e.Port].Type == PortType.OnOff; var (unit, digits) = Engine.UnitOf(e); return new(o.Own != null ? m.Title + ", " + o.Out[e.Port].Label : o.Part != null && o.Out.Length > 1 ? o.Out[e.Port].Label : m.Title, bit, bit ? "" : unit, digits, m);
     }
     /// <summary>One of your own equipment's readings in words, like "Flow: 4.2 L/s".</summary>
     public static string ReadingText(OwnReading r, double? v) => r.Label + ": " + (v == null ? "no data" : r.Type == PortType.OnOff ? v != 0 ? "on" : "off" : (Fmt(v, r.Digits) + " " + r.Unit).Trim());
@@ -102,7 +102,7 @@ public class Scene(Engine engine)
         var s = Engine.State(n.Id); var bottom = n.Y + Tall(n);
         return n.Kind switch
         {
-            "entry" => new(n.X + 12, bottom - 32, 104, 24, n.Num("auto") != 0 ? "Miss the tests" : "Test now"),
+            "entry" => new(n.X + 12, bottom - 32, 104, 24, !Engine.SimulateOperator ? "Enter test" : n.Num("auto") != 0 ? "Miss the tests" : "Test now"),
             "start" => new(n.X + 12, bottom - 32, 74, 24, s.Running ? "Stop" : "Start"),
             "toggle" => new(n.X + 12, bottom - 34, 74, 24, (Engine.Following ? Engine.Out(n.Id).ElementAtOrDefault(0) == 1 : n.Num("on") != 0) ? "Turn off" : "Turn on"),
             "dose" when s.Fault => new(n.X + 12, bottom - 32, 80, 24, "Try again"),
@@ -174,13 +174,13 @@ public class Scene(Engine engine)
         for (var i = 0; i < Rows(n); i++)
         {
             var (px, py) = InPort(n, i); var wired = from[i] != null; var q = SourceOf(n, i); var bit = q?.OnOff ?? false;
-            if (k.Group != "Screens" || n.Kind is "lamp" or "tank") p.Text(px + 10, py + 4, Grows(n) ? q == null ? "" : Fit(q.Title, k.Width - 62, 12) : k.In[i].Label, 12, false, wired ? C.Ink : C.Mute);
+            if (k.Group != "Screens" || n.Kind is "lamp" or "tank") p.Text(px + 10, py + 4, Grows(n) ? q == null ? "" : Fit(q.Title, k.Width - 62, 12) : k.Part != null ? Fit(k.In[i].Label, k.Room(i).In, 12) : k.In[i].Label, 12, false, wired ? C.Ink : C.Mute);
             p.Dot(px, py, 4.5, !wired ? C.Face : I(i) == null ? C.Bad : !bit ? C.Number : I(i) == 1 ? C.On : C.Face, wired ? C.WireEdge : C.Edge);
         }
         for (var i = 0; i < k.Out.Length; i++)
         {
             var (px, py) = OutPort(n, i); var bit = k.Out[i].Type == PortType.OnOff;
-            if (k.Own is { } own) p.Text(px - 10, py + 4, Fit(ReadingText(own.Reads[i], O(i)), k.In.Length > 0 ? 118 : 184, 12), 12, false, O(i) == null ? C.Bad : C.Ink, 1); else if (k.Out.Length > 1 || bit) p.Text(px - 10, py + 4, k.Out[i].Label, 12, false, C.Ink, 1);
+            if (k.Own is { } own) p.Text(px - 10, py + 4, Fit(ReadingText(own.Reads[i], O(i)), k.In.Length > 0 ? 118 : 184, 12), 12, false, O(i) == null ? C.Bad : C.Ink, 1); else if (k.Out.Length > 1 || bit) p.Text(px - 10, py + 4, k.Part != null ? Fit(k.Out[i].Label, k.Room(i).Out, 12) : k.Out[i].Label, 12, false, C.Ink, 1);
             p.Dot(px, py, 4.5, O(i) == null ? C.Bad : !bit ? C.Number : O(i) != 0 ? C.On : C.Face, C.WireEdge);
         }
         void Big(double? v, double yy, double size) { if (v == null) { p.Text(x + 12, yy, "No data", 18, true, C.Bad); return; } var t = Fmt(v, n.Num("digits")); p.Text(x + 12, yy, t, size, true, C.Ink); p.Text(x + 17 + Wide(t, size), yy, n["unit"], 13, false, C.Mute); }

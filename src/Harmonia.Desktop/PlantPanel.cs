@@ -13,9 +13,11 @@ public partial class MainWindow
 
     // Rebuilds the panel only when something in it changed, so that a button isn't replaced while it's being pressed.
     void PlantTick() { if (plant.Arranging) return; if (PanelKey() != shownKey) { Side(); return; } foreach (var f in fresh) f(); }
+    // A beacon also goes on when something it depends on isn't known. Then there can be nothing in the list, and that needs saying.
+    PlantItem? Ringing() => engine.Doc.View.Items.Find(i => plant.Shape(i) == "beacon" && plant.StateOf(i).On && plant.StateOf(i).Key != "none");
     string PanelKey()
     {
-        var alarms = string.Join(",", engine.Alarms.Select(a => $"{a.Key}{a.Active}{a.Seen}{a.AsideUntil > engine.Time}")); if (engine.Doc.View.Find(plant.Selected) is not { } it) return "list|" + alarms; var w = engine.WatchOf(it);
+        var alarms = string.Join(",", engine.Alarms.Select(a => $"{a.Key}{a.Active}{a.Seen}{a.AsideUntil > engine.Time}")); if (engine.Doc.View.Find(plant.Selected) is not { } it) return $"list|{Ringing()?.Id}|{alarms}"; var w = engine.WatchOf(it);
         return $"{it.Id}|{plant.StateOf(it)}|{w.Asked}|{w.Ran}|{string.Join(",", engine.WhyOf(it).Select(r => r.Ok + r.Text.Split(':')[0]))}|{(it.Acts ?? (it.Type == "start" ? it.Node : null)) is { } go && engine.Find(go) != null && engine.State(go).Running}|{plant.Ready(it)}|{plant.ValueOf(it) == null}|{alarms}";
     }
     void Live(TextBlock t, Func<string> text) { t.Text = text(); side.Children.Add(t); fresh.Add(() => { var now = text(); if (t.Text != now) t.Text = now; }); }
@@ -25,7 +27,7 @@ public partial class MainWindow
     {
         fresh.Clear(); shownKey = plant.Arranging ? "" : PanelKey(); var it = engine.Doc.View.Find(plant.Selected);
         if (plant.Arranging) { ArrangeSide(it); return; } if (it != null) { Face(it); return; }
-        var now = engine.Live().ToList(); side.Children.Add(Heading(now.Count > 0 ? "Alarms, most urgent first" : "No alarms")); foreach (var a in now) Card(a);
+        var now = engine.Live().ToList(); side.Children.Add(Heading(now.Count > 0 ? "Alarms, most urgent first" : "No alarms")); if (now.Count == 0 && Ringing() is { } bell) { side.Children.Add(Words($"{bell.Label} is on all the same. Click it to see why.")); } foreach (var a in now) Card(a);
         var away = engine.Alarms.Where(a => a.AsideUntil > engine.Time).ToList(); if (away.Count > 0) { side.Children.Add(Heading("Set aside", 14)); foreach (var a in away) Card(a); }
         side.Children.Add(Words("Click any equipment to see what it's doing and why."));
     }
@@ -88,7 +90,7 @@ public partial class MainWindow
         }
         side.Children.Add(Heading("Arrange the plant")); side.Children.Add(Words("Drag equipment to move it, and its pipes follow. Drag from one blue dot to another to join two with a pipe. Click a pipe to change it."));
         side.Children.Add(Heading("Your own equipment", 14)); Put("Define new equipment", DefineOwn); foreach (var t in d.Types) Put(t.Name, () => Add(engine.Parts.Kinds[t.Id]));
-        foreach (var (group, items) in PlantView.Symbols) { side.Children.Add(Heading(group, 14)); foreach (var (type, name) in items) Put(name, () => { Keep(); var (mx, my) = board.Middle(); var (x, y) = plant.Place(mx, my, type); plant.Selected = d.View.Add(type, name, x, y).Id; Side(); }); }
+        foreach (var (group, items) in PlantView.Symbols) { side.Children.Add(Heading(group, 14)); foreach (var (type, name) in items) Put(name, () => { Keep(); var (mx, my) = board.Middle(); var (x, y) = plant.Place(mx, my, type); var i = d.View.Add(type, name, x, y); plant.Selected = i.Id; var (w, h) = plant.Size(i); board.Reveal(x, y, w, h + 40); Side(); }); }
     }
 
     // The form for a new kind of equipment. It becomes a box in Rules and a symbol in Plant.
@@ -99,7 +101,7 @@ public partial class MainWindow
         foreach (var c in new Control[] { Words("Give it the readings it sends and the switches it takes."), Words("Name"), name, Words("Looks like"), looks, Heading("Readings, up to 5", 14) }) form.Children.Add(c);
         var reads = Enumerable.Range(0, 5).Select(_ => (Label: new TextBox { Width = 180, PlaceholderText = "Flow" }, Type: new ComboBox { ItemsSource = new[] { "Number", "On or off" }, SelectedIndex = 0, Width = 120 }, Unit: new TextBox { Width = 90, PlaceholderText = "unit" })).ToList();
         foreach (var r in reads) { var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }; row.Children.Add(r.Label); row.Children.Add(r.Type); row.Children.Add(r.Unit); form.Children.Add(row); }
-        form.Children.Add(Heading("Switches, up to 3", 14)); var cmds = Enumerable.Range(0, 3).Select(_ => new TextBox { PlaceholderText = "Run" }).ToList(); foreach (var c in cmds) form.Children.Add(c); form.Children.Add(error); static string Clean(TextBox t) => (t.Text ?? "").Trim();
+        form.Children.Add(Heading("Switches, up to 3", 14)); var cmds = Enumerable.Range(0, 3).Select(_ => new TextBox { PlaceholderText = "Run" }).ToList(); foreach (var c in cmds) form.Children.Add(c); form.Children.Add(error); name.TextChanged += (_, _) => error.Text = ""; static string Clean(TextBox t) => (t.Text ?? "").Trim();
         form.Children.Add(Tool("Add it", () =>
         {
             var list = reads.Where(r => Clean(r.Label) != "").Select(r => new OwnReading(Clean(r.Label), r.Type.SelectedIndex == 1 ? PortType.OnOff : PortType.Number, Clean(r.Unit))).ToArray(); var on = cmds.Select(Clean).Where(c => c != "").ToArray();
