@@ -25,6 +25,7 @@ These start Rapid SCADA 6.5.1's own server and its Modbus link, built from its o
 | A changed diagram that is unsafe, broken, or altered behind its back | It never ran. The one before it ran on, or the controller stayed safe, and a person was told why. |
 | Files of a new diagram that can't be written | The diagram before it came back. |
 | The program that watches over the others killed | The others stopped by themselves, so that none ran on unwatched. |
+| The same program killed, then frozen, while it runs as a service of a Linux computer | The computer started it again: well after 8 s when killed. A frozen one is started afresh once it has shown no sign of life for three minutes. |
 
 On the same servers: a wrong password gives no order. Someone who may only look gets a no from Rapid SCADA itself. An operator can't decide whether the rules may switch machines. An order straight to a machine, past the rules, is refused with the reason. Accepting an alarm is kept with the person's number.
 
