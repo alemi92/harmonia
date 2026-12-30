@@ -8,7 +8,7 @@ public class AlarmLine
     public required string Text { get; init; }
     public required int Level { get; init; }
     public required string From { get; init; }
-    public double Time { get; init; }
+    public double Time { get; set; }
     public bool Active { get; set; } = true;
     public bool Seen { get; set; }
     public double AsideUntil { get; set; }
@@ -115,7 +115,7 @@ public partial class Engine
             w.Ran = it.Run is not > 0 ? null : Pretends((int)it.Run.Value) ? sim!.Fault == "deaf" ? 0 : w.Asked is { } said ? Bit(said) : null : Plant.Read((int)it.Run.Value);
             if (w.Asked is not { } asked || w.Ran is not { } ran || ran == 1 == asked) { w.Since = null; if (w.Bad != "") { w.Bad = ""; Clear("eq." + it.Id, it.Label); } continue; }
             w.Since ??= Time; if (Time - w.Since < Math.Max(Patience, 2 * dt + 1)) continue;
-            var verb = it.Type == "valve" ? asked ? "failed to open" : "failed to close" : asked ? "failed to start" : "failed to stop";
+            var verb = Verb(it, asked);
             if (w.Bad != verb) { w.Bad = verb; Raise("eq." + it.Id, it.Label + " " + verb, 1, it.Id); }
         }
         foreach (var n in flat.Order)
@@ -126,7 +126,9 @@ public partial class Engine
             if (!s.Lost && Time - s.LostAt >= Math.Max(60, Patience)) { s.Lost = true; Raise(key, n.Title + ": " + (s.Say == "" ? NoSignal : s.Say), 2, n.Id); }
         }
     }
+    static string Verb(PlantItem it, bool asked) => it.Type == "valve" ? asked ? "failed to open" : "failed to close" : asked ? "failed to start" : "failed to stop";
     const string NoSignal = "no signal";
+    static string ReadingSays(Node n, int phase, double x) => phase == 2 ? $"reads {Scene.Fmt(x, n.Num("digits"))}, which can't be right" : phase == 3 ? $"hasn't moved for {n["stuck"]} minutes" : "";
     Watch TrendOf(PlantItem it)
     {
         if (!watch.TryGetValue(it.Id, out var w)) watch[it.Id] = w = new();
@@ -261,7 +263,7 @@ public partial class Engine
                 if (Take(n, "channel", "pretend") is not { } x) { s.Say = NoSignal; s.Last = null; return [null]; }
                 if (x != s.Last || double.IsNaN(s.MovedAt)) { s.Last = x; s.MovedAt = t; }
                 s.Phase = n["least"].Trim() != "" && x < n.Num("least") || n["most"].Trim() != "" && x > n.Num("most") ? 2 : n.Num("stuck") > 0 && !Pretends((int)n.Num("channel")) && t - s.MovedAt > n.Num("stuck") * 60 ? 3 : 0;
-                s.Say = s.Phase == 2 ? $"reads {Scene.Fmt(x, n.Num("digits"))}, which can't be right" : s.Phase == 3 ? $"hasn't moved for {n["stuck"]} minutes" : ""; return [s.Phase == 0 ? x : null];
+                s.Say = ReadingSays(n, s.Phase, x); return [s.Phase == 0 ? x : null];
             }
             case "number": return [s.Manual ?? n.Num("value")];
             case "toggle": return [Bit((s.Manual ?? n.Num("on")) != 0)];
@@ -311,11 +313,10 @@ public partial class Engine
 
     double?[] Dose(Node n, double? v, bool may, bool pressed, PartState s, double t)
     {
-        const string gaveUp = "Gave up. Check the pump";
         if (double.IsNaN(s.Since)) s.Since = t; if (pressed) { s.Fault = false; s.Count = 0; s.Phase = 0; }
         if (v == null || !may || s.Fault || v > n.Num("max"))
         {
-            if (!s.Fault) s.Count = 0; s.Phase = 0; s.Say = s.Fault ? gaveUp : v == null ? "No reading, so no dosing" : may ? "Too high, so no dosing" : "Not allowed now"; return [0, Bit(s.Fault)];
+            if (!s.Fault) s.Count = 0; s.Phase = 0; s.Say = DoseSays(n, v, may, s, t); return [0, Bit(s.Fault)];
         }
         if (s.Phase == 0) { if (v < n.Num("below")) { s.Phase = 1; s.Since = t; s.Count = 1; } }
         else if (s.Phase == 1) { if (t - s.Since >= n.Num("pulse")) { s.Phase = 2; s.Since = t; } }
@@ -323,9 +324,10 @@ public partial class Engine
         {
             if (v >= n.Num("until")) { s.Phase = 0; s.Count = 0; } else if (s.Count >= n.Num("tries")) { s.Fault = true; s.Phase = 0; } else { s.Phase = 1; s.Since = t; s.Count++; }
         }
-        s.Say = s.Fault ? gaveUp : s.Phase switch { 1 => $"Dosing now, dose {s.Count}", 2 => $"Waiting, {Math.Max(0, Math.Floor(n.Num("wait") - (t - s.Since) + 0.5))} s left", _ => "Holding, no dose needed" };
-        return [Bit(s.Phase == 1), Bit(s.Fault)];
+        s.Say = DoseSays(n, v, may, s, t); return [Bit(s.Phase == 1), Bit(s.Fault)];
     }
+    static string DoseSays(Node n, double? v, bool may, PartState s, double t) => s.Fault ? "Gave up. Check the pump" : v == null ? "No reading, so no dosing" : !may ? "Not allowed now" : v > n.Num("max") ? "Too high, so no dosing"
+        : s.Phase switch { 1 => $"Dosing now, dose {s.Count}", 2 => $"Waiting, {Math.Max(0, Math.Floor(n.Num("wait") - (t - s.Since) + 0.5))} s left", _ => "Holding, no dose needed" };
 
     double? Alarm(Node n, double?[] i, End?[] from, PartState s, double t)
     {

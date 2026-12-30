@@ -5,6 +5,7 @@ using Harmonia.Canvas;
 
 var cat = Catalog.Load(); var failed = 0;
 void Ok(string name, bool good, string why = "") { Console.WriteLine((good ? "ok    " : "FAIL  ") + name + (good || why == "" ? "" : "  " + why)); if (!good) failed++; }
+if (args is ["host"]) { HostChecks.Run(cat, Ok); Console.WriteLine(failed == 0 ? "All checks passed." : failed + " checks failed."); return failed == 0 ? 0 : 1; }
 Diagram Load(string file) => Diagram.Read(Catalog.Text(file), cat);
 
 // 1. The C# engine gives the same answers as the web page, value by value.
@@ -173,7 +174,10 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
     var slots = one.Where(p => p.Slot >= 0).ToList(); Ok($"  and {slots.Count} of them have a place in the controller, each its own", slots.Select(p => (p.Use, p.Slot)).Distinct().Count() == slots.Count && slots.All(p => p.Use is PointUse.Sensor or PointUse.Machine));
 }
 
-// 10. Pictures.
+// 10. The rules as they run in the server, with everything around them breaking.
+HostChecks.Run(cat, Ok);
+
+// 11. Pictures.
 if (args is ["pictures", var folder, ..])
 {
     Directory.CreateDirectory(folder);

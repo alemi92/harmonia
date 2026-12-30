@@ -44,7 +44,7 @@ public class PointMap
 
     public static class Sys
     {
-        public const string Beat = "s:beat", State = "s:state", Clock = "s:clock", Live = "s:live", Order = "s:order", Safe = "s:safe", ControllerClock = "s:ctlclock", Fault = "s:fault";
+        public const string Beat = "s:beat", State = "s:state", Clock = "s:clock", Live = "s:live", Order = "s:order", Speed = "s:speed", Safe = "s:safe", ControllerClock = "s:ctlclock", Fault = "s:fault";
         /// <summary>The alarms about the system itself, with the text that a person reads.</summary>
         public static readonly (string Key, string Text, int Level)[] Alarms =
         [
@@ -124,6 +124,7 @@ public class PointMap
         Own(Sys.Beat, PointUse.System, "Heartbeat of the rules", false, "", 0); Own(Sys.State, PointUse.System, "State of the rules", false, "", 0); Own(Sys.Clock, PointUse.System, "Clock of the rules", false, "s", 0);
         Own(Sys.Live, PointUse.System, "Rules may switch the machines", true, orders: true); Own(Sys.Order, PointUse.System, "Heartbeat to the controller", false, "", 0, true);
         Own(Sys.Safe, PointUse.System, "Controller is in its safe state", true); Own(Sys.ControllerClock, PointUse.System, "Clock of the controller", false, "s", 0); Own(Sys.Fault, PointUse.System, "Fault to practise on", false, "", 0, true);
+        Own(Sys.Speed, PointUse.System, "Speed of the plant's clock", false, "", 0);
         return [.. field.Values.OrderBy(f => f.Channel), .. all];
     }
 }

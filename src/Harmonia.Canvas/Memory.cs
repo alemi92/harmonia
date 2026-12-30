@@ -45,6 +45,18 @@ public partial class Engine
         }
     }
 
+    /// <summary>Sets the clock right. Whatever happened stays as long ago as it was.</summary>
+    public void Shift(double by)
+    {
+        Time += by; IEnumerable<PartState> all = state.Values.Concat(watch.Values.Select(w => w.Trend));
+        foreach (var s in all)
+        {
+            s.Since += by; s.LostAt += by; s.MovedAt += by; s.LastAt += by; if (s.TestedAt is { } t) s.TestedAt = t + by; s.Day = null; for (var k = 0; k < s.AlarmSince.Length; k++) s.AlarmSince[k] += by;
+            for (var k = 0; k < s.History.Count; k++) s.History[k] = (s.History[k].T + by, s.History[k].V);
+        }
+        foreach (var w in watch.Values) if (w.Since is { } at) w.Since = at + by; foreach (var a in Alarms) { a.Time += by; if (a.AsideUntil > 0) a.AsideUntil += by; }
+    }
+
     /// <summary>What a part shows about itself, in the order of PointMap.DetailsOf.</summary>
     public double?[] Details(string id)
     {

@@ -50,7 +50,7 @@ public class PlantView(Engine engine)
             var v = Engine.Out(own.Node.Id).ElementAtOrDefault(j); return new(v == 1, v == null ? "lost" : v != 0 ? "on" : "off", v == null ? "No signal" : own.Kind.Reads[j].Label + ": " + (v != 0 ? "on" : "off"));
         }
         if (it.Run is not > 0 && it.Command == null) return new(true, "none", "");
-        if (it.Run is > 0 && w.Ran == null) return new(false, "lost", "No signal"); var on = it.Run is > 0 ? w.Ran == 1 : w.Asked == true;
+        if (it.Run is > 0 && w.Ran == null || Engine.Following && it.Run is not > 0 && w.Asked == null) return new(false, "lost", "No signal"); var on = it.Run is > 0 ? w.Ran == 1 : w.Asked == true;
         if (w.Bad != "") return new(on, "bad", char.ToUpperInvariant(w.Bad[0]) + w.Bad[1..]); var held = it.Command != null && Engine.Find(it.Command) != null && Engine.State(it.Command).Held;
         return new(on, on ? "on" : "off", held ? "Held off by hand" : t switch { "valve" => on ? "Open" : "Closed", "homes" or "shops" => on ? "Power on" : "Power off", "beacon" => on ? "Ringing" : "Quiet", _ => on ? "Running" : "Stopped" }, held);
     }

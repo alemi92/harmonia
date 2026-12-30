@@ -13,6 +13,8 @@ public record HostEvent(int Channel, string Text, int Level, bool Alarm = false,
 public interface IHost
 {
     DateTime UtcNow { get; }
+    /// <summary>The same moment on the clock of the site.</summary>
+    DateTime Local { get; }
     /// <summary>The last value of a channel, or null unless it is a live and good one.</summary>
     double? Read(int channel);
     /// <summary>Hands an order to the link with the controller. Answers why not, or null when it's on its way. That it's on its way is no proof that it arrived.</summary>
@@ -45,7 +47,7 @@ public sealed class RuleHost : IPlant
         public double Speed { get; init; } = 1;
         /// <summary>A pretend plant, on which a person may also try faults.</summary>
         public bool Practice { get; init; }
-        /// <summary>The clock at the start, in seconds, when nothing is remembered.</summary>
+        /// <summary>The clock at the start of a practice plant, in seconds, when nothing is remembered.</summary>
         public double Clock { get; init; }
         /// <summary>Whether machines may be switched before a person has said so once.</summary>
         public bool Live { get; init; }
@@ -55,8 +57,8 @@ public sealed class RuleHost : IPlant
     }
 
     readonly Diagram doc; readonly Catalog cat; readonly IHost host; readonly Settings set; readonly List<Signal> points; readonly Dictionary<int, Signal> byChannel; readonly Dictionary<string, int> channel;
-    readonly Dictionary<int, bool> wanted = []; readonly Dictionary<int, (bool On, double At)> sent = []; readonly object gate = new();
-    Engine? engine; JsonObject? lastGood; double up, beat, beatAt = -1e9, keptAt, lookedAt = -1e9, failedAt, ctlMovedAt, obeyedAt, clockAt = -1e9, safeAt; double? ctlClock; int failures; bool live, dirty, wired; DateTime? wall; string? kept; string? refusal;
+    readonly Dictionary<int, bool> wanted = []; readonly Dictionary<int, (bool On, double At)> sent = []; readonly Dictionary<int, double> differs = []; readonly object gate = new();
+    Engine? engine; JsonObject? lastGood; double up, beat, beatAt = -1e9, keptAt, lookedAt = -1e9, failedAt, ctlMovedAt, obeyedAt, clockAt = -1e9, safeAt, unsafeAt; double? ctlClock; int failures; bool live, dirty, wired; DateTime? wall; string? kept; string? refusal;
 
     public RuleState State { get; private set; } = RuleState.Stopped;
     public string Reason => refusal ?? "";
@@ -73,26 +75,28 @@ public sealed class RuleHost : IPlant
         Begin(true);
     }
 
-    // Starts the rules, with what was known before.
+    // Starts the rules, with what was known before. Whatever is wrong with that, the rules start, and an alarm says what was lost.
     void Begin(bool fresh)
     {
-        engine = new Engine(doc, cat, this, set.Clock) { SimulateOperator = false, Patience = Math.Max(15, 8 * set.Speed) }; engine.AlarmChanged += Tell;
-        JsonObject? saved = null; var lost = false;
-        if (!fresh) saved = lastGood;
+        var lost = false; engine = null;
+        if (!fresh) try { engine = Known(lastGood, 0); } catch (Exception e) { lost = true; host.Note("What was known before the fault can't be used: " + e.Message, true); }
         else foreach (var older in new[] { false, true })
         {
-            try { if (host.Recall(older) is not { } text) continue; saved = JsonNode.Parse(text) as JsonObject ?? throw new JsonException("not an object"); break; }
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { lost = true; host.Note($"The {(older ? "older" : "newest")} copy of what was known before the restart can't be read: {e.Message}", true); }
+            try { if (host.Recall(older) is not { } text) continue; engine = Known(JsonNode.Parse(text) as JsonObject ?? throw new JsonException("not an object"), null); break; }
+            catch (Exception e) { lost = true; host.Note($"The {(older ? "older" : "newest")} copy of what was known before the restart can't be used: {e.Message}", true); }
         }
-        if (saved != null)
-        {
-            // How long was it off? If the clock says less than nothing, or months, nobody knows, and then no hand test counts.
-            double? away = fresh && DateTime.TryParse(Diagram.Str(saved["at"]), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal, out var at) ? (host.UtcNow - at.ToUniversalTime()).TotalSeconds : fresh ? null : 0; if (away is < -5 or > 90 * 86400) { away = null; if (fresh) clockAt = up; }
-            if (set.Practice && saved["time"] is JsonValue t && t.TryGetValue<double>(out var time)) engine = new Engine(doc, cat, this, time + Math.Max(0, away ?? 0) * set.Speed) { SimulateOperator = false, Patience = engine.Patience }.Also(e => e.AlarmChanged += Tell);
-            engine.Restore(saved["engine"] as JsonObject ?? [], away is { } a ? Math.Max(0, a) * set.Speed : null); live = saved["live"] is JsonValue l && l.TryGetValue<bool>(out var was) ? was : live; beat = saved["beat"] is JsonValue b && b.TryGetValue<double>(out var had) ? had : beat;
-            host.Note($"The rules carry on after a restart{(away is { } s ? $", {s:0} seconds later" : "")}. Every Start button waits for a person.", false);
-        }
-        if (lost) engine.SystemAlarm("sys.memory", true); State = RuleState.Running; ctlMovedAt = obeyedAt = safeAt = up; sent.Clear(); wanted.Clear();
+        engine ??= New(Clock); if (lost) engine.SystemAlarm("sys.memory", true); State = RuleState.Running; ctlMovedAt = obeyedAt = safeAt = unsafeAt = up; sent.Clear(); differs.Clear(); wanted.Clear();
+    }
+    // A real plant goes by the clock on the wall, because hand tests and the start of the day do.
+    double Clock => set.Practice ? set.Clock : (host.Local - new DateTime(2000, 1, 1)).TotalSeconds;
+    Engine New(double time) { var e = new Engine(doc, cat, this, time) { SimulateOperator = false, Patience = Math.Max(15, 8 * set.Speed) }; e.AlarmChanged += Tell; return e; }
+    Engine? Known(JsonObject? saved, double? away)
+    {
+        if (saved == null) return null; double? Number(string k) => saved[k] is JsonValue v && v.TryGetValue<double>(out var d) && double.IsFinite(d) ? d : null;
+        // How long was it off? If the clock says less than nothing, or months, nobody knows, and then no hand test counts.
+        if (away == null && DateTime.TryParse(Diagram.Str(saved["at"]), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var at)) away = (host.UtcNow - at).TotalSeconds; if (away is < -5 or > 90 * 86400) { away = null; clockAt = up; }
+        var e = New(set.Practice && Number("time") is { } time ? time + Math.Max(0, away ?? 0) * set.Speed : Clock); e.Restore(saved["engine"] as JsonObject ?? throw new JsonException("it has no engine in it"), away is { } a ? Math.Max(0, a) * set.Speed : null);
+        live = saved["live"] is JsonValue l && l.TryGetValue<bool>(out var was) ? was : live; beat = Number("beat") ?? beat; host.Note($"The rules carry on after a restart{(away is { } s ? $", {s:0} seconds later" : "")}. Every Start button waits for a person.", false); return e;
     }
 
     double? IPlant.Read(int ch) => wired ? host.Read(ch) : null;
@@ -126,7 +130,7 @@ public sealed class RuleHost : IPlant
         for (var left = seconds * set.Speed; left > 1e-9;) { var dt = Math.Min(left, Math.Max(doc.Step, 1)); e.Step(dt); left -= dt; }
         if (failures > 0 && up - failedAt > 60) e.SystemAlarm("sys.rules", false);
 
-        if (live && wired) SendOrders(e); else { sent.Clear(); obeyedAt = up; }
+        if (live && wired) SendOrders(e); else { sent.Clear(); differs.Clear(); obeyedAt = up; }
         e.SystemAlarm("sys.watch", !live);
         // The controller must leave its safe state soon after it hears the heartbeat.
         if (live && wired && host.Read(channel[PointMap.Sys.Safe]) == 1) { if (up - safeAt > 20) e.SystemAlarm("sys.safe", true); } else { safeAt = up; if (wired) e.SystemAlarm("sys.safe", false); }
@@ -140,11 +144,13 @@ public sealed class RuleHost : IPlant
         var late = false;
         foreach (var (ch, on) in wanted)
         {
-            var taken = host.Read(ch); var same = taken is { } t && t != 0 == on; if (sent.TryGetValue(ch, out var last) && last.On == on && (same ? up - last.At < 60 : up - last.At < 4)) { late |= !same && up - last.At >= 3; continue; }
-            if (!same && last.On == on && sent.ContainsKey(ch)) late = true;
+            var taken = host.Read(ch); var same = taken is { } t && t != 0 == on; if (same) differs.Remove(ch); else { differs.TryAdd(ch, up); late |= up - differs[ch] >= 3; }
+            if (sent.TryGetValue(ch, out var last) && last.On == on && up - last.At < (same ? 60 : 4)) continue;
             if (host.Order(ch, on ? 1 : 0) is { } no) { late = true; host.Note($"Channel {ch} didn't take an order: {no}", true); } sent[ch] = (on, up);
         }
-        if (!late) obeyedAt = up; e.SystemAlarm("sys.obey", up - obeyedAt > 15);
+        if (!late) obeyedAt = up; e.SystemAlarm("sys.obey", up - obeyedAt > 8);
+        // A machine that should be on its safe side and isn't: with the heartbeat gone, the controller takes it there by itself.
+        if (wanted.Any(w => byChannel.TryGetValue(w.Key, out var p) && p.SafeOn == w.Value && host.Read(w.Key) is { } has && has != 0 != w.Value)) { if (up - unsafeAt > 6) return; } else unsafeAt = up;
         if (up - beatAt >= set.BeatEvery) { beatAt = up; if (host.Order(channel[PointMap.Sys.Order], beat % 60000 + 1) is { } no) host.Note("The heartbeat wasn't sent: " + no, true); }
     }
 
@@ -152,14 +158,17 @@ public sealed class RuleHost : IPlant
     void Watch(Engine e, double seconds)
     {
         var now = host.UtcNow; if (wall is { } w && Math.Abs((now - w).TotalSeconds - seconds) > 30) { clockAt = up; host.Note($"The computer's clock jumped by {(now - w).TotalSeconds - seconds:0} seconds.", true); } wall = now;
+        // Keep up with the wall clock, also when it's put right by years. Every age stays what it was, because those are counted without it.
+        if (!set.Practice && Math.Abs(Clock - e.Time) > 2) e.Shift(Clock - e.Time);
         e.SystemAlarm("sys.clock", up - clockAt < 300); if (up - lookedAt < 20) return; lookedAt = up;
         if (host.FreeSpace() is { } free) e.SystemAlarm("sys.disk", free < set.LowDisk);
         if (up > 240) e.SystemAlarm("sys.store", unsaved || !(host.LastStored() is { } at && (now - at).TotalSeconds < 210));
     }
-    bool unsaved;
+    bool unsaved, twice;
     void Remember(Engine e)
     {
-        if (!dirty && up - keptAt < 10) return; keptAt = up; dirty = false; lastGood = new JsonObject { ["at"] = host.UtcNow.ToString("o", CultureInfo.InvariantCulture), ["time"] = e.Time, ["live"] = live, ["beat"] = beat, ["engine"] = e.Save() };
+        // What a person did is saved at once, and again a turn later, so that both copies know it.
+        if (!dirty && !twice && up - keptAt < 10) return; keptAt = up; twice = dirty; dirty = false; lastGood = new JsonObject { ["at"] = host.UtcNow.ToString("o", CultureInfo.InvariantCulture), ["time"] = e.Time, ["live"] = live, ["beat"] = beat, ["engine"] = e.Save() };
         try { host.Keep(lastGood.ToJsonString()); unsaved = false; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { unsaved = true; e.SystemAlarm("sys.store", true); if (kept != x.Message) host.Note("What the rules must remember couldn't be saved: " + x.Message, true); kept = x.Message; }
     }
 
@@ -181,7 +190,7 @@ public sealed class RuleHost : IPlant
     }
     // These come back from the controller, so the rules don't write them.
     static bool Mine(string key) => key is not (PointMap.Sys.Safe or PointMap.Sys.ControllerClock or PointMap.Sys.Order or PointMap.Sys.Fault);
-    double? OwnValue(string key) => key switch { PointMap.Sys.Beat => State == RuleState.Running ? beat : null, PointMap.Sys.State => (int)State, PointMap.Sys.Clock => engine?.Time, PointMap.Sys.Live => live ? 1 : 0, _ => null };
+    double? OwnValue(string key) => key switch { PointMap.Sys.Beat => State == RuleState.Running ? beat : null, PointMap.Sys.State => (int)State, PointMap.Sys.Clock => engine?.Time, PointMap.Sys.Live => live ? 1 : 0, PointMap.Sys.Speed => set.Speed, _ => null };
 
     void Tell(AlarmLine line, bool started)
     {
@@ -203,16 +212,14 @@ public sealed class RuleHost : IPlant
             else if (engine == null) no = "The rules aren't running. " + Reason;
             else if (p.Key == PointMap.Sys.Live) { live = value != 0; no = null; what = live ? "machines may be switched" : "watching only"; }
             else if (Acts.Decode(p.Key, value, engine) is not { } act) no = "That can't be ordered.";
-            else { var line = act.What == Do.Accept ? engine.Alarms.Find(a => a.Key == act.On) : null; what = Acts.Say(act, engine, p); no = engine.Operate(act, who); if (no == null && line is { EventId: > 0 } seen) host.Seen(seen.EventId, userId); }
+            else { var line = act.What == Do.Accept ? engine.Alarms.Find(a => a.Key == act.On) : null; what = Acts.Say(act, engine, p); no = engine.Operate(act, who); if (no == null) { if (line is { EventId: > 0 } seen) host.Seen(seen.EventId, userId); dirty = true; Remember(engine); Remember(engine); } }
             dirty = true; host.Record(new(ch, no == null ? $"{who}: {what}" : $"Refused for {who}, {p.Name}: {no}", no == null ? 4 : 3, false, value, userId, commandId, no != null)); return no;
         }
     }
     public bool Owns(int ch) => byChannel.ContainsKey(ch);
     /// <summary>Saves and lets go. Without a heartbeat, the controller takes its machines to their safe side.</summary>
-    public void Stop() { lock (gate) { if (engine != null) { dirty = true; Remember(engine); } if (State == RuleState.Running) State = RuleState.Stopped; Show(); } }
+    public void Stop() { lock (gate) { if (engine != null) { dirty = true; Remember(engine); Remember(engine); } if (State == RuleState.Running) State = RuleState.Stopped; Show(); } }
 }
-
-static class Chain { public static T Also<T>(this T it, Action<T> act) { act(it); return it; } }
 
 /// <summary>What a person does, as a command on a channel, and back.</summary>
 public static class Acts

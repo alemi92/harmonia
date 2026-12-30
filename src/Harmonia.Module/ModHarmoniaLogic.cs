@@ -31,8 +31,8 @@ public class ModHarmoniaLogic(IServerContext context) : ModuleLogic(context), IH
             var set = XDocument.Parse(Storage.ReadText(DataCategory.Config, Code + ".xml")).Root ?? throw new ScadaException("ModHarmonia.xml is empty."); string Get(string k) => set.Element(k)?.Value.Trim() ?? "";
             double Num(string k, double d) => double.TryParse(Get(k), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : d;
             user = (int)Num("User", 0); var text = Storage.ReadText(DataCategory.View, Get("Diagram")); var cat = Catalog.Load(); var doc = Diagram.Read(text, cat); var points = doc.Points.Build(doc, cat);
-            beat = points.First(p => p.Key == PointMap.Sys.Beat).Channel; var practice = Get("Practice") == "true"; var local = TimeZoneInfo.ConvertTimeFromUtc(UtcNow, TimeZoneInfo.Local);
-            rules = new RuleHost(doc, cat, this, new() { Speed = practice ? Math.Clamp(Num("Speed", 1), 0.1, 200) : 1, Practice = practice, Live = Get("Live") == "true", Clock = practice ? Num("Clock", 0) : (local - new DateTime(2000, 1, 1)).TotalSeconds }, Mismatch(points, text, Get("Hash")));
+            beat = points.First(p => p.Key == PointMap.Sys.Beat).Channel; var practice = Get("Practice") == "true";
+            rules = new RuleHost(doc, cat, this, new() { Speed = practice ? Math.Clamp(Num("Speed", 1), 0.1, 200) : 1, Practice = practice, Live = Get("Live") == "true", Clock = Num("Clock", 0) }, Mismatch(points, text, Get("Hash")));
             clock.Start(); Note($"Rules of \"{doc.Name}\": {doc.Nodes.Count} parts, {points.Count} channels. {(rules.State == RuleState.Running ? rules.Live ? "They may switch machines." : "They only watch until a person says otherwise." : "")}", false);
         }
         catch (Exception e) { rules = null; Log.WriteError(e, "ModHarmonia: the rules can't start. No machine is switched, and the controller goes to its safe state"); }
@@ -66,7 +66,7 @@ public class ModHarmoniaLogic(IServerContext context) : ModuleLogic(context), IH
     string NameOf(int id) => ServerContext.ConfigDatabase.UserTable.GetItem(id)?.Name is { Length: > 0 } n ? n : "User " + id;
 
     // What RuleHost needs from the server.
-    public DateTime UtcNow => DateTime.UtcNow;
+    public DateTime UtcNow => DateTime.UtcNow; public DateTime Local => DateTime.Now;
     public double? Read(int channel) => ServerContext.GetCurrentData(channel) is var d && Status.Live(d.Stat) && double.IsFinite(d.Val) ? d.Val : null;
     public string? Order(int channel, double value)
     {
