@@ -1,108 +1,136 @@
-# Harmonia canvas
+# Harmonia
 
-Screens and rules for small plants, on top of Rapid SCADA.
+Screens and rules for small plants, on top of [Rapid SCADA](https://github.com/RapidScada/scada-v6). You draw a plant by dragging nodes and wires. Rapid SCADA's server runs what you drew.
 
-> **Not ready for a real plant yet.** The rules now move into Rapid SCADA's own server, so this page is changing. Until the list "What has been tested" says otherwise, use it with simulated plants only.
+> **Not ready for a real plant yet.** No real controller and no real machine has ever been connected to it. [What is tested, and what isn't](docs/WHAT-IS-TESTED.md) says exactly how far it is.
 
-There are two views of the same plant:
+Three examples of use come with it: water, power and a gold leach tank. They are two diagrams and nothing more. Another plant means drawing another diagram, not writing another program.
 
-- **Plant** shows the equipment: pumps, valves, tanks, pipes, gauges and alarms.
-- **Rules** shows what makes it run, as boxes and wires, the way Grasshopper does it.
+![The water and power example, with simulated readings](docs/plant-water-power-light.svg)
 
-In Rules:
+## Start it
 
-- A **reading** is one Rapid SCADA channel, or a test that the operator does by hand.
-- A **rule** turns readings into on or off: limits, on and off levels, dosing in pulses, "all of these", and so on.
-- A **screen** shows things: plots, a tank picture, or an operator screen that opens in a window of its own.
-- An **action** asks Rapid SCADA to switch a machine, or raises an alarm.
+You need Git and the .NET 10 SDK.
 
-Two diagrams come with it: a solar and water plant, and a gold leach tank. They use the same parts. Moving to another plant means drawing another diagram, not writing another program.
+    git clone --recurse-submodules https://github.com/alemi92/harmonia.git
+    cd harmonia
+    dotnet run --project src/Harmonia.Start
 
-## Run it
+That last line is the whole start. The first time it also builds Rapid SCADA from its own source, so it takes longer. Then it:
 
-You need the .NET 10 SDK.
+1. makes a Rapid SCADA project from the diagram, channel numbers included;
+2. starts Rapid SCADA's server, its link to the controller, and a **pretend** controller with a simulated solar and water plant behind it;
+3. opens the window;
+4. keeps watching, starts again what stops or hangs, and says so.
 
-    dotnet run --project src/Harmonia.Desktop
+Nothing real is connected. Press **Rapid SCADA** in the window to sign in. The names and passwords are made on your computer the first time. They are in `site/water-power/passwords.txt`.
 
-It opens with simulated readings. Nothing is connected to a real plant.
+Then try a morning at the plant: type the two water tests, press **Start**, and watch the pump. Pick something under **Try a fault**. Close the window: the plant goes on without it. Press Ctrl+C in the console to stop everything.
 
-    dotnet run --project tests/Harmonia.Checks
-
-This runs the checks and needs no packages.
-
-    dotnet build tests/Harmonia.WindowTest
-    bash tests/window/use.sh tests/Harmonia.WindowTest/bin/Debug/net10.0/Harmonia.WindowTest out
-
-This opens the window on a virtual screen and uses it like a person would. It puts pictures and a list of what went wrong in `out`. It needs Linux with `xvfb`, `openbox`, `xdotool` and `imagemagick`.
-
-If Harmonia has an error that nobody foresaw, it stays open, says so in a red line, stops switching machines, and writes the details to `Harmonia/errors.txt` in your local application data folder.
-
-## The plant view
-
-- **Machines** show what they report, not only what was asked. A pump that was asked to run and doesn't, for 15 seconds, reads "Failed to start" and raises the most urgent alarm. Give a machine the channel that says it's running for this to work.
-- **Click anything** to see its value, its trend, and why it's on or off. The reasons are read from the wires.
-- **Alarms** have three levels, 1 the most urgent, each with its own shape, colour and number. Accept one to say you've seen it, or set it aside for an hour. It comes back by itself.
-- **Hold it off** keeps a machine off whatever the rules say. It is not a safety lock. Cut the power at the machine before anyone works on it. There is no "force on", because that would go round the rules.
-- **Arrange** lets you move equipment, pull pipes between blue dots, and add symbols. Pipes follow what you move.
-- **Look** is in colour, or calm grey, where colour is kept for trouble.
-
-The ideas of clear equipment states, alarms you can accept or set aside, and the calm look come from Ignition's documentation. The drawings and the code are our own.
-
-## Your own equipment
-
-Press **Define new equipment**. Give it a name, a look, up to five readings and up to three switches. It becomes a box in Rules and a symbol in Plant, and it is saved inside the diagram file. Then set its channel numbers on its box. In simulation its readings show the "pretend value" you type, because the simulated plant doesn't know your equipment.
-
-This covers new equipment. A new kind of rule still needs code: see "Add a new kind of part" below.
-
-## Connect it to Rapid SCADA
-
-1. Put Rapid SCADA's source beside the code. Only its client library is used.
-
-       git clone --depth 1 https://github.com/RapidScada/scada-v6 external/scada-v6
-
-2. Run the app again. A **Rapid SCADA** button appears in the toolbar.
-3. Give each Reading and Command the channel number it has in your Rapid SCADA project, then connect.
-
-It starts by watching. It switches nothing until you tick **Let this diagram switch machines**. **Don't use this first link with real machines:** Rapid SCADA keeps the last value of a dead sensor and marks it "Unreliable", and this link still takes such a value as good. The server module that replaces it does not.
-
-## What must not live here
-
-This app is a window on the plant. If the computer sleeps or the network drops, its rules stop. So any rule that protects people, water or machines has to run on the controller beside the plant as well. In the plan that is the Rust box and the Arduino Opta. The diagram file is plain text (JSON), so the same rules can be read there later.
-
-For a leach tank this matters more. Cyanide can release a deadly gas when the pH drops, so the gas detector, the emergency stop and the pH rule for air stay wired and independent of this app.
-
-## History
-
-Rapid SCADA keeps the history. When you connect, each plot asks it for the stretch it shows, and opens with those past readings in place. Up to three days come from the minute archive, or the hourly one if that is empty. Longer plots use the hourly archive.
-
-- Two missed points in a row show as a hole in the line, so a gap is never drawn as if nothing happened. If your archive stores a value only when it changes, a quiet stretch will show as a hole too. Have it store on a period as well.
-- Only channels have a past. What a rule decided shows from the moment you connect. To see when a machine really ran, plot the channel it reports on.
-- Rapid SCADA keeps a year unless you set it otherwise.
-
-## Add a new kind of part
-
-1. Describe it in `shared/catalog.json`: its name, inputs, outputs and settings. The panel builds itself from this.
-2. Say what it does, in `Engine.Run` (C#) and `Engine.eval` (web preview).
-3. Say what it shows, in `Scene.Box` (C#) and `Scene.box` (web preview). A new symbol goes in `PlantView.Symbol` and `web/plant.js`.
-4. Run `node web/expected.js`, then the checks. They fail if C# and the preview disagree.
-
-## What has been tested
-
-| Part | Tested how |
+| To | Type |
 |---|---|
-| Rules, files, wiring, pointer (`Harmonia.Canvas`) | Built and run. 240,000 steps of random faults, with machines held off at random, never broke the safety rules listed in the checks. |
-| Plant view, alarms, own equipment (`PlantView`, `Engine`) | Built and run, without a window. |
-| History | Tested with a stand-in that answers late and has a hole in it. **Never run against a real archive.** |
-| C# against the web preview | Same answers on eight runs, with faults, to within a billionth, and the same equipment states, pipes, alarms and reasons. |
-| Window (`Harmonia.Desktop`) | Built, opened and closed on Ubuntu 24.04 and Windows Server 2025 by GitHub, on every change (`.github/workflows/window.yml`). On Ubuntu it is also used with a real mouse and keyboard: `tests/Harmonia.WindowTest` drags, wires, types, tries a fault, accepts its alarm, saves and closes. **Never used by a person at a real plant.** |
-| Rapid SCADA link (`Harmonia.RapidScada`) | Type-checked against Rapid SCADA's source (29 October 2026). **Never run against a server.** |
-| Web preview | 44 checks in a stand-in for a browser. |
-| The two simulated plants | Rough models with made-up numbers. They test the rules, not the plants. |
+| run the leach tank | `dotnet run --project src/Harmonia.Start -- leach-tank` |
+| run it twenty times faster | `dotnet run --project src/Harmonia.Start -- --speed 20` |
+| run your own diagram | `dotnet run --project src/Harmonia.Start -- my-plant.json` |
+| only check a diagram | `dotnet run --project src/Harmonia.Start -- check my-plant.json` |
+| only make the Rapid SCADA project | `dotnet run --project src/Harmonia.Start -- project my-plant.json folder` |
+| see every option | `dotnet run --project src/Harmonia.Start -- --help` |
 
-## The leach tank diagram
+## What runs where
 
-The dosing, air and cyanide limits are examples to try the rules with, not advice for a real tank. Its readings are simulated too, so a real tank first needs its controller joined to Rapid SCADA, for example over Modbus or MQTT.
+    window  <-->  Rapid SCADA's server  <-->  Rapid SCADA's link  <-->  controller  <-->  machines
+    (looks,       (rules, alarms, users,      (Modbus TCP)              (its own safe
+     asks)         history, events)                                      state, always)
+
+- **The rules run inside Rapid SCADA's server**, as a module of it (`ModHarmonia`). They go on with every window closed.
+- **The window only shows and asks.** Every reading, alarm, past value and event in it comes from the server. Every press goes to the server, which checks who asks and whether they may.
+- **The controller has the last word.** It takes every machine to its safe side by itself when the heartbeat from the rules stops.
+
+## When something fails
+
+Any part can fail. What it must never do is fail without a word, or leave a machine running that shouldn't.
+
+- **A sensor dies:** its reading becomes "no signal", never the last good value. Every rule that needs it goes to its safe side, and an alarm says which one.
+- **The link, the server or its computer stops:** the controller hears no heartbeat, and takes every machine to its safe side within about 15 seconds. You choose that side for each machine. The homes' power stays on, for example, and the river pump stops.
+- **A machine doesn't do as it was told:** an alarm says so. If it stays on its unsafe side, the rules hold back the heartbeat, so that the controller stops it.
+- **Everything comes back:** what a person held off stays off. Nothing that a person has to start starts by itself.
+- **The window loses the server:** it shows no value at all and says NO CONTACT. It never shows an old value as if it were live.
+
+A program that has stopped can't say so itself. So the starter watches from outside, and can send a message:
+
+    dotnet run --project src/Harmonia.Start -- --tell "command that sends a text"
+
+The message is in the variable `HARMONIA_MESSAGE`. If the command fails, the console says NOBODY WAS TOLD, and it tries again. If the whole computer goes dark, only another computer can tell you. Run the watcher there too:
+
+    dotnet run --project src/Harmonia.Start -- watch app.xml site.json --host 192.168.1.10 --tell "…"
+
+Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` holds a password, so treat it like one.
+
+## Draw your own plant
+
+**Plant** shows the equipment. **Rules** shows what makes it run, as boxes and wires, the way Grasshopper does it.
+
+- A **reading** is a sensor, or a test that a person does by hand.
+- A **rule** turns readings into on or off: limits, on and off levels, dosing in pulses, "all of these", and so on.
+- A **screen** shows things: plots, a tank, or an operator screen that opens in a window of its own.
+- An **action** switches a machine or raises an alarm.
+
+**A new node, by wiring:** hold Shift, click several boxes, and press **Make one part of these**. They become one node with a name of its own under **My parts**. Use it as often as you like, also inside other parts.
+
+**New equipment:** press **Define new equipment**. Give it a name, a look, up to five readings and up to three switches. It appears in both views.
+
+**It checks the wiring before it runs.** With nothing picked, the panel lists what must change ("Fix before it can run a real plant") and what's worth knowing. A diagram where a dead sensor or a late test could switch a machine to its unsafe side is refused, with the reason in words.
+
+**To put a changed diagram to work,** sign in on the site's own computer as `admin` and press **Put it to work**. The machines go to their safe side for some seconds while it changes over. If the new diagram can't run, the one before it comes back. Earlier ones are kept in the site's folder under `earlier`.
+
+You never type channel numbers. Every part gets one by itself and keeps it, so its history stays its own.
+
+## Connect a real controller
+
+Read [what is tested](docs/WHAT-IS-TESTED.md) first. This has only been run with a pretend controller.
+
+1. Make the project: `dotnet run --project src/Harmonia.Start -- project my-plant.json folder`. It holds `Controller.md`, a sheet with every register and coil, and the six duties of the controller.
+2. Program the controller to do what that sheet says. The heartbeat and the safe side of each machine come first.
+3. Start: `dotnet run --project src/Harmonia.Start -- my-plant.json --controller 192.168.1.20`
+
+**It only watches at first.** It switches nothing until someone signs in as `admin` and turns on **Rules may switch machines**.
+
+**Anything that protects people has to work without this software.** Emergency stops, gas detectors, fuses and level switches stay wired, and the rules that can't wait stay in the controller's own program. For a leach tank that means the cyanide detector and the pH rule for air. *Hold it off* on the screen is not a safety lock: cut the power at the machine before anyone works on it.
+
+**Keep it on a network of its own.** Modbus has no passwords at all, and Rapid SCADA protects the password at sign-in but not the rest of what it sends. Never open its ports to the internet.
+
+**To start it with the computer** on Linux, use [`harmonia.service`](src/Harmonia.Start/harmonia.service). The steps are at its top. The service manager starts it again when it stops or hangs.
+
+## The site's folder
+
+Everything about one site is in `site/<name>`, or in the folder that you give with `--site`. Git ignores `site`, because it holds passwords.
+
+| File | What it is |
+|---|---|
+| `passwords.txt`, `keys.json`, `app.xml` | names, passwords and keys. On Linux only you can read them; on Windows, whoever can open the folder can |
+| `status.json`, `watch.log` | how it is now, and what went wrong and when |
+| `project/` | the Rapid SCADA project, with `Controller.md` |
+| `earlier/` | diagrams that ran before |
+| `ScadaServer/`, `ScadaComm/`, `Archive/` | Rapid SCADA's own programs, logs and history |
+
+## The code
+
+| Folder | What it does |
+|---|---|
+| `src/Harmonia.Canvas` | diagrams, rules, alarms, safety checks and drawing. It knows nothing of Rapid SCADA or of windows |
+| `src/Harmonia.Module` | the module that runs those rules inside Rapid SCADA's server |
+| `src/Harmonia.Project` | makes a Rapid SCADA project from a diagram |
+| `src/Harmonia.RapidScada` | what the window and the watcher use to talk to the server |
+| `src/Harmonia.Desktop` | the window, in Avalonia |
+| `src/Harmonia.Start`, `src/Harmonia.Service` | the one command, and Rapid SCADA's programs as it runs them |
+| `src/Harmonia.Controller` | the pretend controller |
+| `src/RapidScada` | builds Rapid SCADA from its own source, unchanged |
+| `web` | a preview for the browser, with simulated plants only |
+
+**Run the checks** with `dotnet run --project tests/Harmonia.Checks`. Break real servers on purpose with `dotnet run --project tests/Harmonia.Live`, which takes about five minutes. See whether the checks notice a spoiled safety rule with `python3 tests/spoil.py`. GitHub runs all of it on every change except the full disk, and uses the window with a real mouse.
+
+**A new kind of rule** that can't be wired from the others needs code: describe it in `shared/catalog.json`, say what it does in `Engine.Run` and `web/engine.js`, and what it shows in `Scene.Box` and `web/scene.js`. Run `node web/expected.js`, then the checks. They fail when the two disagree.
 
 ## Licences
 
-Avalonia is MIT and Rapid SCADA is Apache 2.0. Neither is copied into this folder.
+Rapid SCADA is © Rapid Software LLC, Apache License 2.0. It is a pointer to their repository at a fixed version, not a copy. Avalonia is MIT and comes from nuget.org. The ideas of clear equipment states, alarms to accept or set aside, and the calm look come from Ignition's documentation. The drawings are our own.

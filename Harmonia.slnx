@@ -1,5 +1,17 @@
 <Solution>
-  <Project Path="src/Harmonia.Canvas/Harmonia.Canvas.csproj" />
-  <Project Path="src/Harmonia.Desktop/Harmonia.Desktop.csproj" />
-  <Project Path="tests/Harmonia.Checks/Harmonia.Checks.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/Harmonia.Canvas/Harmonia.Canvas.csproj" />
+    <Project Path="src/Harmonia.Controller/Harmonia.Controller.csproj" />
+    <Project Path="src/Harmonia.Desktop/Harmonia.Desktop.csproj" />
+    <Project Path="src/Harmonia.Module/ModHarmonia.Logic.csproj" />
+    <Project Path="src/Harmonia.Project/Harmonia.Project.csproj" />
+    <Project Path="src/Harmonia.RapidScada/Harmonia.RapidScada.csproj" />
+    <Project Path="src/Harmonia.Service/Harmonia.Service.csproj" />
+    <Project Path="src/Harmonia.Start/Harmonia.Start.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Harmonia.Checks/Harmonia.Checks.csproj" />
+    <Project Path="tests/Harmonia.Live/Harmonia.Live.csproj" />
+    <Project Path="tests/Harmonia.WindowTest/Harmonia.WindowTest.csproj" />
+  </Folder>
 </Solution>
