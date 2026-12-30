@@ -27,8 +27,9 @@ ExecStart=/usr/bin/dotnet /opt/harmonia/Harmonia.Start.dll --site /var/lib/harmo
 Restart=always
 RestartSec=5
 NotifyAccess=main
-# No sign of life for three minutes means that it hangs.
+# No sign of life for three minutes means that it hangs. Then it is stopped by force at once: asked politely, a program that hung goes on for another minute and a half.
 WatchdogSec=180
+WatchdogSignal=SIGKILL
 
 [Install]
 WantedBy=multi-user.target

@@ -53,7 +53,7 @@ On Windows it is opened and closed, and the one command starts a pretend plant o
 - **Days and months.** The longest run on a real server is about five minutes. The 67 hours above are with a stand-in for it.
 - **The power going out for real,** and what that does to a cheap memory card. Only its results are tried: killed programs and half-written files.
 - **A small computer at a site,** such as a Raspberry Pi, and heat, dust and bad mains.
-- **Two computers.** The window and the watcher have only talked to a server on the same one.
+- **Two computers.** The window and the watcher have only talked to a server on the same one, the watcher also by its network address.
 - **A real text message.** The command that sends one is tried with a stand-in.
 - **Rapid SCADA's own Administrator and web pages** with the project that Harmonia makes. The server takes it; those two have never opened it.
 - **An attack.** Nobody outside has looked for ways in. Keep it on a network of its own.
