@@ -18,12 +18,12 @@ ok     Clicking homes shows it in the panel
 ok     No words are cut off: panel for homes
 ok     Back to alarms clears the choice
 --- Movement
-ok     The running plant moves: 15 pictures a second, 24 % of a core
-ok     With less movement nothing turns or flows: 15 pictures a second, 14 % of a core
-ok     Behind the rules view nothing is painted: 0 pictures a second, 33 % of a core
-WRONG  On pause it stands still, to the last dot: 15 pictures a second, 1 % of a core, 0 of 4800000 differ
-ok     On one processor core it still moves, and a click still counts at once: 15 pictures a second, 16 % of a core, a click took 0.4 s with the mouse's own way there
-::notice::Movement: full 15 pictures a second, 24 % of a core; less 15 pictures a second, 14 % of a core; on pause 15 pictures a second, 1 % of a core; rules view 0 pictures a second, 33 % of a core
+ok     The running plant moves: 15 pictures a second, 21 % of a core
+ok     With less movement nothing turns or flows: 2 pictures a second, 3 % of a core
+ok     Behind the rules view nothing is painted: 0 pictures a second, 38 % of a core
+ok     On pause it stands still, to the last dot: 0 pictures a second, 1 % of a core, 0 of 4800000 differ
+ok     On one processor core it still moves, and a click still counts at once: 15 pictures a second, 19 % of a core, a click took 0.4 s with the mouse's own way there
+::notice::Movement: left to itself 15 pictures a second, 21 % of a core; at 60 66 pictures a second, 82 % of a core; at 30 35 pictures a second, 45 % of a core; at 20 30 pictures a second, 38 % of a core; at 12 15 pictures a second, 20 % of a core; less movement 2 pictures a second, 3 % of a core; rules view 0 pictures a second, 38 % of a core; on pause 0 pictures a second, 1 % of a core; at 240 times the speed 15 pictures a second, 20 % of a core; on one core 15 pictures a second, 19 % of a core
 --- Rules view, water and power
 ok     The rules view opens
 ok     No words are cut off: rules view
@@ -71,7 +71,14 @@ ok     One Undo takes it away again
 --- Operator screen in a window of its own
 ok     Alt+F4 closes that window alone
 --- The river pump won't start
-WRONG  The river pump won't start: The rules never asked for the pump.
+ok     The most urgent alarm comes up: 1 River pump failed to start
+ok     No words are cut off: alarm list
+ok     Clicking the pump says what's wrong: Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Movement / As the computer is set / Rapid SCADA / Day 2, 10:33. Simulated readings, no plant is connected. / 10:33  Alarm: River pump failed to start / River pump / Failed to start / Stop the plant / Hold it off / Show its rules / Back to alarms / The rules ask for on. It reports off. / 1  River pump failed to start / 10:33 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 79 %, on below 85, off above 98
+ok     No words are cut off: panel for the failed pump
+ok     Accept marks the alarm as seen
+ok     An alarm can be set aside
+ok     It can be brought back
+ok     The alarm ends when the pump runs
 --- Hold a machine off
 ok     It says that it's held, and that this is no safety lock
 ok     A press counts, even when the plant changes while the button is down
@@ -90,11 +97,13 @@ ok     Undo twice puts it all back
 ok     No words are cut off: plant view, Leach tank
 --- Save, and open it again
 
-(Harmonia.WindowTest:5941): dbind-WARNING **: 03:46:13.571: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(Harmonia.WindowTest:6072): dbind-WARNING **: 03:58:26.520: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 ok     Save as writes the file, and says so: Saved harmonia-saved.json.
 ok     The file holds the diagram
 ok     No half-written file is left behind
 ok     After saving it leaves without asking
+
+(Harmonia.WindowTest:6072): Gtk-CRITICAL **: 03:58:34.149: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
 ok     Open brings it back: the dialog was "Open a diagram", and now "Harmonia canvas" is in front
 ok     Where it may not write, it says that nothing was saved: The diagram wasn't saved: Access to the path '/usr/harmonia-saved.json.saving' is denied. "Harmonia canvas" is in front
 --- Leave with unsaved changes
@@ -113,7 +122,7 @@ ok     No words are cut off: a live site
 ok     A beacon that rings with nothing in the list is spoken of
 --- A morning at a live site
 ok     The first hand test is taken by the server: Done. Cloudiness by hand.
-ok     And the second: Done. Chlorine by hand.
+ok     And the second: Sent. Waiting for the plant's answer.
 ok     Start reaches the pump, and it reports that it runs: Done. Operator start.
 ok     No words are cut off: the panel of a live pump
 ok     Holding it off stops it: Done. River pump.
@@ -121,18 +130,18 @@ ok     Letting go starts it again: Done. River pump.
 ok     An operator can't decide whether the rules switch machines
 --- Trouble at a live site
 ok     Leaving goes back to the simulation
-ok     The pump's alarm comes from the server: 11:07  admin: tries a fault on the pretend plant     11:05  River pump: asked to go on     11:05  operator: let go of River pump
-ok     The alarm says in the same words as the plant view what is wrong: 11:07  admin: tries a fault on the pretend plant     11:05  River pump: asked to go on     11:05  operator: let go of River pump
+ok     The pump's alarm comes from the server: 10:14  admin: tries a fault on the pretend plant     10:11  River pump: asked to go on     10:11  operator: let go of River pump
+ok     The alarm says in the same words as the plant view what is wrong: 10:14  admin: tries a fault on the pretend plant     10:11  River pump: asked to go on     10:11  operator: let go of River pump
 ok     No words are cut off: a live alarm
-ok     Accepting it is taken by the server: Done. River pump failed to start.
+ok     Accepting it is taken by the server: Sent. Waiting for the plant's answer.
 --- Drag a new node in, and put it to work
 ok     A new node is wired to the tank: The pretend plant has no fault now.
 ok     It says that the plant doesn't run this yet
 ok     No words are cut off: a changed live site
 ok     No words are cut off: the question before it goes to work
-ok     It goes to work, and the new node shows what the server works out: Another diagram runs at the plant now. This is it. / Day 1, 11:15. Live from Rapid SCADA, signed in as admin.
+ok     It goes to work, and the new node shows what the server works out: Another diagram runs at the plant now. This is it. / Day 1, 10:21. Live from Rapid SCADA, signed in as admin.
 --- The server falls while a person types
-ok     No old value stays on the screen, and it says that there is no contact: Day 1, 11:15. NO CONTACT since 03:47:33. Client is not logged in. Try again later.
+ok     No old value stays on the screen, and it says that there is no contact: Day 1, 10:21. NO CONTACT since 03:59:46. Client is not logged in. Try again later.
 ok     And nothing on the plant view moves any more
 ok     What the person was typing is still there: 0.3
 ok     The server comes back by itself, and so do the readings
@@ -147,5 +156,4 @@ ok     No words are cut off: the error line
 ok     It still works after that
 --- Close the window
 ok     The program ends by itself with no error code: code 0
-::notice::114 of 116 checks were right.
-::error::On pause it stands still, to the last dot: 15 pictures a second, 1 %25 of a core, 0 of 4800000 differ%0AThe river pump won't start: The rules never asked for the pump.
+::notice::123 of 123 checks were right.
