@@ -81,7 +81,7 @@ jobs:
         run: bash tests/window/film.sh tests/Harmonia.WindowTest/bin/Release/net10.0/Harmonia.WindowTest out
       - name: Measure what the moving plant costs the processor
         run: |
-          bash tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "plant view"
+          MINUTES=6 bash tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "plant view"
           bash tests/window/cost.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia "plant view, kept on one core" 0
       - name: Measure the window from before the movement, on the same computer
         run: |
