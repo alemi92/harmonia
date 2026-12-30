@@ -1,0 +1,79 @@
+# Builds the Harmonia window, runs the checks, then opens the window and uses it like a person would.
+# It only reads the repository, uses no secrets, and keeps its pictures and logs with the run.
+name: Window
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: window-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  linux:
+    name: Open and use it (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install a virtual screen, a window manager and a mouse
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb openbox xdotool imagemagick x11-utils libice6 libsm6 libfontconfig1
+      - name: Build the window
+        run: dotnet build src/Harmonia.Desktop -c Release
+      - name: Run the checks
+        run: dotnet run --project tests/Harmonia.Checks -c Release
+      - name: Open the program by itself
+        run: bash tests/window/open.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia out
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-ubuntu
+          path: out
+          if-no-files-found: error
+          retention-days: 30
+
+  windows:
+    name: Build and open it (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the window
+        run: dotnet build src/Harmonia.Desktop -c Release
+      - name: Run the checks
+        run: dotnet run --project tests/Harmonia.Checks -c Release
+      - name: Open the program by itself
+        shell: pwsh
+        run: ./tests/window/open.ps1 src/Harmonia.Desktop/bin/Release/net10.0/Harmonia.exe out
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: window-windows
+          path: out
+          if-no-files-found: error
+          retention-days: 30
