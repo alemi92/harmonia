@@ -59,10 +59,11 @@ ok	An alarm can be set aside
 ok	It can be brought back	
 ok	The alarm ends when the pump runs	
 ok	It says that it's held, and that this is no safety lock	
-WRONG	Hold a machine off	"Let the rules run it" can't be clicked: ScrollContentPresenter is in front of it.
+ok	A press counts, even when the plant changes while the button is down	
+ok	The panel is made afresh after that	
 ok	Equipment moves	
 ok	No words are cut off: setting up a symbol	
-ok	A pipe can be pulled between two blue dots	10:41  Held off by hand: Homes line     10:40  Cleared: River pump     10:40  Set aside for 1 h: River pump failed to start
+ok	A pipe can be pulled between two blue dots	10:41  Let go of Homes line     10:41  Held off by hand: Homes line     10:41  Let go of Homes line
 ok	No words are cut off: setting up a pipe	
 ok	Undo twice puts it all back	
 ok	No words are cut off: plant view, Leach tank	
@@ -84,7 +85,7 @@ ok	The right one opens the site	Rapid SCADA
 ok	Readings come from the server	
 ok	No words are cut off: a live site	
 ok	A beacon that rings with nothing in the list is spoken of	
-ok	The first hand test is taken by the server	Done. Cloudiness by hand.
+ok	The first hand test is taken by the server	Sent. Waiting for the plant's answer.
 ok	And the second	Done. Chlorine by hand.
 ok	Start reaches the pump, and it reports that it runs	Done. Operator start.
 ok	No words are cut off: the panel of a live pump	
@@ -92,16 +93,16 @@ ok	Holding it off stops it	Done. River pump.
 ok	Letting go starts it again	Done. River pump.
 ok	An operator can't decide whether the rules switch machines	
 ok	Leaving goes back to the simulation	
-ok	The pump's alarm comes from the server	09:45  River pump failed to start     09:42  Shops line: asked to go on     09:41  admin: tries a fault on the pretend plant
-ok	The alarm says in the same words as the plant view what is wrong	09:45  River pump failed to start     09:42  Shops line: asked to go on     09:41  admin: tries a fault on the pretend plant
+ok	The pump's alarm comes from the server	09:45  River pump failed to start     09:41  admin: tries a fault on the pretend plant     09:41  Shops line: asked to go on
+ok	The alarm says in the same words as the plant view what is wrong	09:45  River pump failed to start     09:41  admin: tries a fault on the pretend plant     09:41  Shops line: asked to go on
 ok	No words are cut off: a live alarm	
 ok	Accepting it is taken by the server	Done. River pump failed to start.
 ok	A new node is wired to the tank	The pretend plant has no fault now.
 ok	It says that the plant doesn't run this yet	
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
-ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 09:48. Live from Rapid SCADA, signed in as admin.
-ok	No old value stays on the screen, and it says that there is no contact	Day 1, 09:49. NO CONTACT since 01:11:32. Client is not logged in. Try again later.
+ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 09:49. Live from Rapid SCADA, signed in as admin.
+WRONG	No old value stays on the screen, and it says that there is no contact	Day 1, 09:56. Live from Rapid SCADA, signed in as admin.
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	
 ok	No words are cut off: plant view on a small screen	
