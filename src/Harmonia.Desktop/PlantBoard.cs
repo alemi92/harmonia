@@ -21,7 +21,8 @@ public class PlantBoard : Board
     public Func<bool> Less { get; set; } = () => false;
     Stage? stage; Layer? back; readonly BitmapCache cache = new(); readonly Dictionary<PlantPipe, Layer> pipes = []; readonly Dictionary<PlantItem, (Layer Live, Layer Words, Layer Marks)> items = []; readonly List<object> shown = [];
     static double Now => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
-    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked, fresh; internal long Pictures { get; private set; } /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
+    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked, fresh; internal long Pictures { get; private set; }
+    /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
     internal int? Fixed; internal int Rate => Fixed ?? governor.Rate; internal Stage? Stage => stage;
     PlantItem? held; string from = "";
 
@@ -51,7 +52,8 @@ public class PlantBoard : Board
         fresh = false; if (View is not { } v || stage is not { } s || !IsEffectivelyVisible) return; if (!Same()) Lay(); painted = Now; s.Motion.Less = Less(); s.Look(painted, Running(), readings, Colours); if (s.Back || s.Pipes.Count + s.Live.Count + s.Words.Count + s.Marks.Count > 0) Pictures++;
         if (s.Back) back!.InvalidateVisual(); foreach (var p in s.Pipes) pipes[p].InvalidateVisual(); foreach (var i in s.Live) items[i].Live.InvalidateVisual(); foreach (var i in s.Words) items[i].Words.InvalidateVisual(); foreach (var i in s.Marks) items[i].Marks.InvalidateVisual();
         if (s.Busy) Next();
-        if (painted - heeded < 2000) return; var now = Environment.CpuUsage.TotalTime; if (heeded > 0) governor.Heed((now - used).TotalMilliseconds / (painted - heeded), painted / 1000); (used, heeded) = (now, painted);
+        // How hard the program worked since two seconds ago. After a longer while, as behind the rules view, it would be the cost of something else.
+        if (painted - heeded < 2000) return; var now = Environment.CpuUsage.TotalTime; if (painted - heeded < 3000) governor.Heed((now - used).TotalMilliseconds / (painted - heeded), painted / 1000); (used, heeded) = (now, painted);
     }
     /// <summary>To be called when there may be new readings. While something moves they come with the next picture, so that the pictures follow each other evenly.</summary>
     public void Feed() { if (asked && Now - painted < 1000.0 / Rate - 4) fresh = true; else Look(true); }

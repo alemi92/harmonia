@@ -97,7 +97,7 @@ static class Movement
         // 7. The governor makes fewer pictures when the computer is busy, and isn't talked back into a rate that was too much.
         {
             var g = new Governor(); var seen = new List<int> { g.Rate }; double t = 0; void Say(double load, int times) { for (var k = 0; k < times; k++) { t += 2; g.Heed(load, t); if (seen[^1] != g.Rate) seen.Add(g.Rate); } }
-            Say(0.02, 6); Say(0.5, 1); Say(0.02, 60); Say(0.9, 5); Say(0.02, 100); ok("the picture rate gives way to the computer: " + string.Join(", ", seen), seen.SequenceEqual([30, 60, 30, 20, 12]), "");
+            Say(0.02, 6); Say(0.5, 1); Say(0.02, 6); var once = g.Rate; Say(0.5, 2); Say(0.02, 60); Say(0.9, 5); Say(0.02, 100); ok("one hard moment doesn't slow the pictures", once == 60, once.ToString()); ok("but the picture rate gives way to a computer that stays busy: " + string.Join(", ", seen), seen.SequenceEqual([30, 60, 30, 20, 12]), "");
             Say(0.02, 400); ok("and comes back when there is room again", g.Rate == 60, g.Rate.ToString());
         }
     }

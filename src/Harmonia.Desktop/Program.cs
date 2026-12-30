@@ -31,7 +31,7 @@ static class Program
     }
     // Things that move lie far apart. So only their own places are painted again, and not everything between them.
     // Without a graphics card, Linux keeps the last picture of the window, so that the rest of it isn't copied each time.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().With(new CompositionOptions { UseRegionDirtyRectClipping = true }).With(new X11PlatformOptions { UseRetainedFramebuffer = true }).WithInterFont().LogToTrace();
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().With(new CompositionOptions { UseRegionDirtyRectClipping = true, MaxDirtyRects = 16 }).With(new X11PlatformOptions { UseRetainedFramebuffer = true }).WithInterFont().LogToTrace();
 }
 
 /// <summary>Keeps errors that nobody foresaw in a file, so that somebody can find out what happened.</summary>
