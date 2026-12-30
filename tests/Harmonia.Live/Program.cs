@@ -7,7 +7,7 @@ using Harmonia.Start;
 
 var gate = new object(); var failed = 0; var all = new Dictionary<string, Action<Action<string, bool, string>>>
 {
-    ["whole"] = Checks.Whole, ["server"] = Checks.Server, ["hang"] = Checks.Hang, ["cable"] = Checks.Line, ["sensor"] = Checks.Sensor, ["history"] = Checks.History, ["disk"] = Checks.Disk, ["swap"] = Checks.Swap, ["starter"] = Checks.Starter
+    ["whole"] = Checks.Whole, ["server"] = Checks.Server, ["hang"] = Checks.Hang, ["cable"] = Checks.Line, ["sensor"] = Checks.Sensor, ["history"] = Checks.History, ["disk"] = Checks.Disk, ["swap"] = Checks.Swap, ["starter"] = Checks.Starter, ["administrator"] = Checks.Administrator
 };
 var chosen = args.Length == 0 ? all.Keys.ToList() : [.. args]; var clock = Stopwatch.StartNew();
 Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = 12 }, name =>
@@ -21,6 +21,24 @@ static class Checks
 {
     static void Try(LiveSite s, Action<string, bool, string> ok, Action<Action<string, bool, string>> what) { var bad = false; what((n, g, w) => { bad |= !g; ok(n, g, w); }); if (bad) Console.WriteLine($"--- {s.Name} said:\n    {s.Said()}\n    alarms: {string.Join(", ", s.Mirror.Points.Where(p => p.Use == PointUse.Alarm && s.Link.Read(p.Channel) is > 0).Select(p => p.Key + "=" + s.Link.Read(p.Channel)))}"); }
 
+    // Rapid SCADA's Administrator is a Windows program. This is its own code for opening and saving a project, without its windows.
+    public static void Administrator(Action<string, bool, string> ok)
+    {
+        var cat = Catalog.Load(); var top = Path.Combine(Path.GetTempPath(), "harmonia-live", "administrator"); if (Directory.Exists(top)) Directory.Delete(top, true);
+        foreach (var file in new[] { "water-power", "leach-tank" })
+        {
+            var folder = Path.Combine(top, file); var doc = Diagram.Read(Catalog.Text(file + ".json"), cat); Site.WriteProject(folder, doc, cat, new() { Practice = false, ControllerHost = "192.168.1.20" }, SiteKeys.Fresh()); var points = doc.Points.Build(doc, cat).Count;
+            (string Why, int Channels, int Users, string All) Look()
+            {
+                var p = new Scada.Admin.Project.ScadaProject(); if (!p.Load(Directory.GetFiles(folder, "*.rsproj").Single(), out var why)) return (why, 0, 0, ""); if (!p.ConfigDatabase.Load(out why)) return (why, 0, 0, ""); if (p.Instances.Count != 1) return ($"{p.Instances.Count} instances", 0, 0, "");
+                var i = p.Instances[0]; if (!i.LoadAppConfig(out why)) return (why, 0, 0, ""); if (!i.ServerApp.Enabled || !i.CommApp.Enabled || i.ServerApp.AppConfig.ModuleCodes.Count == 0 || i.CommApp.AppConfig.Lines.Count == 0) return ("the server or the link is empty", 0, 0, "");
+                return ("", p.ConfigDatabase.CnlTable.ItemCount, p.ConfigDatabase.UserTable.ItemCount, string.Join("\n", p.ConfigDatabase.AllTables.Select(t => t.Name + " " + t.ItemCount)));
+            }
+            var first = Look(); ok($"Rapid SCADA's Administrator can open the project of {file}: {first.Channels} channels, {first.Users} users, its server and its link", first.Why == "" && first.Channels >= points && first.Users > 0, first.Why + $" {points} points");
+            var q = new Scada.Admin.Project.ScadaProject(); q.Load(Directory.GetFiles(folder, "*.rsproj").Single()); q.ConfigDatabase.Load(out _); q.Instances[0].LoadAppConfig(out _); foreach (var t in q.ConfigDatabase.AllTables) t.Modified = true;
+            var saved = q.Save(q.FileName, out var no) && q.ConfigDatabase.Save(out no) && q.Instances[0].ServerApp.SaveConfig(out no) && q.Instances[0].CommApp.SaveConfig(out no); var again = Look(); ok("  and saves it with nothing lost", saved && again == first, no + again.Why);
+        }
+    }
     public static void Whole(Action<string, bool, string> report)
     {
         using var s = new LiveSite("whole", "water-power.json", 20, false); Try(s, report, ok =>

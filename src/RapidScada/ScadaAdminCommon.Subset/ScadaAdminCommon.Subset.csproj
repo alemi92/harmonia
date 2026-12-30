@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only for the checks: the part of Rapid SCADA's Administrator that opens and saves a project. The rest of it is a Windows program. -->
+  <PropertyGroup><AssemblyName>ScadaAdminCommon.Subset</AssemblyName><ImplicitUsings>enable</ImplicitUsings><Admin>$(Scada)ScadaAdmin/ScadaAdmin/ScadaAdminCommon/</Admin></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Admin)Config/*.cs;$(Admin)Deployment/DeploymentConfig.cs;$(Admin)Deployment/DeploymentProfile.cs;$(Admin)Deployment/DownloadOptions.cs;$(Admin)Deployment/ITransferControl.cs;$(Admin)Deployment/ProgressTracker.cs;$(Admin)Deployment/UploadOptions.cs;$(Admin)Lang/AdminPhrases.cs;$(Admin)Project/*.cs;$(Admin)AdminUtils.cs" />
+    <ProjectReference Include="../ScadaCommon/ScadaCommon.csproj" /><ProjectReference Include="../ScadaCommon.Log/ScadaCommon.Log.csproj" /><ProjectReference Include="../ScadaServerCommon/ScadaServerCommon.csproj" /><ProjectReference Include="../ScadaCommCommon/ScadaCommCommon.csproj" /><ProjectReference Include="../ScadaWebCommon.Subset/ScadaWebCommon.Subset.csproj" />
+  </ItemGroup>
+</Project>

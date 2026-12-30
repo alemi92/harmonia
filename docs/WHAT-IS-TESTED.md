@@ -28,6 +28,8 @@ These start Rapid SCADA 6.5.1's own server and its Modbus link, built from its o
 
 On the same servers: a wrong password gives no order. Someone who may only look gets a no from Rapid SCADA itself. An operator can't decide whether the rules may switch machines. An order straight to a machine, past the rules, is refused with the reason. Accepting an alarm is kept with the person's number.
 
+Rapid SCADA's Administrator can work with the project that Harmonia makes: its own code opens both examples, and saves them with nothing lost. Only its windows weren't opened, because they need Windows and a person.
+
 **These found faults that reading the code had not.** One was an order that sat in a dead line for a minute and started the pump for a moment when the line came back. Now the controller gets its own clock back as the heartbeat, so it can tell an old message from a new one.
 
 ## Tested without a server
@@ -55,7 +57,7 @@ On Windows it is opened and closed, and the one command starts a pretend plant o
 - **A small computer at a site,** such as a Raspberry Pi, and heat, dust and bad mains.
 - **Two computers.** The window and the watcher have only talked to a server on the same one, the watcher also by its network address.
 - **A real text message.** The command that sends one is tried with a stand-in.
-- **Rapid SCADA's own Administrator and web pages** with the project that Harmonia makes. The server takes it; those two have never opened it.
+- **Rapid SCADA's own web pages,** and the windows of its Administrator, with the project that Harmonia makes.
 - **An attack.** Nobody outside has looked for ways in. Keep it on a network of its own.
 - **People.** No operator has used it.
 - **macOS.**

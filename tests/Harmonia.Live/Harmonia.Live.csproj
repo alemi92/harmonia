@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Harmonia.Start/Harmonia.Start.csproj" />
     <ProjectReference Include="../../src/Harmonia.Controller/Harmonia.Controller.csproj" />
+    <ProjectReference Include="../../src/RapidScada/ScadaAdminCommon.Subset/ScadaAdminCommon.Subset.csproj" />
   </ItemGroup>
   <Target Name="PlacePrograms" AfterTargets="Build">
     <ItemGroup><ProgramFile Include="../../src/Harmonia.Start/$(OutputPath)programs/**/*" /></ItemGroup>

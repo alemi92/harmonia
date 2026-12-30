@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only for the checks: what Rapid SCADA's Administrator needs to know of its web pages. -->
+  <PropertyGroup><AssemblyName>ScadaWebCommon.Subset</AssemblyName><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Config/DisplayOptions.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Config/GeneralOptions.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Config/LoginOptions.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Config/PluginAssignment.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Config/WebConfig.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Plugins/PluginView.cs;$(Scada)ScadaWeb/ScadaWeb/ScadaWebCommon/Plugins/PluginViewFactory.cs" />
+    <ProjectReference Include="../ScadaCommon/ScadaCommon.csproj" /><ProjectReference Include="../ScadaCommon.Log/ScadaCommon.Log.csproj" />
+  </ItemGroup>
+</Project>
