@@ -35,7 +35,7 @@ public partial class MainWindow : Window
 
         foreach (var b in new Board[] { canvas, board }) { b.Changing += Keep; b.Changed += Rebuilt; b.Picked += Side; b.Pushed += Push; b.Said += Say; }
         speed.SelectionChanged += (_, _) => { if (!filling && speed.SelectedIndex >= 0) engine.Doc.Speed = speeds[speed.SelectedIndex]; };
-        fault.SelectionChanged += (_, _) => { if (filling || fault.SelectedIndex < 0) return; if (engine.Plant is ISimulated s) s.Fault = s.Faults[fault.SelectedIndex].Id; else if (mirror is { } m) { waiting++; Answer(m.Order(PointMap.Sys.Fault, fault.SelectedIndex), "The pretend plant has that fault now."); } };
+        fault.SelectionChanged += (_, _) => { if (filling || fault.SelectedIndex < 0) return; if (engine.Plant is ISimulated s) s.Fault = s.Faults[fault.SelectedIndex].Id; else if (mirror is { } m) { waiting++; Answer(m.Order(PointMap.Sys.Fault, fault.SelectedIndex), fault.SelectedIndex == 0 ? "The pretend plant has no fault now." : "The pretend plant has that fault now."); } };
         ActualThemeVariantChanged += (_, _) => Repaint(); calm.IsCheckedChanged += (_, _) => Repaint(); Repaint();
         KeyDown += (_, e) => { if (e.Key == Key.Z && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && e.Source is not TextBox) { Undo(); e.Handled = true; } };
         Closing += async (_, e) => { if (leaving || stamp == saved) return; e.Cancel = true; if (await MayLeave()) { leaving = true; Close(); } };

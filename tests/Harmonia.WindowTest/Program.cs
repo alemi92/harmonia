@@ -143,7 +143,7 @@ void LiveSite(string site)
     });
     me.Try("Trouble at a live site", () =>
     {
-        me.Press("Leave the site"); me.Check("Leaving goes back to the simulation", Until(() => Words().Contains("Simulated readings"), 5)); Connect("admin", Key("admin")); Until(() => Words().Contains("signed in as admin") && Out("lvl") != null, 20); me.Choose(Faults, "River pump won't start"); me.Check("The pump's alarm comes from the server", Until(() => Lists("eq.pump"), 60), Said); Thread.Sleep(500); me.NothingCut("a live alarm"); me.Shot("live-alarm");
+        me.Press("Leave the site"); me.Check("Leaving goes back to the simulation", Until(() => Words().Contains("Simulated readings"), 5)); Connect("admin", Key("admin")); Until(() => Words().Contains("signed in as admin") && Out("lvl") != null, 20); me.Choose(Faults, "River pump won't start"); me.Check("The pump's alarm comes from the server", Until(() => Lists("eq.pump"), 60), Said); me.Check("The alarm says in the same words as the plant view what is wrong", Ui(() => TheEngine.Alarms.Find(a => a.Key == "eq.pump")?.Text) == "River pump failed to start", Said); Thread.Sleep(500); me.NothingCut("a live alarm"); me.Shot("live-alarm");
         me.Click(Symbol("pump")); me.Press("Accept"); me.Check("Accepting it is taken by the server", Until(() => Ui(() => TheEngine.Alarms.Exists(a => a.Key == "eq.pump" && a.Seen)), 12), Said); me.Choose(Faults, "Nothing wrong");
     });
     me.Try("Drag a new node in, and put it to work", () =>
