@@ -15,6 +15,9 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Harmonia.WindowTest" />
+  </ItemGroup>
   <!-- The "Rapid SCADA" button appears once Rapid SCADA's source is in external/scada-v6. -->
   <PropertyGroup Condition="Exists('$(RapidScadaSource)/ScadaCommon/ScadaCommon/ScadaCommon.csproj')">
     <DefineConstants>$(DefineConstants);RAPIDSCADA</DefineConstants>

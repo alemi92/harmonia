@@ -41,6 +41,10 @@ jobs:
         run: dotnet run --project tests/Harmonia.Checks -c Release
       - name: Open the program by itself
         run: bash tests/window/open.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia out
+      - name: Use the window with a mouse and keyboard
+        run: |
+          dotnet build tests/Harmonia.WindowTest -c Release
+          bash tests/window/use.sh tests/Harmonia.WindowTest/bin/Release/net10.0/Harmonia.WindowTest out
       - name: Keep the pictures and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

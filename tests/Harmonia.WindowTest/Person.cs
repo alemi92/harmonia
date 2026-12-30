@@ -1,0 +1,137 @@
+using System.Diagnostics;
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Harmonia.Canvas;
+using Harmonia.Desktop;
+
+namespace Harmonia.WindowTest;
+
+static class Search
+{
+    public static List<T> FindAll<T>(this Visual v) where T : Visual => v.GetVisualDescendants().OfType<T>().ToList();
+}
+
+/// <summary>Uses the window the way a person does: it looks up where something is on the screen, then moves the real mouse there and presses real keys.
+/// Nothing in the program is called or changed from here. It is only looked at.</summary>
+sealed class Person(string folder)
+{
+    public readonly List<(string What, bool Ok, string Detail)> Results = [];
+    int shots;
+
+    // Looking.
+    public static T Ui<T>(Func<T> look) => Dispatcher.UIThread.Invoke(look);
+    static object? Peek(object from, string field)
+    {
+        for (var t = from.GetType(); t != null; t = t.BaseType) if (t.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is { } f) return f.GetValue(from);
+        throw new MissingFieldException(from.GetType().Name, field);
+    }
+    static IReadOnlyList<Window> Windows => ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).Windows;
+    public static MainWindow Main => Windows.OfType<MainWindow>().Single();
+    public static Engine Engine => (Engine)Peek(Main, "engine")!;
+    public static Scene Scene => (Scene)Peek(Main, "scene")!;
+    public static PlantView Plant => (PlantView)Peek(Main, "plant")!;
+    public static CanvasView Canvas => (CanvasView)Peek(Main, "canvas")!;
+    public static PlantBoard Board => (PlantBoard)Peek(Main, "board")!;
+    public static string Said => Ui(() => ((TextBlock)Peek(Main, "log")!).Text ?? "");
+    public static Window? Other(string title) => Ui(() => Windows.FirstOrDefault(w => w.Title == title));
+    static string TextOf(Control c) => c switch { TextBlock t => t.Text ?? "", ContentControl { Content: string s } => s, ContentControl { Content: Control k } => TextOf(k), _ => "" };
+    static IEnumerable<T> All<T>(Window? w) where T : Control => (w ?? Main).GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible);
+    /// <summary>All the words now in a window, outside the drawings.</summary>
+    public static string Words(Window? w = null) => Ui(() => string.Join("\n", All<TextBlock>(w).Select(t => t.Text)));
+
+    // Where things are, in screen dots.
+    static PixelPoint Middle(Visual v) => v.PointToScreen(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2));
+    public static PixelPoint On(Board b, double x, double y) => Ui(() => { double vx = (double)Peek(b, "vx")!, vy = (double)Peek(b, "vy")!, z = (double)Peek(b, "zoom")!; return b.PointToScreen(new Point(vx + x * z, vy + y * z)); });
+    public static PixelPoint Head(string node) => Ui(() => Scene.Engine.Doc.Find(node) ?? throw new Exception("No part " + node)) is var n ? On(Ui(() => Canvas), n.X + 40, n.Y + 12) : default;
+    public static PixelPoint Output(string node, int port) { var p = Ui(() => Scene.OutPort(Engine.Doc.Find(node)!, port)); return On(Ui(() => Canvas), p.X, p.Y); }
+    public static PixelPoint Input(string node, int port) { var p = Ui(() => Scene.InPort(Engine.Doc.Find(node)!, port)); return On(Ui(() => Canvas), p.X, p.Y); }
+    public static PixelPoint Symbol(string item) { var p = Ui(() => { var i = Engine.Doc.View.Find(item)!; var (w, h) = Plant.Size(i); return (i.X + w / 2, i.Y + h / 2); }); return On(Ui(() => Board), p.Item1, p.Item2); }
+    public static PixelPoint Side(string item, char side) { var p = Ui(() => Plant.Side(Engine.Doc.View.Find(item)!, side)); return On(Ui(() => Board), p.X, p.Y); }
+
+    // Doing, with the real mouse and keyboard.
+    static void Do(params string[] words)
+    {
+        var info = new ProcessStartInfo("xdotool") { RedirectStandardError = true }; foreach (var w in words) info.ArgumentList.Add(w);
+        using var p = Process.Start(info)!; var wrong = p.StandardError.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("xdotool " + string.Join(" ", words) + ": " + wrong);
+    }
+    static void Pause(int ms = 120) => Thread.Sleep(ms);
+    static string N(int v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public void Point(PixelPoint p) { Do("mousemove", N(p.X), N(p.Y)); Pause(70); }
+    public void Click(PixelPoint p, string? holding = null) { Point(p); if (holding != null) Do("keydown", holding); Do("click", "1"); Pause(); if (holding != null) Do("keyup", holding); Pause(); }
+    public void Drag(PixelPoint a, PixelPoint b, Action? half = null)
+    {
+        Point(a); Do("mousedown", "1"); Pause(60); for (var k = 1; k <= 8; k++) { Do("mousemove", N(a.X + (b.X - a.X) * k / 8), N(a.Y + (b.Y - a.Y) * k / 8)); Pause(25); if (k == 5) half?.Invoke(); } Do("mouseup", "1"); Pause();
+    }
+    public void Wheel(PixelPoint p, int turns) { Point(p); Do("click", "--repeat", N(Math.Abs(turns)), "--delay", "20", turns > 0 ? "5" : "4"); Pause(); }
+    public void Key(string keys) { Do("key", "--clearmodifiers", keys); Pause(); }
+    public void Type(string words) { Do("type", "--delay", "15", words); Pause(); }
+
+    /// <summary>Scrolls a control into sight with the wheel, as a person would, and checks that nothing covers it.</summary>
+    PixelPoint Reach(Control c, string what)
+    {
+        for (var turn = 0; turn < 60; turn++)
+        {
+            var (seen, at, scroll, down) = Ui(() =>
+            {
+                var s = c.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(v => v.Extent.Height > v.Viewport.Height + 1); if (s == null) return (true, Middle(c), default(PixelPoint), true);
+                var top = c.TranslatePoint(new Point(0, 0), s)?.Y ?? 0; return (top >= 0 && top + c.Bounds.Height <= s.Bounds.Height, Middle(c), Middle(s), top > 0);
+            });
+            if (!seen) { Wheel(scroll, down ? 1 : -1); continue; }
+            var over = Ui(() => { var root = TopLevel.GetTopLevel(c)!; var hit = root.InputHitTest(root.PointToClient(at)) as Visual; return hit == null ? "nothing takes the click there" : hit == c || c.IsVisualAncestorOf(hit) ? "" : hit.GetType().Name + " is in front of it"; });
+            return over == "" ? at : throw new Exception($"\"{what}\" can't be clicked: {over}.");
+        }
+        throw new Exception($"\"{what}\" can't be scrolled into sight.");
+    }
+    T Look<T>(string what, Func<T, bool> which, Window? w) where T : Control { T? c = null; Until(() => Ui(() => (c = All<T>(w).FirstOrDefault(which)) != null), 4); return c ?? throw new Exception($"There is no {typeof(T).Name} \"{what}\" to be seen."); }
+    public void Press(string button, Window? w = null) { var b = Look<Button>(button, b => TextOf(b) == button, w); if (!Ui(() => b.IsEffectivelyEnabled)) throw new Exception($"\"{button}\" is greyed out."); Click(Reach(b, button)); }
+    public void Tick(string box, Window? w = null) => Click(Reach(Look<CheckBox>(box, b => TextOf(b) == box, w), box));
+    /// <summary>Fills in the box that shows this hint, or that stands under this label.</summary>
+    public void Fill(string hintOrLabel, string words, Window? w = null, int which = 0)
+    {
+        TextBox? box = null; Until(() => Ui(() => { var hinted = All<TextBox>(w).Where(b => b.PlaceholderText == hintOrLabel).Skip(which).FirstOrDefault(); var label = All<TextBlock>(w).FirstOrDefault(t => t.Text == hintOrLabel && t.Parent is Panel); box = hinted ?? (label?.Parent is Panel p ? p.Children.SkipWhile(c => c != label).Skip(1).FirstOrDefault() as TextBox : null); return box != null; }), 4);
+        if (box == null) throw new Exception($"There is no box for \"{hintOrLabel}\"."); Click(Reach(box, hintOrLabel)); Key("ctrl+a"); Type(words);
+    }
+    public void Choose(ComboBox list, string option)
+    {
+        Click(Reach(list, option)); Pause(350); var at = Ui(() => { for (var i = 0; i < list.ItemCount; i++) if (list.Items[i] as string == option) return list.ContainerFromIndex(i) is { IsEffectivelyVisible: true } c ? (PixelPoint?)Middle(c) : null; return null; });
+        if (at is not { } p) throw new Exception($"\"{option}\" isn't in the open list."); Click(p); Pause(250);
+    }
+    public static ComboBox Faults => Ui(() => (ComboBox)Peek(Main, "fault")!);
+    public static ComboBox Speeds => Ui(() => (ComboBox)Peek(Main, "speed")!);
+
+    public static bool Until(Func<bool> so, double seconds) { var end = DateTime.UtcNow.AddSeconds(seconds); while (!so()) { if (DateTime.UtcNow > end) return false; Thread.Sleep(60); } return true; }
+
+    /// <summary>A picture of the whole screen, just as it is.</summary>
+    public string Shot(string name)
+    {
+        Pause(250); var file = $"{++shots:00}-{name}.png"; using var p = Process.Start(new ProcessStartInfo("import") { ArgumentList = { "-window", "root", Path.Combine(folder, file) } })!; p.WaitForExit(); return file;
+    }
+    public void Check(string what, bool ok, string detail = "") { Results.Add((what, ok, detail)); Console.WriteLine($"{(ok ? "ok    " : "WRONG ")} {what}{(detail == "" ? "" : ": " + detail)}"); if (!ok) Shot("wrong"); }
+    /// <summary>One thing to try. If it goes wrong, it's written down and the rest goes on.</summary>
+    public void Try(string what, Action steps)
+    {
+        Console.WriteLine("--- " + what); try { steps(); } catch (Exception e) { Check(what, false, e.Message); foreach (var w in Ui(() => Windows.Where(w => w is not MainWindow).ToList())) Dispatcher.UIThread.Invoke(w.Close); }
+    }
+
+    /// <summary>Words outside the drawings that are cut off, or that reach past the edge of their window.</summary>
+    public void NothingCut(string where, Window? w = null)
+    {
+        var cut = Ui(() =>
+        {
+            var root = w ?? Main; var bad = new List<string>();
+            foreach (var t in All<TextBlock>(root))
+            {
+                if (string.IsNullOrEmpty(t.Text) || t.Bounds.Width <= 0) continue; var needs = t.TextLayout.WidthIncludingTrailingWhitespace; var tall = t.TextLayout.Height; if (needs > t.Bounds.Width + 1.5 || tall > t.Bounds.Height + 1.5) { bad.Add($"\"{t.Text}\" is cut off"); continue; }
+                if (t.TranslatePoint(new Point(0, 0), root) is not { } p) continue; var scrolls = t.GetVisualAncestors().OfType<ScrollViewer>().Any(); if (p.X < -1 || p.X + t.Bounds.Width > root.ClientSize.Width + 1 || !scrolls && (p.Y < -1 || p.Y + t.Bounds.Height > root.ClientSize.Height + 1)) bad.Add($"\"{t.Text}\" is past the edge");
+                if (scrolls && t.GetVisualAncestors().OfType<ScrollViewer>().First() is var s && t.TranslatePoint(new Point(0, 0), s) is { } q && q.X + t.Bounds.Width > s.Viewport.Width + 1.5) bad.Add($"\"{t.Text}\" is wider than its panel");
+            }
+            return bad;
+        });
+        Check("No words are cut off: " + where, cut.Count == 0, string.Join("; ", cut.Take(6)));
+    }
+}
