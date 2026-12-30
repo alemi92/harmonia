@@ -1,3 +1,3 @@
 # Pictures of the Harmonia window
 
-Added by the Window workflow, from commit 6f5e29d5c007eb79dbbd3471f5b4b8e16ce0ce3d, in run 52676752993. The plants in them are simulated.
+Added by the Window workflow, from commit 2626e4a98b0c84ce6782b527eb595a950b0ea314, in run 52678208903. The plants in them are simulated.

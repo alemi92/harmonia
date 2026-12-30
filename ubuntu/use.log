@@ -18,12 +18,12 @@ ok     Clicking homes shows it in the panel
 ok     No words are cut off: panel for homes
 ok     Back to alarms clears the choice
 --- Movement
-WRONG  The running plant moves, and smoothly: 12 pictures a second, 9 % of a core
-ok     With less movement nothing turns or flows: 2 pictures a second, 1 % of a core
-ok     Behind the rules view nothing is painted: 0 pictures a second, 24 % of a core
-ok     On pause it stands still, to the last dot: 0 pictures a second, 1 % of a core, 0 of 4800000 differ
-ok     On one processor core it still moves, and a click still counts at once: 12 pictures a second, 8 % of a core, a click took 0.4 s with the mouse's own way there
-::notice::Movement: left to itself 12 pictures a second, 9 % of a core; at 60 61 pictures a second, 36 % of a core; at 30 31 pictures a second, 21 % of a core; at 20 21 pictures a second, 13 % of a core; at 12 12 pictures a second, 8 % of a core; less movement 2 pictures a second, 1 % of a core; rules view 0 pictures a second, 24 % of a core; on pause 0 pictures a second, 1 % of a core; at 240 times the speed 12 pictures a second, 9 % of a core; on one core 12 pictures a second, 8 % of a core
+ok     The running plant moves, and smoothly: 31 pictures a second, 18 % of a core
+ok     With less movement nothing turns or flows: 1 pictures a second, 1 % of a core
+ok     Behind the rules view nothing is painted: 0 pictures a second, 23 % of a core
+ok     On pause it stands still, to the last dot: 0 pictures a second, 0 % of a core, 0 of 4800000 differ
+ok     On one processor core it still moves, and a click still counts at once: 31 pictures a second, 16 % of a core, a click took 0.4 s with the mouse's own way there
+::notice::Movement: left to itself 31 pictures a second, 18 % of a core; at 60 61 pictures a second, 33 % of a core; at 30 31 pictures a second, 16 % of a core; at 20 21 pictures a second, 11 % of a core; at 12 12 pictures a second, 7 % of a core; less movement 1 pictures a second, 1 % of a core; rules view 0 pictures a second, 23 % of a core; on pause 0 pictures a second, 0 % of a core; at 240 times the speed 31 pictures a second, 18 % of a core; on one core 31 pictures a second, 16 % of a core
 --- Rules view, water and power
 ok     The rules view opens
 ok     No words are cut off: rules view
@@ -98,11 +98,13 @@ ok     Undo twice puts it all back
 ok     No words are cut off: plant view, Leach tank
 --- Save, and open it again
 
-(Harmonia.WindowTest:5988): dbind-WARNING **: 04:16:43.893: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(Harmonia.WindowTest:5791): dbind-WARNING **: 04:28:54.266: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 ok     Save as writes the file, and says so: Saved harmonia-saved.json.
 ok     The file holds the diagram
 ok     No half-written file is left behind
 ok     After saving it leaves without asking
+
+(Harmonia.WindowTest:5791): Gtk-CRITICAL **: 04:29:01.869: gtk_widget_event: assertion 'WIDGET_REALIZED_FOR_EVENT (widget, event)' failed
 ok     Open brings it back: the dialog was "Open a diagram", and now "Harmonia canvas" is in front
 ok     Where it may not write, it says that nothing was saved: The diagram wasn't saved: Access to the path '/usr/harmonia-saved.json.saving' is denied. "Harmonia canvas" is in front
 --- Leave with unsaved changes
@@ -129,8 +131,8 @@ ok     Letting go starts it again: Done. River pump.
 ok     An operator can't decide whether the rules switch machines
 --- Trouble at a live site
 ok     Leaving goes back to the simulation
-ok     The pump's alarm comes from the server: 10:12  admin: tries a fault on the pretend plant     10:09  River pump: asked to go on     10:09  operator: let go of River pump
-ok     The alarm says in the same words as the plant view what is wrong: 10:12  admin: tries a fault on the pretend plant     10:09  River pump: asked to go on     10:09  operator: let go of River pump
+ok     The pump's alarm comes from the server: 10:22  Shops line: asked to go on     10:20  Homes line: asked to go on     10:19  admin: tries a fault on the pretend plant
+ok     The alarm says in the same words as the plant view what is wrong: 10:22  Shops line: asked to go on     10:20  Homes line: asked to go on     10:19  admin: tries a fault on the pretend plant
 ok     No words are cut off: a live alarm
 ok     Accepting it is taken by the server: Sent. Waiting for the plant's answer.
 --- Drag a new node in, and put it to work
@@ -138,9 +140,9 @@ ok     A new node is wired to the tank: The pretend plant has no fault now.
 ok     It says that the plant doesn't run this yet
 ok     No words are cut off: a changed live site
 ok     No words are cut off: the question before it goes to work
-ok     It goes to work, and the new node shows what the server works out: Another diagram runs at the plant now. This is it. / Day 1, 10:19. Live from Rapid SCADA, signed in as admin.
+ok     It goes to work, and the new node shows what the server works out: Another diagram runs at the plant now. This is it. / Day 1, 10:26. Live from Rapid SCADA, signed in as admin.
 --- The server falls while a person types
-ok     No old value stays on the screen, and it says that there is no contact: Day 1, 10:19. NO CONTACT since 04:18:00. Client is not logged in. Try again later.
+ok     No old value stays on the screen, and it says that there is no contact: Day 1, 10:27. NO CONTACT since 04:30:10. Client is not logged in. Try again later.
 ok     And nothing on the plant view moves any more
 ok     What the person was typing is still there: 0.3
 ok     The server comes back by itself, and so do the readings
@@ -155,5 +157,4 @@ ok     No words are cut off: the error line
 ok     It still works after that
 --- Close the window
 ok     The program ends by itself with no error code: code 0
-::notice::123 of 124 checks were right.
-::error::The running plant moves, and smoothly: 12 pictures a second, 9 %25 of a core
+::notice::124 of 124 checks were right.
