@@ -59,7 +59,7 @@ sealed class Person(string folder)
     static void Do(params string[] words)
     {
         var info = new ProcessStartInfo("xdotool") { RedirectStandardError = true }; foreach (var w in words) info.ArgumentList.Add(w);
-        using var p = Process.Start(info)!; var wrong = p.StandardError.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("xdotool " + string.Join(" ", words) + ": " + wrong);
+        using var p = Process.Start(info)!; var wrong = p.StandardError.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("xdotool " + (words[0] == "type" ? "type" : string.Join(" ", words)) + ": " + wrong); // what was typed can be a password, so it stays out of the log
     }
     /// <summary>The title of the window that has the keyboard, whichever program it belongs to.</summary>
     public static string Active() { using var p = Process.Start(new ProcessStartInfo("xdotool", "getactivewindow getwindowname") { RedirectStandardOutput = true, RedirectStandardError = true })!; var name = p.StandardOutput.ReadToEnd().Trim(); p.WaitForExit(); return name; }
