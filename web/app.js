@@ -61,7 +61,11 @@ function open(d) {
 }
 const template = p => read(JSON.stringify(TEMPLATES.find(t => t.plant === p) ?? TEMPLATES[0]));
 function load(p) { let d = null; try { const t = store.get("harmonia:" + p); if (t) d = read(t); } catch { d = null; } open(d || template(p)); }
-function frame() { const [a, b, c, d] = (mode === "plant" ? plant : scene).bounds(), w = svg.clientWidth || 900, h = svg.clientHeight || 600, full = Math.min(w / (c - a + 60), (h - 70) / (d - b + 40)); view.z = clamp(full, 0.55, 1.2); view.x = full < 0.55 ? 16 - a * view.z : (w - (c - a) * view.z) / 2 - a * view.z; view.y = 54 - b * view.z; dirty = true; }
+// Shows all of it. On a phone that would be too small to read, so there it starts close by, at the machine that a person starts, or else at a tank. Fit shows all of it there too.
+function frame(all = false) {
+  const [a, b, c, d] = (mode === "plant" ? plant : scene).bounds(), w = svg.clientWidth || 900, h = svg.clientHeight || 600, full = Math.min(w / (c - a + 60), (h - 70) / (d - b + 40)), near = mode === "plant" && full < 0.55 && all !== true && (doc.view.items.find(i => i.acts) ?? doc.view.items.find(i => plant.shape(i) === "tank"));
+  view.z = clamp(full, all === true ? 0.2 : 0.55, 1.2); view.x = near ? w * 0.45 - (near.x + 60) * view.z : full < view.z ? 16 - a * view.z : (w - (c - a) * view.z) / 2 - a * view.z; view.y = near ? h * 0.55 - (near.y + 54) * view.z : 54 - b * view.z; dirty = true;
+}
 
 for (const t of TEMPLATES) { const b = document.createElement("button"); b.type = "button"; b.textContent = t.name; b.dataset.p = t.plant; b.onclick = () => load(t.plant); $("plants").append(b); }
 
@@ -186,7 +190,7 @@ function up(ev) {
 svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
 function zoom(f, cx, cy) { const r = svg.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, z = clamp(view.z * f, 0.2, 2.5), q = z / view.z; view.x = px - (px - view.x) * q; view.y = py - (py - view.y) * q; view.z = z; dirty = true; }
 svg.addEventListener("wheel", ev => { ev.preventDefault(); if (ev.ctrlKey || !ev.deltaX && Math.abs(ev.deltaY) >= 40 || ev.metaKey) zoom(Math.exp(-ev.deltaY * 0.0016), ev.clientX, ev.clientY); else { view.x -= ev.deltaX; view.y -= ev.deltaY; dirty = true; } }, { passive: false });
-const mid = f => { const r = svg.getBoundingClientRect(); zoom(f, r.left + r.width / 2, r.top + r.height / 2); }; $("zi").onclick = () => mid(1.25); $("zo").onclick = () => mid(0.8); $("zf").onclick = frame;
+const mid = f => { const r = svg.getBoundingClientRect(); zoom(f, r.left + r.width / 2, r.top + r.height / 2); }; $("zi").onclick = () => mid(1.25); $("zo").onclick = () => mid(0.8); $("zf").onclick = () => frame(true);
 svg.addEventListener("keydown", ev => {
   if (mode === "plant") { const it = plant.sel && plant.item(plant.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key]; if (k && it && plant.arrange) { keep(); it.x += k[0]; it.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if ((ev.key === "Delete" || ev.key === "Backspace") && plant.arrange) removeItem(); else if (ev.key === "Escape") plant.sel = plant.pipe = null; else return; ev.preventDefault(); dirty = true; return; }
   const n = scene.sel && scene.node(scene.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key];

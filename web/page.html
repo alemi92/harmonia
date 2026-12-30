@@ -52,6 +52,9 @@ aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);borde
 .grid4{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr);gap:6px;margin-top:6px}.grid4 input,.grid4 select,#own input,#own select{min-height:44px;border:1px solid var(--edge);border-radius:5px;background:var(--face);padding:0 8px;font-size:16px;width:100%}
 [hidden]{display:none!important}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 34%}aside{border-left:0;border-top:1px solid var(--edge)}#log{max-width:calc(100% - 170px)}h1{width:100%}}
+/* On a phone the plant comes first: the buttons stand in one row that slides, and the notices are short. */
+@media(max-width:640px),(max-height:480px){header{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 10px}header>*{flex:none}header .gap,h1,#sim span{display:none}#sim{padding:5px 12px;font-size:13px}#when{font-size:13px;padding:3px 8px;left:8px;top:8px}#log{font-size:13px;left:8px;bottom:8px;max-width:calc(100% - 176px)}#zoom{right:8px;bottom:8px}aside{padding:8px 12px}}
+@media(max-height:480px){main{grid-template-columns:minmax(0,1fr) 240px;grid-template-rows:none}aside{border-top:0;border-left:1px solid var(--edge)}}
 </style>
 </head>
 <body>
@@ -68,7 +71,7 @@ aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);borde
 <span class="gap"></span>
 <button id="undo" type="button" disabled>Undo</button><button id="copy" type="button">Copy diagram</button><button id="paste" type="button">Paste diagram</button><button id="reset" type="button">Start over</button>
 </header>
-<p id="sim"><b>This is a simulation.</b> The plants are made up, and nothing here is connected to a real one. A real plant runs on a separate program, inside Rapid SCADA's server.</p>
+<p id="sim"><b>This is a simulation.</b> The plants are made up, and nothing here is connected to a real one.<span> A real plant runs on a separate program, inside Rapid SCADA's server.</span></p>
 <main>
 <div id="stage"><canvas id="p" aria-hidden="true"></canvas><svg id="c" tabindex="0" role="application" aria-label="Diagram. Pick a part in the list beside it to change it with the keyboard."></svg>
 <div class="chip" id="when"></div><div class="chip" id="say" role="status" hidden></div><div class="chip" id="log" aria-live="polite"></div>
