@@ -30,13 +30,15 @@ sealed class Person(string folder)
         for (var t = from.GetType(); t != null; t = t.BaseType) if (t.GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is { } f) return f.GetValue(from);
         throw new MissingFieldException(from.GetType().Name, field);
     }
-    static IReadOnlyList<Window> Windows => ((IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!).Windows;
+    static IReadOnlyList<Window> Windows => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop ? desktop.Windows : [];
+    /// <summary>True once the program has made its first window.</summary>
+    public static bool Started => Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: not null };
     public static MainWindow Main => Windows.OfType<MainWindow>().Single();
-    public static Engine Engine => (Engine)Peek(Main, "engine")!;
-    public static Scene Scene => (Scene)Peek(Main, "scene")!;
-    public static PlantView Plant => (PlantView)Peek(Main, "plant")!;
-    public static CanvasView Canvas => (CanvasView)Peek(Main, "canvas")!;
-    public static PlantBoard Board => (PlantBoard)Peek(Main, "board")!;
+    public static Engine TheEngine => (Engine)Peek(Main, "engine")!;
+    public static Scene TheScene => (Scene)Peek(Main, "scene")!;
+    public static PlantView ThePlant => (PlantView)Peek(Main, "plant")!;
+    public static CanvasView RulesSheet => (CanvasView)Peek(Main, "canvas")!;
+    public static PlantBoard PlantSheet => (PlantBoard)Peek(Main, "board")!;
     public static string Said => Ui(() => ((TextBlock)Peek(Main, "log")!).Text ?? "");
     public static Window? Other(string title) => Ui(() => Windows.FirstOrDefault(w => w.Title == title));
     static string TextOf(Control c) => c switch { TextBlock t => t.Text ?? "", ContentControl { Content: string s } => s, ContentControl { Content: Control k } => TextOf(k), _ => "" };
@@ -47,11 +49,11 @@ sealed class Person(string folder)
     // Where things are, in screen dots.
     static PixelPoint Middle(Visual v) => v.PointToScreen(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2));
     public static PixelPoint On(Board b, double x, double y) => Ui(() => { double vx = (double)Peek(b, "vx")!, vy = (double)Peek(b, "vy")!, z = (double)Peek(b, "zoom")!; return b.PointToScreen(new Point(vx + x * z, vy + y * z)); });
-    public static PixelPoint Head(string node) => Ui(() => Scene.Engine.Doc.Find(node) ?? throw new Exception("No part " + node)) is var n ? On(Ui(() => Canvas), n.X + 40, n.Y + 12) : default;
-    public static PixelPoint Output(string node, int port) { var p = Ui(() => Scene.OutPort(Engine.Doc.Find(node)!, port)); return On(Ui(() => Canvas), p.X, p.Y); }
-    public static PixelPoint Input(string node, int port) { var p = Ui(() => Scene.InPort(Engine.Doc.Find(node)!, port)); return On(Ui(() => Canvas), p.X, p.Y); }
-    public static PixelPoint Symbol(string item) { var p = Ui(() => { var i = Engine.Doc.View.Find(item)!; var (w, h) = Plant.Size(i); return (i.X + w / 2, i.Y + h / 2); }); return On(Ui(() => Board), p.Item1, p.Item2); }
-    public static PixelPoint Side(string item, char side) { var p = Ui(() => Plant.Side(Engine.Doc.View.Find(item)!, side)); return On(Ui(() => Board), p.X, p.Y); }
+    public static PixelPoint Head(string node) => Ui(() => TheEngine.Doc.Find(node) ?? throw new Exception("No part " + node)) is var n ? On(Ui(() => RulesSheet), n.X + 40, n.Y + 12) : default;
+    public static PixelPoint Output(string node, int port) { var p = Ui(() => TheScene.OutPort(TheEngine.Doc.Find(node)!, port)); return On(Ui(() => RulesSheet), p.X, p.Y); }
+    public static PixelPoint Input(string node, int port) { var p = Ui(() => Scene.InPort(TheEngine.Doc.Find(node)!, port)); return On(Ui(() => RulesSheet), p.X, p.Y); }
+    public static PixelPoint Symbol(string item) { var p = Ui(() => { var i = TheEngine.Doc.View.Find(item)!; var (w, h) = ThePlant.Size(i); return (i.X + w / 2, i.Y + h / 2); }); return On(Ui(() => PlantSheet), p.Item1, p.Item2); }
+    public static PixelPoint Side(string item, char side) { var p = Ui(() => ThePlant.Side(TheEngine.Doc.View.Find(item)!, side)); return On(Ui(() => PlantSheet), p.X, p.Y); }
 
     // Doing, with the real mouse and keyboard.
     static void Do(params string[] words)

@@ -217,7 +217,8 @@ public class Scene(Engine engine)
         var from = Enumerable.Range(0, 3).Select(i => SourceOf(n, i)).ToArray(); double span = Math.Max(n.Num("hours"), 0.05) * 3600, t1 = Engine.Time, t0 = t1 - span;
         var nums = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: false }).ToList(); var bits = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: true }).ToList(); var ph = h - bits.Count * 12;
         var vals = s.History.SelectMany(r => nums.Select(i => r.V[i])).OfType<double>().ToList(); double lo = vals.Count > 0 ? vals.Min() : 0, hi = vals.Count > 0 ? vals.Max() : 1, pad = (hi - lo == 0 ? 1 : hi - lo) * 0.08;
-        lo = n["min"].Trim() == "" ? lo - pad : vals.Count > 0 ? Math.Min(n.Num("min"), lo) : n.Num("min"); hi = n["max"].Trim() == "" ? hi + pad : vals.Count > 0 ? Math.Max(n.Num("max"), hi) : n.Num("max"); // the scale stretches rather than hide a reading if (hi <= lo) hi = lo + 1;
+        lo = n["min"].Trim() == "" ? lo - pad : vals.Count > 0 ? Math.Min(n.Num("min"), lo) : n.Num("min"); hi = n["max"].Trim() == "" ? hi + pad : vals.Count > 0 ? Math.Max(n.Num("max"), hi) : n.Num("max"); // the scale stretches rather than hide a reading
+        if (hi <= lo) hi = lo + 1;
         double X(double t) => x + (t - t0) / span * w; double Y(double v) => y + ph - (Math.Clamp(v, lo, hi) - lo) / (hi - lo) * ph; string[] colours = [C.Line1, C.Line2, C.Line3]; var rows = s.History.Where(r => r.T >= t0).ToList();
         p.Rect(x, y, w, h, 0, C.Ground);
         for (var q = 0; q <= 2; q++) { var v = lo + (hi - lo) * q / 2; p.Line([(x, Y(v)), (x + w, Y(v))], C.Grid, 1); p.Text(x - 6, Y(v) + 4, Fmt(v, hi - lo < 3 ? 1 : 0), 11, false, C.Mute, 1); }
