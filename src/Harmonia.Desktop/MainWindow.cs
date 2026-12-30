@@ -82,7 +82,7 @@ public partial class MainWindow : Window
                 var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) engine.Step(step); owed %= 1;
             }
         }
-        when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (rules) canvas.InvalidateVisual(); else { board.Look(true); PlantTick(); } foreach (var w in screens) w.Refresh();
+        when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (rules) canvas.InvalidateVisual(); else { board.Feed(); PlantTick(); } foreach (var w in screens) w.Refresh();
     }
     string Status() => OnSite ? LiveStatus() : "Simulated readings, no plant is connected.";
 
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
     {
         Keep(); var (mx, my) = canvas.Middle(); var (x, y) = scene.Place(mx, my, k); var n = engine.Doc.Add(k, x, y); scene.Selected = n.Id;
         if (k.Own is { } own) { var (px, py) = board.Middle(); (px, py) = plant.Place(px, py, own.Shape); plant.Selected = engine.Doc.View.Add("own", k.Name, px, py, n.Id).Id; }
-        Rebuilt(); Side(); if (rules) canvas.Reveal(n.X, n.Y, k.Width, scene.Tall(n)); else if (engine.Doc.View.Find(plant.Selected) is { } i) { var (w, h) = plant.Size(i); board.Reveal(i.X, i.Y, w, h + 40); } return n;
+        Rebuilt(); Side(); if (rules) canvas.Reveal(n.X, n.Y, k.Width, scene.Tall(n)); if ((!rules || k.Own != null) && engine.Doc.View.Find(plant.Selected) is { } i) { var (w, h) = plant.Size(i); board.Reveal(i.X, i.Y, w, h + 48); } return n;
     }
     static TextBlock Heading(string text, double size = 17) => new() { Text = text, FontSize = size, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
     static TextBlock Words(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };

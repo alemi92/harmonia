@@ -30,7 +30,8 @@ static class Program
         catch (Exception e) { Console.Error.WriteLine("Harmonia stopped because of an error, written to " + Trouble.Write(e) + ".\n" + e); return 1; }
     }
     // Things that move lie far apart. So only their own places are painted again, and not everything between them.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().With(new CompositionOptions { UseRegionDirtyRectClipping = true }).WithInterFont().LogToTrace();
+    // Without a graphics card, Linux keeps the last picture of the window, so that the rest of it isn't copied each time.
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().With(new CompositionOptions { UseRegionDirtyRectClipping = true }).With(new X11PlatformOptions { UseRetainedFramebuffer = true }).WithInterFont().LogToTrace();
 }
 
 /// <summary>Keeps errors that nobody foresaw in a file, so that somebody can find out what happened.</summary>

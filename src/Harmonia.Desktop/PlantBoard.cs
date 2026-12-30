@@ -21,23 +21,25 @@ public class PlantBoard : Board
     public Func<bool> Less { get; set; } = () => false;
     Stage? stage; Layer? back; readonly BitmapCache cache = new(); readonly Dictionary<PlantPipe, Layer> pipes = []; readonly Dictionary<PlantItem, (Layer Live, Layer Words, Layer Marks)> items = []; readonly List<object> shown = [];
     static double Now => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
-    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked; internal long Pictures { get; private set; } /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
+    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked, fresh; internal long Pictures { get; private set; } /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
     internal int? Fixed; internal int Rate => Fixed ?? governor.Rate; internal Stage? Stage => stage;
     PlantItem? held; string from = "";
 
     public void Show(PlantView view) { View = view; drag = ""; stage = new(view); Lay(); FitSoon(); }
     protected override (double X, double Y, double W, double H)? Extent() => View?.Bounds(); protected override bool Dots => View!.Arranging; protected override void Paint(DrawingContext ctx) { }
-    public override void Redraw() { InvalidateVisual(); if (View == null) return; stage!.Forget(); Look(true); }
+    public override void Redraw() { if (View == null) return; stage!.Forget(); Look(true); }
 
-    // The finished picture of the metal has to be as sharp as the screen.
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); if (TopLevel.GetTopLevel(this) is not { } top) return; cache.RenderAtScale = top.RenderScaling; top.ScalingChanged += (_, _) => { cache.RenderAtScale = top.RenderScaling; Redraw(); }; }
+    // The layer at the back paints the sheet too. What is left here can't be seen, but it catches the clicks.
+    public override void Render(DrawingContext ctx) => ctx.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));
+    protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); Redraw(); }
 
     // One layer for each thing on the plant, back to front.
     void Lay()
     {
         VisualChildren.Clear(); pipes.Clear(); items.Clear(); shown.Clear(); if (View is not { } v) return; var screen = v.Engine.Doc.View; var m = stage!.Motion;
         Layer On(Action<AvaloniaPainter> draw) => new(ctx => { using (ctx.PushTransform(new Matrix(zoom, 0, 0, zoom, vx, vy))) draw(new AvaloniaPainter(ctx)); });
-        back = On(p => v.Back(p, Colours)); back.CacheMode = cache; foreach (var q in screen.Pipes) pipes[q] = On(p => v.PipeLive(p, Colours, q, m)); foreach (var it in screen.Items) items[it] = (On(p => v.Live(p, Colours, it, m)), On(p => v.Words(p, Colours, it)), On(p => v.Marks(p, Colours, it, m, painted)));
+        // The finished picture is as large as the sheet, with no gap in it. Then it's copied dot by dot. Any other size would be stretched a little each time, which is slow and takes the sharpness away.
+        back = new(ctx => { using (ctx.PushClip(new Rect(Bounds.Size))) { Sheet(ctx); using (ctx.PushTransform(new Matrix(zoom, 0, 0, zoom, vx, vy))) v.Back(new AvaloniaPainter(ctx), Colours); } }) { ClipToBounds = true, CacheMode = cache }; foreach (var q in screen.Pipes) pipes[q] = On(p => v.PipeLive(p, Colours, q, m)); foreach (var it in screen.Items) items[it] = (On(p => v.Live(p, Colours, it, m)), On(p => v.Words(p, Colours, it)), On(p => v.Marks(p, Colours, it, m, painted)));
         VisualChildren.Add(back); VisualChildren.AddRange(pipes.Values); VisualChildren.AddRange(items.Values.Select(i => i.Live)); VisualChildren.AddRange(items.Values.Select(i => i.Words)); VisualChildren.AddRange(items.Values.Select(i => i.Marks));
         shown.AddRange(screen.Pipes); shown.AddRange(screen.Items); stage.Forget(); InvalidateMeasure();
     }
@@ -46,12 +48,14 @@ public class PlantBoard : Board
     /// <summary>To be called when there may be new readings, and after everything a person does. It paints what looks different now, and goes on by itself while something moves.</summary>
     public void Look(bool readings)
     {
-        if (View is not { } v || stage is not { } s || !IsEffectivelyVisible) return; if (!Same()) Lay(); painted = Now; s.Motion.Less = Less(); s.Look(painted, Running(), readings, Colours); if (s.Back || s.Pipes.Count + s.Live.Count + s.Words.Count + s.Marks.Count > 0) Pictures++;
-        if (s.Back) { InvalidateVisual(); back!.InvalidateVisual(); } foreach (var p in s.Pipes) pipes[p].InvalidateVisual(); foreach (var i in s.Live) items[i].Live.InvalidateVisual(); foreach (var i in s.Words) items[i].Words.InvalidateVisual(); foreach (var i in s.Marks) items[i].Marks.InvalidateVisual();
+        fresh = false; if (View is not { } v || stage is not { } s || !IsEffectivelyVisible) return; if (!Same()) Lay(); painted = Now; s.Motion.Less = Less(); s.Look(painted, Running(), readings, Colours); if (s.Back || s.Pipes.Count + s.Live.Count + s.Words.Count + s.Marks.Count > 0) Pictures++;
+        if (s.Back) back!.InvalidateVisual(); foreach (var p in s.Pipes) pipes[p].InvalidateVisual(); foreach (var i in s.Live) items[i].Live.InvalidateVisual(); foreach (var i in s.Words) items[i].Words.InvalidateVisual(); foreach (var i in s.Marks) items[i].Marks.InvalidateVisual();
         if (s.Busy) Next();
         if (painted - heeded < 2000) return; var now = Environment.CpuUsage.TotalTime; if (heeded > 0) governor.Heed((now - used).TotalMilliseconds / (painted - heeded), painted / 1000); (used, heeded) = (now, painted);
     }
-    void Next() { if (asked || TopLevel.GetTopLevel(this) is not { } top || top is Window { WindowState: WindowState.Minimized }) return; asked = true; top.RequestAnimationFrame(_ => { asked = false; if (Now - painted >= 1000.0 / Rate - 4) Look(false); else if (IsEffectivelyVisible) Next(); }); }
+    /// <summary>To be called when there may be new readings. While something moves they come with the next picture, so that the pictures follow each other evenly.</summary>
+    public void Feed() { if (asked && Now - painted < 1000.0 / Rate - 4) fresh = true; else Look(true); }
+    void Next() { if (asked || TopLevel.GetTopLevel(this) is not { } top || top is Window { WindowState: WindowState.Minimized }) return; asked = true; top.RequestAnimationFrame(_ => { asked = false; if (Now - painted >= 1000.0 / Rate - 4) Look(fresh); else if (IsEffectivelyVisible) Next(); }); }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

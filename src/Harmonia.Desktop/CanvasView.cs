@@ -119,7 +119,9 @@ public abstract class Board : Control
         vx += Math.Min(0, Bounds.Width - edge - (vx + (x + w) * zoom)); vx += Math.Max(0, edge - (vx + x * zoom)); vy += Math.Min(0, Bounds.Height - edge - (vy + (y + h) * zoom)); vy += Math.Max(0, edge - (vy + y * zoom)); Redraw();
     }
 
-    public override void Render(DrawingContext ctx)
+    public override void Render(DrawingContext ctx) => Sheet(ctx);
+    /// <summary>The empty sheet, and on it what doesn't have a layer of its own.</summary>
+    protected void Sheet(DrawingContext ctx)
     {
         ctx.DrawRectangle(AvaloniaPainter.Brush(Colours.Canvas), null, new Rect(Bounds.Size)); if (Extent() == null) return;
         var step = 24 * zoom; var dot = AvaloniaPainter.Brush(Colours.Dots); if (Dots && step > 9) for (var x = Mod(vx, step); x < Bounds.Width; x += step) for (var y = Mod(vy, step); y < Bounds.Height; y += step) ctx.DrawRectangle(dot, null, new Rect(x - 1, y - 1, 2, 2));

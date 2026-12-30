@@ -4,7 +4,7 @@
 # Use: cost.sh <program> <a name for this measurement> [processor core to keep it on]
 set -euo pipefail
 app=$(realpath "$1"); export DISPLAY=:95; keep=(); [ -z "${3:-}" ] || keep=(taskset -c "$3")
-Xvfb :95 -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 & xvfb=$!; trap 'kill $pid $xvfb 2>/dev/null || true' EXIT
+Xvfb :95 -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 & xvfb=$!; pid=; trap 'kill $pid $xvfb 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 for _ in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.2; done
 openbox >/dev/null 2>&1 & sleep 1
 "${keep[@]}" "$app" >/dev/null 2>&1 & pid=$!; sleep 20
