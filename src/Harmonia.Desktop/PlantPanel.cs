@@ -33,7 +33,7 @@ public partial class MainWindow
     {
         var aside = a.AsideUntil > engine.Time; var head = new TextBlock { Text = $"{a.Level}  {a.Text}", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }; if (a.Active && a.Level == 1) head.Foreground = AvaloniaPainter.Brush(Colours().Bad); side.Children.Add(head);
         side.Children.Add(Words(Scene.Clock(a.Time) + (a.Active ? "" : ", over now") + (a.Seen ? ", accepted" : "") + (aside ? ", set aside until " + Scene.Clock(a.AsideUntil) : "")));
-        Row(a.Seen ? null : Tool("Accept", () => { engine.Accept(a.Key); Side(); }), aside ? Tool("Bring back", () => { engine.Operate(new(Do.Back, a.Key)); Side(); }) : a.Active ? Tool("Set aside 1 h", () => { engine.SetAside(a.Key, 1); Side(); }) : null);
+        if (a.Key != "contact") Row(a.Seen ? null : Tool("Accept", () => { Sent(engine.Operate(new(Do.Accept, a.Key))); Side(); }), aside ? Tool("Bring back", () => { Sent(engine.Operate(new(Do.Back, a.Key))); Side(); }) : a.Active ? Tool("Set aside 1 h", () => { Sent(engine.Operate(new(Do.Aside, a.Key, 1))); Side(); }) : null);
     }
 
     void Face(PlantItem it)
@@ -48,8 +48,8 @@ public partial class MainWindow
         if (plant.AlarmOf(it) is { } a) Card(a);
         var why = engine.WhyOf(it); if (why.Count > 0) { var on = it.Command != null ? w.Asked == true : why.All(r => r.Ok); side.Children.Add(Heading(it.Command != null ? on ? "Why the rules want it on" : "What's holding it off" : on ? "Within its limits" : "What's wrong", 14)); for (var k = 0; k < why.Count; k++) { var j = k; Live(Words(""), () => engine.WhyOf(it).ElementAtOrDefault(j) is { } r ? (r.Ok ? "✓  " : "✕  ") + r.Text : ""); } }
         var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
-        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => engine.Press(go)); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
-        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
+        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Press(go))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
+        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
     }
     /// <summary>A small line of what one reading has been doing.</summary>
     sealed class Trend(PartState past, Func<Palette> colours) : Control { public override void Render(DrawingContext ctx) { ctx.DrawRectangle(AvaloniaPainter.Brush(colours().Ground), null, new Rect(Bounds.Size)); Scene.Spark(new AvaloniaPainter(ctx), colours().Line1, past, 0, 4, 6, Bounds.Width - 8, Bounds.Height - 12); } }

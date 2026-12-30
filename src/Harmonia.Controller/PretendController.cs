@@ -7,7 +7,7 @@ namespace Harmonia.Controller;
 public sealed class PretendController : IRegisters
 {
     readonly Diagram doc; readonly ISimulated plant; readonly double speed; readonly Dictionary<int, Signal> readings, machines; readonly Dictionary<int, int> runs = []; readonly Dictionary<int, double> pretend = [];
-    readonly Dictionary<int, bool> coils = []; ushort beat, fault; double sinceBeat, up, owed; bool heard;
+    readonly Dictionary<int, bool> coils = []; ushort beat, fault; double sinceBeat, up, owed; uint Clock => (uint)up + 1;
 
     /// <summary>The plant's own time of day, in seconds.</summary>
     public double Time { get; private set; }
@@ -47,13 +47,13 @@ public sealed class PretendController : IRegisters
     public bool WriteCoil(int a, bool on) { if (!coils.ContainsKey(a)) return false; if (!Safe) Switch(a, on); return true; }
     public bool ReadInput(int a, out ushort v)
     {
-        v = 0; if (a is Registers.Clock or Registers.Clock + 1) { var s = (uint)up + 1; v = (ushort)(a == Registers.Clock ? s >> 16 : s); return true; } if (a == Registers.Safe) { v = Safe ? (ushort)1 : (ushort)0; return true; } if (a == Registers.HeardBeat) { v = beat; return true; } if (a < Registers.FirstReading) return true;
+        v = 0; if (a is Registers.Clock or Registers.Clock + 1) { var s = Clock; v = (ushort)(a == Registers.Clock ? s >> 16 : s); return true; } if (a == Registers.Safe) { v = Safe ? (ushort)1 : (ushort)0; return true; } if (a == Registers.HeardBeat) { v = beat; return true; } if (a < Registers.FirstReading) return true;
         if (!readings.TryGetValue((a - Registers.FirstReading) / 2, out var p)) return false; var bits = BitConverter.SingleToUInt32Bits(Reading(p) is { } x ? (float)x : float.NaN); v = (ushort)((a - Registers.FirstReading) % 2 == 0 ? bits >> 16 : bits); return true;
     }
     public bool ReadHolding(int a, out ushort v) { v = a == Registers.Beat ? beat : fault; return a is Registers.Beat or Registers.Fault; }
     public bool WriteHolding(int a, ushort v)
     {
-        if (a == Registers.Beat) { if (v != beat || !heard) { sinceBeat = 0; Safe = false; } beat = v; heard = true; return true; }
+        if (a == Registers.Beat) { beat = v; var age = Registers.AgeOf(v, Clock); if (age < Registers.BeatTimeout) { sinceBeat = Math.Min(sinceBeat, age); Safe = false; } return true; } // an old one, stuck on the way, counts for nothing
         if (a != Registers.Fault || v >= plant.Faults.Count) return false; fault = v; plant.Fault = plant.Faults[v].Id; return true;
     }
 }

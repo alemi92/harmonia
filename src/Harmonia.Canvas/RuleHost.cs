@@ -130,7 +130,8 @@ public sealed class RuleHost : IPlant
         for (var left = seconds * set.Speed; left > 1e-9;) { var dt = Math.Min(left, Math.Max(doc.Step, 1)); e.Step(dt); left -= dt; }
         if (failures > 0 && up - failedAt > 60) e.SystemAlarm("sys.rules", false);
 
-        if (live && wired) SendOrders(e); else { sent.Clear(); differs.Clear(); obeyedAt = up; }
+        // Orders go out only while the controller is heard. Orders into a dead line would pile up on the way, and arrive late, when nobody means them any more.
+        if (live && wired && up - ctlMovedAt < 3) SendOrders(e); else { if (!wired || !live) { sent.Clear(); differs.Clear(); } obeyedAt = up; }
         e.SystemAlarm("sys.watch", !live);
         // The controller must leave its safe state soon after it hears the heartbeat.
         if (live && wired && host.Read(channel[PointMap.Sys.Safe]) == 1) { if (up - safeAt > 20) e.SystemAlarm("sys.safe", true); } else { safeAt = up; if (wired) e.SystemAlarm("sys.safe", false); }
@@ -151,7 +152,7 @@ public sealed class RuleHost : IPlant
         if (!late) obeyedAt = up; e.SystemAlarm("sys.obey", up - obeyedAt > 8);
         // A machine that should be on its safe side and isn't: with the heartbeat gone, the controller takes it there by itself.
         if (wanted.Any(w => byChannel.TryGetValue(w.Key, out var p) && p.SafeOn == w.Value && host.Read(w.Key) is { } has && has != 0 != w.Value)) { if (up - unsafeAt > 6) return; } else unsafeAt = up;
-        if (up - beatAt >= set.BeatEvery) { beatAt = up; if (host.Order(channel[PointMap.Sys.Order], beat % 60000 + 1) is { } no) host.Note("The heartbeat wasn't sent: " + no, true); }
+        if (up - beatAt >= set.BeatEvery) { beatAt = up; if (host.Order(channel[PointMap.Sys.Order], Registers.BeatFor(ctlClock ?? 0)) is { } no) host.Note("The heartbeat wasn't sent: " + no, true); }
     }
 
     // History, disk and clock.

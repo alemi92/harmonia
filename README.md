@@ -30,6 +30,13 @@ It opens with simulated readings. Nothing is connected to a real plant.
 
 This runs the checks and needs no packages.
 
+    dotnet build tests/Harmonia.WindowTest
+    bash tests/window/use.sh tests/Harmonia.WindowTest/bin/Debug/net10.0/Harmonia.WindowTest out
+
+This opens the window on a virtual screen and uses it like a person would. It puts pictures and a list of what went wrong in `out`. It needs Linux with `xvfb`, `openbox`, `xdotool` and `imagemagick`.
+
+If Harmonia has an error that nobody foresaw, it stays open, says so in a red line, stops switching machines, and writes the details to `Harmonia/errors.txt` in your local application data folder.
+
 ## The plant view
 
 - **Machines** show what they report, not only what was asked. A pump that was asked to run and doesn't, for 15 seconds, reads "Failed to start" and raises the most urgent alarm. Give a machine the channel that says it's running for this to work.
@@ -87,7 +94,7 @@ Rapid SCADA keeps the history. When you connect, each plot asks it for the stret
 | Plant view, alarms, own equipment (`PlantView`, `Engine`) | Built and run, without a window. |
 | History | Tested with a stand-in that answers late and has a hole in it. **Never run against a real archive.** |
 | C# against the web preview | Same answers on eight runs, with faults, to within a billionth, and the same equipment states, pipes, alarms and reasons. |
-| Window (`Harmonia.Desktop`) | Type-checked against the source of Avalonia 12.2.1. **Not yet built or opened**, because the package site was out of reach. |
+| Window (`Harmonia.Desktop`) | Built, opened and closed on Ubuntu 24.04 and Windows Server 2025 by GitHub, on every change (`.github/workflows/window.yml`). On Ubuntu it is also used with a real mouse and keyboard: `tests/Harmonia.WindowTest` drags, wires, types, tries a fault, accepts its alarm, saves and closes. **Never used by a person at a real plant.** |
 | Rapid SCADA link (`Harmonia.RapidScada`) | Type-checked against Rapid SCADA's source (29 October 2026). **Never run against a server.** |
 | Web preview | 44 checks in a stand-in for a browser. |
 | The two simulated plants | Rough models with made-up numbers. They test the rules, not the plants. |

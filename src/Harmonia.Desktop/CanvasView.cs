@@ -89,7 +89,7 @@ public abstract class Board : Control
 public class CanvasView(Catalog cat) : Board
 {
     public Scene? Scene { get; private set; }
-    Node? held; bool kept, fromOutput; End pullEnd;
+    Node? held; string before = ""; bool kept, fromOutput; End pullEnd;
     public void Show(Scene scene) { Scene = scene; drag = ""; FitSoon(); }
     protected override (double X, double Y, double W, double H)? Extent() => Scene?.Bounds(); protected override bool Dots => true;
     protected override void Paint(DrawingContext ctx) => Scene!.Draw(new AvaloniaPainter(ctx), Colours);
@@ -103,7 +103,7 @@ public class CanvasView(Catalog cat) : Board
             case HitKind.None: s.Selected = null; s.Group.Clear(); drag = "view"; grab = new Point(at.X - vx, at.Y - vy); break;
             case HitKind.Wire: s.Selected = null; s.SelectedWire = hit.Wire; break;
             case HitKind.Button: Push(hit.Node!); break;
-            case HitKind.Slider: WillChange(); s.Selected = hit.Node!.Id; held = hit.Node; drag = "slide"; s.Slide(held, p.X); break;
+            case HitKind.Slider: if (s.Engine.Following) before = hit.Node!["value"]; else WillChange(); s.Selected = hit.Node!.Id; held = hit.Node; drag = "slide"; s.Sliding = held.Id; s.Slide(held, p.X); break;
             case HitKind.Output: StartPull(new End(hit.Node!.Id, hit.Port), true, false, p); break;
             case HitKind.Input:
                 var end = new End(hit.Node!.Id, hit.Port);
@@ -143,7 +143,13 @@ public class CanvasView(Catalog cat) : Board
                 if (why != null) Say(why); else { if (!kept) WillChange(); s.Engine.Doc.Join(a, b); HasChanged(); }
             }
         }
-        if (was == "slide") HasPicked(); InvalidateVisual();
+        if (was == "slide")
+        {
+            s.Sliding = null;
+            // On a live site the slider sends an order, and shows the plant's value again. It doesn't change the diagram.
+            if (s.Engine.Following && held is { } n) { var asked = n.Num("value"); n.Set["value"] = before; if (s.Engine.Operate(new(Do.Set, n.Id, asked)) is { } no) Say(no); else Say("Sent. Waiting for the plant's answer."); }
+            HasPicked();
+        } InvalidateVisual();
     }
     protected override void OnKeyDown(KeyEventArgs e)
     {

@@ -83,7 +83,7 @@ public class Scene(Engine engine)
     public static (double X, double Y) InPort(Node n, int i) => (n.X, n.Y + First + i * Row);
     public (double X, double Y) OutPort(Node n, int i) => (n.X + KindOf(n).Width, n.Y + First + i * Row);
 
-    public static string Fmt(double? v, double digits) => v is { } x ? x.ToString("F" + (int)Math.Clamp(digits, 0, 4), CultureInfo.InvariantCulture) : "No data";
+    public static string Fmt(double? v, double digits) => v is { } x ? x.ToString(Math.Abs(x) < 1e12 ? "F" + (int)Math.Clamp(digits, 0, 4) : "G4", CultureInfo.InvariantCulture) : "No data";
     public static string Clock(double t) { var m = (long)Math.Floor(t / 60); return $"{m / 60 % 24:00}:{m % 60:00}"; }
     internal static string Fit(string s, double w, double size) { var k = (int)(w / (size * 0.52)); return s.Length > k ? s[..Math.Max(1, k - 1)] + "…" : s; }
     internal static double Wide(string s, double size) => s.Sum(c => c is '.' or ',' ? 0.29 : c == '-' ? 0.46 : 0.63) * size;
@@ -104,13 +104,15 @@ public class Scene(Engine engine)
         {
             "entry" => new(n.X + 12, bottom - 32, 104, 24, n.Num("auto") != 0 ? "Miss the tests" : "Test now"),
             "start" => new(n.X + 12, bottom - 32, 74, 24, s.Running ? "Stop" : "Start"),
-            "toggle" => new(n.X + 12, bottom - 34, 74, 24, n.Num("on") != 0 ? "Turn off" : "Turn on"),
+            "toggle" => new(n.X + 12, bottom - 34, 74, 24, (Engine.Following ? Engine.Out(n.Id).ElementAtOrDefault(0) == 1 : n.Num("on") != 0) ? "Turn off" : "Turn on"),
             "dose" when s.Fault => new(n.X + 12, bottom - 32, 80, 24, "Try again"),
             "screen" => new(n.X + KindOf(n).Width - 92, n.Y + 2, 86, 22, "Open full size"),
             _ => null
         };
     }
     (double X, double Y, double W) Track(Node n) => (n.X + 14, n.Y + Tall(n) - 22, KindOf(n).Width - 28);
+    /// <summary>The Number part whose slider is being dragged now.</summary>
+    public string? Sliding { get; set; }
     /// <summary>Moves a Number part's slider to where the pointer is.</summary>
     public void Slide(Node n, double x)
     {
@@ -190,7 +192,7 @@ public class Scene(Engine engine)
                 Big(O(0), y + 56, 22); var late = O(2) == 1; var h = Engine.Time / 3600 % 24; var shift = h >= n.Num("from") && h < n.Num("to");
                 Small(late ? shift ? "Test is late" : "Off shift, no test in date" : "Next test in " + Span(s.Due), y + 92, late && shift); break;
             case "number":
-                p.Text(x + 12, y + 48, Fmt(n.Num("value"), n.Num("digits")) + " " + n["unit"], 16, true, C.Ink); var tr = Track(n); var width = n.Num("max") - n.Num("min"); var part = Math.Clamp((n.Num("value") - n.Num("min")) / (width == 0 ? 1 : width), 0, 1);
+                double? set = Engine.Following && Sliding != n.Id ? O(0) : n.Num("value"); var now = set ?? n.Num("min"); p.Text(x + 12, y + 48, Fmt(set, n.Num("digits")) + " " + n["unit"], 16, true, C.Ink); var tr = Track(n); var width = n.Num("max") - n.Num("min"); var part = Math.Clamp((now - n.Num("min")) / (width == 0 ? 1 : width), 0, 1);
                 p.Rect(tr.X, tr.Y, tr.W, 4, 2, C.Off); p.Dot(tr.X + tr.W * part, tr.Y + 2, 7, C.Pick, C.Face); break;
             case "range": Small($"From {n["lo"]} to {n["hi"]}", y + 86); break;
             case "switch": Small(n.Num("on") <= n.Num("off") ? $"On below {n["on"]}, off above {n["off"]}" : $"On above {n["on"]}, off below {n["off"]}", y + 74); break;
@@ -217,7 +219,8 @@ public class Scene(Engine engine)
         var from = Enumerable.Range(0, 3).Select(i => SourceOf(n, i)).ToArray(); double span = Math.Max(n.Num("hours"), 0.05) * 3600, t1 = Engine.Time, t0 = t1 - span;
         var nums = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: false }).ToList(); var bits = Enumerable.Range(0, 3).Where(i => from[i] is { OnOff: true }).ToList(); var ph = h - bits.Count * 12;
         var vals = s.History.SelectMany(r => nums.Select(i => r.V[i])).OfType<double>().ToList(); double lo = vals.Count > 0 ? vals.Min() : 0, hi = vals.Count > 0 ? vals.Max() : 1, pad = (hi - lo == 0 ? 1 : hi - lo) * 0.08;
-        lo = n["min"].Trim() == "" ? lo - pad : vals.Count > 0 ? Math.Min(n.Num("min"), lo) : n.Num("min"); hi = n["max"].Trim() == "" ? hi + pad : vals.Count > 0 ? Math.Max(n.Num("max"), hi) : n.Num("max"); // the scale stretches rather than hide a reading if (hi <= lo) hi = lo + 1;
+        lo = n["min"].Trim() == "" ? lo - pad : vals.Count > 0 ? Math.Min(n.Num("min"), lo) : n.Num("min"); hi = n["max"].Trim() == "" ? hi + pad : vals.Count > 0 ? Math.Max(n.Num("max"), hi) : n.Num("max"); // the scale stretches rather than hide a reading
+        if (hi <= lo) hi = lo + Math.Max(1, Math.Abs(lo) / 1000); // a scale that is upside down, or as flat as a line, can't be drawn
         double X(double t) => x + (t - t0) / span * w; double Y(double v) => y + ph - (Math.Clamp(v, lo, hi) - lo) / (hi - lo) * ph; string[] colours = [C.Line1, C.Line2, C.Line3]; var rows = s.History.Where(r => r.T >= t0).ToList();
         p.Rect(x, y, w, h, 0, C.Ground);
         for (var q = 0; q <= 2; q++) { var v = lo + (hi - lo) * q / 2; p.Line([(x, Y(v)), (x + w, Y(v))], C.Grid, 1); p.Text(x - 6, Y(v) + 4, Fmt(v, hi - lo < 3 ? 1 : 0), 11, false, C.Mute, 1); }

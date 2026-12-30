@@ -6,15 +6,16 @@ using Harmonia.Controller;
 sealed class PretendServer : IHost
 {
     readonly List<Signal> points; readonly Dictionary<int, (double Value, double At)> image = []; readonly Dictionary<int, Signal> by; double up; public readonly PretendController Box; public readonly Dictionary<string, double?> Shown = []; public readonly List<(long Id, HostEvent E, double At)> Events = []; public readonly List<string> Notes = [], Errors = []; public readonly HashSet<long> SeenEvents = [];
-    public string? Newest, Older; public bool Cut, LoseOrders, LoseBeats, NoArchive, NoSave, Throws; public long Free = 10L << 30; public DateTime Clock = new(2027, 1, 4, 6, 0, 0, DateTimeKind.Utc); long id; int saves;
+    public string? Newest, Older; public bool Cut, Late, LoseOrders, LoseBeats, NoArchive, NoSave, Throws; public long Free = 10L << 30; public DateTime Clock = new(2027, 1, 4, 6, 0, 0, DateTimeKind.Utc); long id; int saves;
     public PretendServer(Diagram doc, Catalog cat, double speed, double start) { Box = new(doc, cat, speed, start); points = doc.Points.Build(doc, cat); by = points.ToDictionary(p => p.Channel); }
-    public int Orders, Beats;
+    // What was sent into a dead line and arrives when it comes back, as TCP and the communicator do.
+    readonly Queue<(int Channel, double Value)> stuck = new(); public int Orders, Beats;
     int Of(string key) => points.First(p => p.Key == key).Channel; public int Channel(string key) => Of(key);
 
     /// <summary>The controller's side, and the wire to it. The rules take their own turn.</summary>
     public void Pass(double seconds)
     {
-        up += seconds; Clock = Clock.AddSeconds(seconds); Box.Step(seconds); if (Cut) return; ushort hi, lo;
+        up += seconds; Clock = Clock.AddSeconds(seconds); Box.Step(seconds); if (Cut) return; while (stuck.TryDequeue(out var o)) Order(o.Channel, o.Value); ushort hi, lo;
         double Float(int a) { Box.ReadInput(a, out hi); Box.ReadInput(a + 1, out lo); return BitConverter.UInt32BitsToSingle((uint)hi << 16 | lo); }
         foreach (var p in points)
         {
@@ -28,7 +29,7 @@ sealed class PretendServer : IHost
     public double? Read(int ch) { if (Throws) throw new InvalidOperationException("a fault made for this check"); return image.TryGetValue(ch, out var v) && up - v.At <= 15 && double.IsFinite(v.Value) ? v.Value : null; }
     public string? Order(int ch, double value)
     {
-        Orders++; if (Cut) return null; var p = by[ch]; if (p.Key == PointMap.Sys.Order) { if (!LoseBeats) { Beats++; Box.WriteHolding(Registers.Beat, (ushort)value); } return null; } // "sent" says nothing about "arrived"
+        Orders++; if (Cut) { if (Late) stuck.Enqueue((ch, value)); return null; } var p = by[ch]; if (p.Key == PointMap.Sys.Order) { if (!LoseBeats) { Beats++; Box.WriteHolding(Registers.Beat, (ushort)value); } return null; } // "sent" says nothing about "arrived"
         if (!LoseOrders) Box.WriteCoil(p.Slot, value != 0); return null;
     }
     public void Publish(IReadOnlyList<(int Channel, double? Value)> values) { foreach (var (c, v) in values) Shown[by[c].Key] = v; }
@@ -91,6 +92,7 @@ static class HostChecks
             var (s, r) = Make("water-power.json", 1, 9); For(s, r, 6); Tests(s, r); Do(s, r, "o:go.0", 1); For(s, r, 8); var ran = On(s, 303); s.Cut = true; var offAt = -1.0; var toldAt = -1.0; for (var t = 0.0; t < 40; t += 0.5) { s.Pass(0.5); r.Step(0.5); if (offAt < 0 && !On(s, 303)) offAt = t; if (toldAt < 0 && s.Alarm("sys.link")) toldAt = t; }
             Ok($"cable cut: the controller stops the pump by itself after {offAt:0} s and leaves the homes on, and the alarm comes after {toldAt:0} s", ran && offAt is > 0 and <= 13 && toldAt is > 0 and <= 15 && On(s, 301)); Ok("  no reading counts then", s.Shown["o:bat.0"] == null && s.Shown["o:sun.0"] == null);
             s.Cut = false; For(s, r, 10); Ok("  back on the line, the alarm ends and the pump waits for a person", !s.Alarm("sys.link") && !On(s, 303) && s.Shown["o:go.0"] == 0);
+            Do(s, r, "o:go.0", 1); For(s, r, 5); s.Late = s.Cut = true; Do(s, r, "h:cshop", 1); Do(s, r, "h:cshop", 0); For(s, r, 40); s.Cut = false; var blip = false; for (var t = 0.0; t < 20; t += 0.5) { s.Pass(0.5); blip |= On(s, 303); r.Step(0.5); blip |= On(s, 303); } Ok("  orders that were stuck on the way arrive late, and start nothing", !blip && !s.Alarm("sys.link")); s.Late = false;
             Do(s, r, "o:go.0", 1); For(s, r, 5); var again = On(s, 303); s.LoseOrders = true; Do(s, r, "o:go.0", 0); offAt = -1; toldAt = -1; for (var t = 0.0; t < 30; t += 0.5) { s.Pass(0.5); r.Step(0.5); if (offAt < 0 && !On(s, 303)) offAt = t; if (toldAt < 0 && s.Alarm("sys.obey")) toldAt = t; }
             Ok($"orders get lost on the way: the rules stop the heartbeat, so the controller stops the pump after {offAt:0} s; the alarm comes after {toldAt:0} s", again && offAt is > 0 and <= 22 && toldAt is > 0 and <= 20);
         }
@@ -119,12 +121,12 @@ static class HostChecks
         foreach (var file in Catalog.Examples)
         {
             var rnd = new Random(7); var (s, r) = Make(file, 20, 9); var m = new PretendMirror(s, r); var doc = Load(file); doc.Points.Build(doc, cat); var shown = new Engine(doc, cat, m, 0) { SimulateOperator = false }; string? odd = null; var looks = 0; var keys = r.Points.Where(p => p.Orders && p.Use is PointUse.Held or PointUse.Alarm or PointUse.Output && p.Orders).ToList(); var alarms = 0;
-            string Draw(Engine e, bool plant) { var p = new SvgPainter(); if (plant) new PlantView(e).Draw(p, Palette.Light, 0); else new Scene(e).Draw(p, Palette.Light); return p.ToString()!; }
+            string Draw(Engine e, bool plant) { var p = new SvgPainter(); if (plant) new PlantView(e).Draw(p, Palette.Light, 0); else new Scene(e).Draw(p, Palette.Light); return p.Finish((0, 0, 9, 9), "#fff"); }
             for (var k = 0; k < 3000 && odd == null; k++)
             {
                 if (rnd.Next(60) == 0) s.Box.WriteHolding(Registers.Fault, (ushort)rnd.Next(s.Box.Plant.Faults.Count)); if (rnd.Next(25) == 0) { var p = keys[rnd.Next(keys.Count)]; r.Take(p.Channel, p.Key.StartsWith("a:") ? rnd.Next(-1, 3) : p.Unit != "" ? rnd.NextDouble() : rnd.Next(2), Admin, "admin", ++ids); } if (rnd.Next(400) == 0) s.Cut = !s.Cut;
                 s.Pass(0.5); r.Step(0.5); if (r.Rules is not { } truth) continue; m.Dark = false; shown.Follow(m, 0.5); if (k % 10 != 0) continue; looks++; alarms += truth.Alarms.Count;
-                if (Draw(truth, true) != Draw(shown, true)) odd = $"plant view at step {k}: " + Differ(Draw(truth, true), Draw(shown, true)); else if (Plain(Draw(truth, false)) is var a && Plain(Draw(shown, false)) is var b && a != b) odd = $"rules view at step {k}: " + Differ(a, b);
+                var (v, w) = (new PlantView(truth), new PlantView(shown)); if (Plain(Draw(truth, true)) is var g && Plain(Draw(shown, true)) is var h && g != h) odd = $"plant view at step {k}: " + Differ(g, h); else if (truth.Doc.View.Pipes.Zip(shown.Doc.View.Pipes).Any(q => v.Flows(q.First) != w.Flows(q.Second))) odd = $"a pipe at step {k}"; else if (Plain(Draw(truth, false)) is var a && Plain(Draw(shown, false)) is var b && a != b) odd = $"rules view at step {k}: " + Differ(a, b);
                 var (x, y) = (truth.Alarms.Select(q => $"{q.Key}|{q.Text}|{q.Level}|{q.From}|{q.Active}|{q.Seen}").Order(), shown.Alarms.Select(q => $"{q.Key}|{q.Text}|{q.Level}|{q.From}|{q.Active}|{q.Seen}").Order()); if (!x.SequenceEqual(y)) odd ??= $"alarms at step {k}: {string.Join("; ", x.Except(y))} // {string.Join("; ", y.Except(x))}";
             }
             Ok($"a screen that only reads the server draws the same as the rules in it: {file} ({looks} looks at both views, {alarms} alarm lines)", odd == null && looks > 200 && alarms > 100, odd ?? "");
@@ -136,27 +138,28 @@ static class HostChecks
             Ok("  and this check notices when the controller doesn't go safe by itself", Enumerable.Range(1, 6).AsParallel().Select(seed => Chaos(cat, seed, 40000, true)).Any(q => q.Broke != null));
         }
     }
-    // The line of a plot depends on when its points were taken, which is a turn apart. Everything else must be the same.
-    static string Plain(string svg) => System.Text.RegularExpressions.Regex.Replace(svg, "<(polyline|path)[^>]*>", "");
+    // The line and the scale of a plot depend on when its points were taken, which is a turn apart. Everything else must be the same.
+    static string Plain(string svg) => System.Text.RegularExpressions.Regex.Replace(svg, "<(polyline|path)[^>]*>|<rect [^>]*height=\"8\"[^>]*>|<text [^>]*font-size=\"11\"[^>]*text-anchor=\"end\">[^<]*</text>", "");
     static string Differ(string a, string b) { var i = 0; while (i < Math.Min(a.Length, b.Length) && a[i] == b[i]) i++; return $"{a[Math.Max(0, i - 80)..Math.Min(a.Length, i + 80)]} <> {b[Math.Max(0, i - 40)..Math.Min(b.Length, i + 80)]}"; }
 
     static (string? Broke, double Hours, int Trouble, int Air) Chaos(Catalog cat, int seed, int turns, bool numb = false)
     {
         var rnd = new Random(seed); var doc = Diagram.Read(Catalog.Text("leach-tank.json"), cat); var s = new PretendServer(doc, cat, 1, 9 * 3600); RuleHost New() => new(Diagram.Read(Catalog.Text("leach-tank.json"), cat), cat, s, new() { Practice = true, Clock = 9 * 3600, Live = true }); var r = New();
-        double airBad = 0, limeBad = 0, limeOn = 0, heldOn = 0, dead = 0, cutFor = 0; double frozen = 0; var trouble = 0; var air = 0; var held = false; var ph = 0.0; const double Most = 25;
+        double airBad = 0, limeBad = 0, limeOn = 0, heldOn = 0, dead = 0, cutFor = 0; double frozen = 0, offFor = 0; var wasOn = false; var trouble = 0; var air = 0; var held = false; var ph = 0.0; const double Most = 25;
         for (var k = 0; k < turns; k++)
         {
             switch (rnd.Next(1500))
             {
-                case 0: s.Cut = !s.Cut; trouble++; break; case 1: s.LoseOrders = !s.LoseOrders; trouble++; break; case 2: s.LoseBeats = !s.LoseBeats; trouble++; break; case 3: frozen = rnd.Next(1, 120); trouble++; break; // the server hangs, or is off
+                case 0: s.Cut = !s.Cut; s.Late = rnd.Next(2) == 0; trouble++; break; case 1: s.LoseOrders = !s.LoseOrders; trouble++; break; case 2: s.LoseBeats = !s.LoseBeats; trouble++; break; case 3: frozen = rnd.Next(1, 120); trouble++; break; // the server hangs, or is off
                 case 4: s.Throws = !s.Throws; trouble++; break; case 5: s.NoSave = !s.NoSave; trouble++; break; case 6: s.Clock = s.Clock.AddHours(rnd.Next(-50, 50)); trouble++; break;
                 case 7: if (rnd.Next(2) == 0) r.Stop(); if (rnd.Next(3) == 0 && s.Newest != null && !s.NoSave) s.Newest = s.Newest[..rnd.Next(s.Newest.Length)]; s.Throws = false; r = New(); trouble++; break; // a restart, sometimes in good order, sometimes with a broken file
                 case 8: case 9: s.Box.WriteHolding(Registers.Fault, (ushort)rnd.Next(s.Box.Plant.Faults.Count)); trouble++; break; case 10: case 11: case 12: case 13: s.Cut = s.LoseOrders = s.LoseBeats = s.Throws = s.NoSave = false; break;
                 case 14: if (!s.NoSave && r.Take(s.Channel("h:cb"), held ? 0 : 1, 11, "admin", k) == null) held = !held; break; case 15: r.Take(s.Channel("o:lime.1"), 0, 11, "admin", k); break;
             }
-            if (numb) s.Box.WriteHolding(Registers.Beat, (ushort)(k % 60000)); s.Pass(0.5); var alive = frozen <= 0; if (alive) r.Step(0.5); else frozen -= 0.5;
+            if (numb) { s.Box.ReadInput(Registers.Clock + 1, out var c); s.Box.WriteHolding(Registers.Beat, c); } s.Pass(0.5); var alive = frozen <= 0; if (alive) r.Step(0.5); else frozen -= 0.5;
             // What really happens at the plant.
             var truth = s.Box.Plant.Read(101); if (truth is { } p) ph = p; bool on = s.Box.IsOn(202), lime = s.Box.IsOn(201); if (on) air++; airBad = on && truth != null && ph is < 10.3 or > 11.8 && on ? airBad + 0.5 : 0; limeBad = lime && truth != null && ph > 11.8 ? limeBad + 0.5 : 0; limeOn = lime ? limeOn + 0.5 : 0; heldOn = held && on ? heldOn + 0.5 : 0;
+            offFor = alive && r.Rules is { } e && e.State("cb").Sent == false ? offFor + 0.5 : 0; if (on && !wasOn && offFor > 6) return ($"an old order started the air after the rules had wanted it off for {offFor} s (seed {seed}, turn {k})", 0, trouble, air); wasOn = on;
             dead = !alive || r.State != RuleState.Running ? dead + 0.5 : 0; cutFor = s.Cut ? cutFor + 0.5 : 0; string At(string what) => $"{what} (seed {seed}, turn {k}, cut {s.Cut}, orders lost {s.LoseOrders}, throws {s.Throws}, frozen {frozen}, {r.State})";
             if (airBad > Most) return (At($"air on for {airBad} s at pH {ph:0.0}"), 0, trouble, air); if (limeBad > Most) return (At($"lime on for {limeBad} s at pH {ph:0.0}"), 0, trouble, air); if (limeOn > 5 + Most) return (At($"lime on for {limeOn} s without a pause"), 0, trouble, air); if (heldOn > Most) return (At("a held machine is on"), 0, trouble, air);
             if (dead > Most && (on || lime || !s.Box.IsOn(203))) return (At("the rules are gone, and a machine isn't on its safe side"), 0, trouble, air); if (alive && cutFor > Most && r.State == RuleState.Running && dead == 0 && !s.Alarm("sys.link") && r.Rules!.Time > 0 && ++quiet > 60) return (At("the line is cut without an alarm"), 0, trouble, air); if (cutFor == 0 || s.Alarm("sys.link")) quiet = 0;

@@ -177,7 +177,11 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
 // 10. The rules as they run in the server, with everything around them breaking.
 HostChecks.Run(cat, Ok);
 
-// 11. Pictures.
+// 11. Nothing that a person types may stop the screens from being drawn.
+foreach (var file in new[] { "water-power.json", "leach-tank.json" }) { var odd = OddWords.Try(cat, Load(file)); Ok($"odd words typed into any box never stop the drawing: {file}", odd.Count == 0, $"{odd.Count} do:\n        " + string.Join("\n        ", odd.Take(40))); }
+
+
+// 12. Pictures.
 if (args is ["pictures", var folder, ..])
 {
     Directory.CreateDirectory(folder);

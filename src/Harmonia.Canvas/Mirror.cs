@@ -23,6 +23,8 @@ public partial class Engine
     public void Follow(IMirror m, double gone)
     {
         Following = true; var dark = m.NoContact; Time = m.Get(PointMap.Sys.Clock) ?? Time + gone;
+        // When the rules have lost the controller, its last values may look good for some seconds more. The screen trusts them no longer than the rules do.
+        var cut = dark != null || ((AlarmBits)(int)(m.Get("a:sys.link") ?? 0)).HasFlag(AlarmBits.Active); double? Field(double channel) => cut ? null : m.Read((int)channel);
         // After a break in the contact, the plots are read from history again, so that the break doesn't stay as a hole.
         if (dark == null && cutOff) foreach (var s in state.Values.Concat(watch.Values.Select(w => w.Trend))) { s.History.Clear(); s.Filled = false; s.LastAt = -1e18; } cutOff = dark != null;
         foreach (var n in flat.Order) outs[n.Id] = cat.Kinds[n.Kind].Out.Select((_, k) => dark != null ? null : m.Get($"o:{n.Id}.{k}")).ToArray();
@@ -31,7 +33,7 @@ public partial class Engine
             var from = flat.Feeds[n.Id]; var i = from.Select(e => e is { } f ? Value(f) : null).ToArray(); ins[n.Id] = i; var s = state[n.Id]; var o = outs[n.Id]; double? D(int k) => dark != null ? null : m.Get($"d:{n.Id}.{k}"); var v = i.Length > 0 ? i[0] : null;
             switch (n.Kind)
             {
-                case "reading": s.Phase = (int)(D(0) ?? 1); s.Say = s.Phase == 1 ? NoSignal : ReadingSays(n, s.Phase, m.Read((int)n.Num("channel")) ?? double.NaN); break;
+                case "reading": s.Phase = (int)(D(0) ?? 1); s.Say = s.Phase == 1 ? NoSignal : ReadingSays(n, s.Phase, Field(n.Num("channel")) ?? double.NaN); break;
                 case "number" or "toggle": s.Manual = o[0]; break;
                 case "entry": s.Tested = o[0]; s.Due = D(0) ?? 0; s.TestedAt = o[0] == null ? null : Time - (n.Num("every") * 3600 - s.Due); break;
                 case "switch": s.On = o[0] == 1; break;
@@ -50,7 +52,7 @@ public partial class Engine
         ShowMade();
         foreach (var it in Doc.View.Items)
         {
-            var w = TrendOf(it); w.Asked = it.Command != null && state.TryGetValue(it.Command, out var c) ? c.Sent : null; w.Ran = it.Run is not > 0 || dark != null ? null : m.Read((int)it.Run.Value);
+            var w = TrendOf(it); w.Asked = it.Command != null && state.TryGetValue(it.Command, out var c) ? c.Sent : null; w.Ran = it.Run is not > 0 ? null : Field(it.Run.Value);
             w.Bad = w.Asked is { } asked && Alarms.Exists(a => a.Active && a.Key == "eq." + it.Id) ? Verb(it, asked) : "";
         }
         Log.Clear(); Log.AddRange(m.News.Take(60).Select(e => new LogLine(Time - e.SecondsAgo, e.Text, e.Bad)));

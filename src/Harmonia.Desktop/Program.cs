@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
 
 namespace Harmonia.Desktop;
 
@@ -9,13 +10,36 @@ public class App : Application
     public override void Initialize() => Styles.Add(new FluentTheme());
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = new MainWindow();
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var window = new MainWindow(); desktop.MainWindow = window; if (desktop.Args is ["--site", var folder, ..]) window.OpenSite(folder);
+            // An error that nobody foresaw must not close the window without a word. It stays, and says so.
+            Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; window.WentWrong(e.Exception); };
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
 
 static class Program
 {
-    [STAThread] public static int Main(string[] args) => BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        try { return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
+        catch (Exception e) { Console.Error.WriteLine("Harmonia stopped because of an error, written to " + Trouble.Write(e) + ".\n" + e); return 1; }
+    }
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+}
+
+/// <summary>Keeps errors that nobody foresaw in a file, so that somebody can find out what happened.</summary>
+static class Trouble
+{
+    static int written;
+    /// <summary>Writes the error down, and answers where. An error that comes back many times a second is written fifty times at most.</summary>
+    public static string Write(Exception e)
+    {
+        var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "Harmonia", "errors.txt");
+        try { if (written++ < 50) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {e}\n\n"); } return file; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return "no file, because " + x.Message; }
+    }
 }
