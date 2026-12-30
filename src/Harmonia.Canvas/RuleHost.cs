@@ -144,7 +144,7 @@ public sealed class RuleHost : IPlant
         var late = false;
         foreach (var (ch, on) in wanted)
         {
-            var taken = host.Read(ch); var same = taken is { } t && t != 0 == on; if (same) differs.Remove(ch); else { differs.TryAdd(ch, up); late |= up - differs[ch] >= 3; }
+            var taken = host.Read(ch); var same = taken is { } t && t != 0 == on; if (same) differs.Remove(ch); else { differs.TryAdd(ch, up); late |= up - differs[ch] >= 3 && (taken != null || up - ctlMovedAt < 2); }
             if (sent.TryGetValue(ch, out var last) && last.On == on && up - last.At < (same ? 60 : 4)) continue;
             if (host.Order(ch, on ? 1 : 0) is { } no) { late = true; host.Note($"Channel {ch} didn't take an order: {no}", true); } sent[ch] = (on, up);
         }

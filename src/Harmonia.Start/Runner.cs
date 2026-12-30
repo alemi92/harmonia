@@ -11,6 +11,8 @@ public sealed class Runner : IDisposable
 {
     readonly string folder, programs; readonly Catalog cat; readonly Action<string> say; SiteOptions options; readonly FileStream held; readonly string? tell; DateTime commKilled, serverKilled, trialUntil; string? before;
     public Kept Server { get; } public Kept Comm { get; } public Kept? Controller { get; private set; } public Watcher Watch { get; private set; } = null!; public string Folder => folder; public SiteOptions Options => options;
+    /// <summary>Whether to start a pretend controller for a practice plant. Off when another one is already there.</summary>
+    public bool OwnController { get; init; } = true;
     /// <summary>A diagram that is put here, by the window or by hand, is checked and put to work.</summary>
     public string Next => Path.Combine(folder, "next.json"); string Now => Path.Combine(folder, "Views", "Harmonia", "site.json"); string Answer => Path.Combine(folder, "next-answer.txt");
 
@@ -26,12 +28,12 @@ public sealed class Runner : IDisposable
     public List<Finding> Start(string diagram)
     {
         var doc = Diagram.Read(diagram, cat); while (options.Practice && !Free(options.ServerPort, IPAddress.Any)) options = options with { ServerPort = options.ServerPort + 1 }; if (!Free(options.ServerPort, IPAddress.Any)) throw new InvalidOperationException($"Port {options.ServerPort} is taken. Is Rapid SCADA already running on this computer? Choose another one with --port.");
-        if (options.Practice) while (!Free(options.ControllerPort, IPAddress.Loopback)) options = options with { ControllerPort = options.ControllerPort + 1 };
+        if (options.Practice && OwnController) while (!Free(options.ControllerPort, IPAddress.Loopback)) options = options with { ControllerPort = options.ControllerPort + 1 };
         var found = Site.Deploy(folder, Path.Combine(programs, "service"), doc, cat, options); Go(doc); return found;
     }
     void Go(Diagram doc)
     {
-        if (options.Practice) { Controller = new("Pretend controller", Path.Combine(programs, "controller"), "Harmonia.Controller.dll", [Now, options.ControllerPort.ToString(), options.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture), options.StartHour.ToString(System.Globalization.CultureInfo.InvariantCulture)], say); Controller.Start(); }
+        if (options.Practice && OwnController) { Controller = new("Pretend controller", Path.Combine(programs, "controller"), "Harmonia.Controller.dll", [Now, options.ControllerPort.ToString(), options.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture), options.StartHour.ToString(System.Globalization.CultureInfo.InvariantCulture)], say); Controller.Start(); }
         Server.Start(); for (var i = 0; i < 400 && Server.Up && !Server.Ready; i++) Thread.Sleep(50); Comm.Start(); Watch = new Watcher(ServerLink.Options(Path.Combine(folder, "app.xml")), doc, cat, folder, tell, say);
     }
     void Halt() { Watch.Dispose(); Comm.Dispose(); Server.Dispose(); Controller?.Dispose(); }
