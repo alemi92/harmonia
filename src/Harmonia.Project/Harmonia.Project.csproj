@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Turns a diagram into a Rapid SCADA project, and into a folder that runs. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Scada>$(MSBuildThisFileDirectory)../../external/scada-v6/</Scada>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" />
+    <ProjectReference Include="../RapidScada/ScadaCommon/ScadaCommon.csproj" />
+    <!-- Rapid SCADA's own standard tables and texts, read from its source and not copied into this repository. -->
+    <EmbeddedResource Include="$(Scada)Projects/HelloWorld/BaseXML/*.xml" LogicalName="base/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaCommon/ScadaCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaServer/ScadaServer/ScadaServerCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
+    <EmbeddedResource Include="$(Scada)ScadaComm/ScadaComm/ScadaCommCommon/Lang/*.xml" LogicalName="lang/%(Filename).xml" />
+  </ItemGroup>
+</Project>

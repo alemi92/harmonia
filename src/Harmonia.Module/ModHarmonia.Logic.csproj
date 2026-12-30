@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The rules, as a module of Rapid SCADA's server. The file must be called ModHarmonia.Logic.dll and lie in the server's Mod folder, beside Harmonia.Canvas.dll. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ModHarmonia.Logic</AssemblyName>
+    <RootNamespace>Scada.Server.Modules.ModHarmonia.Logic</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" />
+    <ProjectReference Include="../RapidScada/ScadaServerCommon/ScadaServerCommon.csproj" />
+  </ItemGroup>
+</Project>

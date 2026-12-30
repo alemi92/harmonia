@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs Rapid SCADA's server or its communicator. Their own programs need a package for serial ports and a service manager; this one needs neither.
+       Its output holds everything that both need: the engines, the modules in Mod and the drivers in Drv. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RapidScada/ScadaServerEngine/ScadaServerEngine.csproj" />
+    <ProjectReference Include="../RapidScada/ScadaCommEngine/ScadaCommEngine.csproj" />
+    <ProjectReference Include="../RapidScada/FileStorage/FileStorage.csproj" />
+    <ProjectReference Include="../RapidScada/ModArcBasic.Logic/ModArcBasic.Logic.csproj" ReferenceOutputAssembly="false" OutputItemType="ModFile" />
+    <ProjectReference Include="../Harmonia.Module/ModHarmonia.Logic.csproj" ReferenceOutputAssembly="false" OutputItemType="ModFile" />
+    <ProjectReference Include="../Harmonia.Canvas/Harmonia.Canvas.csproj" ReferenceOutputAssembly="false" OutputItemType="ModFile" />
+    <ProjectReference Include="../RapidScada/DrvModbus.Logic/DrvModbus.Logic.csproj" ReferenceOutputAssembly="false" OutputItemType="DrvFile" />
+    <ProjectReference Include="../RapidScada/DrvModbus.Common/DrvModbus.Common.csproj" ReferenceOutputAssembly="false" OutputItemType="DrvFile" />
+    <ProjectReference Include="../RapidScada/DrvCnlBasic.Logic/DrvCnlBasic.Logic.csproj" ReferenceOutputAssembly="false" OutputItemType="DrvFile" />
+    <ProjectReference Include="../RapidScada/DrvDsScadaServer.Logic/DrvDsScadaServer.Logic.csproj" ReferenceOutputAssembly="false" OutputItemType="DrvFile" />
+  </ItemGroup>
+  <Target Name="PlaceParts" AfterTargets="Build">
+    <Copy SourceFiles="@(ModFile)" DestinationFolder="$(OutDir)Mod" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(DrvFile)" DestinationFolder="$(OutDir)Drv" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -170,7 +170,7 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
     var d = Load("water-power.json"); var one = d.Points.Build(d, cat); var saved = Diagram.Read(d.Write(), cat); var two = saved.Points.Build(saved, cat); Ok($"gives every signal a channel by itself ({one.Count} points), and the same ones next time", one.SequenceEqual(two) && one.Select(p => p.Channel).Distinct().Count() == one.Count && one.Select(p => p.Key).Distinct().Count() == one.Count);
     int Of(string key) => saved.Points.Numbers[key]; var (button, need) = (Of("o:go.0"), Of("o:need.0")); var most = saved.Points.Numbers.Values.Max(); saved.Remove("need"); var fresh = saved.Add(cat.Kinds["switch"], 0, 0); saved.Points.Build(saved, cat);
     Ok("  a removed part takes its number with it, and a new one never gets it", Of($"o:{fresh.Id}.0") > most && !saved.Points.Numbers.ContainsValue(need) && Of("o:go.0") == button); var fill = Of("o:fill.0"); var (id, _) = Safety.MakePart(saved, cat, ["rntu", "rcl", "fill"], "x"); saved.Points.Build(saved, cat); Ok("  and a part that moves inside another keeps its history", Of($"o:{id}/fill.0") == fill);
-    var slots = one.Where(p => p.Slot >= 0).ToList(); Ok($"  and {slots.Count} of them have a place in the controller, each its own", slots.Select(p => p.Slot).Distinct().Count() == slots.Count && slots.All(p => p.Use is PointUse.Sensor or PointUse.Machine));
+    var slots = one.Where(p => p.Slot >= 0).ToList(); Ok($"  and {slots.Count} of them have a place in the controller, each its own", slots.Select(p => (p.Use, p.Slot)).Distinct().Count() == slots.Count && slots.All(p => p.Use is PointUse.Sensor or PointUse.Machine));
 }
 
 // 10. Pictures.

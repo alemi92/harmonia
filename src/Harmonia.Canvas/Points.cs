@@ -37,10 +37,9 @@ public class PointMap
     /// <summary>Sensors and machines have channels below this one. Everything that the rules work out starts here.</summary>
     public const int First = 1000;
     public Dictionary<string, int> Numbers { get; } = [];
-    /// <summary>Channel to place in the controller's registers.</summary>
-    public Dictionary<int, int> Slots { get; } = [];
+    /// <summary>The place of each channel in the controller's registers: "r111" for a reading, "m303" for a machine. The two are counted apart.</summary>
+    public Dictionary<string, int> Slots { get; } = [];
     public int Last { get; private set; } = First;
-    public int LastSlot { get; private set; } = -1;
     public int LastField { get; set; }
 
     public static class Sys
@@ -59,14 +58,14 @@ public class PointMap
     {
         if (j is not JsonObject o) return; int I(JsonNode? v) => (int)Diagram.Num(Diagram.Str(v));
         foreach (var (k, v) in o["map"] as JsonObject ?? []) if (I(v) is > First and < 60000 and var n && !Numbers.ContainsValue(n)) Numbers[k] = n;
-        foreach (var (k, v) in o["slots"] as JsonObject ?? []) if (int.TryParse(k, out var c) && I(v) is >= 0 and < 2000 and var n && !Slots.ContainsValue(n)) Slots[c] = n;
-        Last = Math.Max(Math.Max(First, I(o["last"])), Numbers.Values.DefaultIfEmpty(0).Max()); LastSlot = Math.Max(Math.Max(-1, o["lastSlot"] == null ? -1 : I(o["lastSlot"])), Slots.Values.DefaultIfEmpty(-1).Max()); LastField = I(o["lastField"]);
+        foreach (var (k, v) in o["slots"] as JsonObject ?? []) if (k.Length > 1 && k[0] is 'r' or 'm' && int.TryParse(k[1..], out _) && I(v) is >= 0 and < 2000 and var n && !Slots.Any(q => q.Key[0] == k[0] && q.Value == n)) Slots[k] = n;
+        Last = Math.Max(Math.Max(First, I(o["last"])), Numbers.Values.DefaultIfEmpty(0).Max()); LastField = I(o["lastField"]);
     }
     internal JsonNode Write() => new JsonObject
     {
-        ["last"] = Last, ["lastSlot"] = LastSlot, ["lastField"] = LastField,
+        ["last"] = Last, ["lastField"] = LastField,
         ["map"] = new JsonObject(Numbers.OrderBy(n => n.Value).Select(n => KeyValuePair.Create(n.Key, (JsonNode?)JsonValue.Create(n.Value)))),
-        ["slots"] = new JsonObject(Slots.OrderBy(n => n.Value).Select(n => KeyValuePair.Create(n.Key.ToString(), (JsonNode?)JsonValue.Create(n.Value))))
+        ["slots"] = new JsonObject(Slots.OrderBy(n => n.Value).Select(n => KeyValuePair.Create(n.Key, (JsonNode?)JsonValue.Create(n.Value))))
     };
     /// <summary>Lets go of the numbers of a part that was removed. They aren't given to anything else.</summary>
     public void Forget(string id)
@@ -83,7 +82,8 @@ public class PointMap
         }
     }
     int Give(string key) => Numbers.TryGetValue(key, out var n) ? n : Numbers[key] = ++Last;
-    int Slot(int channel) => Slots.TryGetValue(channel, out var s) ? s : Slots[channel] = ++LastSlot;
+    // A place is never given to another channel either, because the controller's program goes by it.
+    int Slot(int channel, bool machine) { var key = (machine ? "m" : "r") + channel; return Slots.TryGetValue(key, out var s) ? s : Slots[key] = Slots.Where(q => q.Key[0] == key[0]).Select(q => q.Value).DefaultIfEmpty(-1).Max() + 1; }
 
     /// <summary>What each kind of part shows about itself, in the order that Engine.Details gives it.</summary>
     public static string[] DetailsOf(string kind) => kind switch { "reading" => ["state"], "entry" => ["time left"], "dose" => ["step", "doses given", "time left"], "hold" => ["time left"], "command" => ["asked", "changes"], _ => [] };
@@ -96,7 +96,7 @@ public class PointMap
         void Field(int channel, PointUse use, string name, bool bit, string unit = "", double digits = 1, bool safeOn = false)
         {
             if (channel is <= 0 or >= First || field.ContainsKey(channel)) return;
-            field[channel] = new("f:" + channel, channel, use, name, bit, unit, digits, use == PointUse.Machine, Slot(channel), safeOn);
+            field[channel] = new("f:" + channel, channel, use, name, bit, unit, digits, use == PointUse.Machine, Slot(channel, use == PointUse.Machine), safeOn);
         }
         void Own(string key, PointUse use, string name, bool bit, string unit = "", double digits = 1, bool orders = false, int level = 0) => all.Add(new(key, Give(key), use, name, bit, unit, digits, orders, -1, false, level));
 
