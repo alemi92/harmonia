@@ -23,7 +23,9 @@ class PlantView {
     const held = it.cmd && !!this.e.st[it.cmd]?.held;
     return { on, key: on ? "on" : "off", held, text: held ? "Held off by hand" : t === "valve" ? (on ? "Open" : "Closed") : line ? (on ? "Power on" : "Power off") : t === "beacon" ? (on ? "Ringing" : "Quiet") : on ? "Running" : "Stopped" };
   }
-  flows(p) { return p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
+  // Whether anything is known now about what stands at one end of a pipe.
+  known(end) { const it = this.item(end.split(".")[0]); return !it || (!it.value || has(this.val(it.value))) && this.state(it).key !== "lost"; }
+  flows(p) { return !p.flow.length ? this.known(p.a) && this.known(p.b) : p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
   route(p) {
     const [i, s] = p.a.split("."), [j, r] = p.b.split("."), a = this.item(i), b = this.item(j); if (!a || !b) return null;
     const [x1, y1] = this.side(a, s), [x2, y2] = this.side(b, r), h1 = s === "l" || s === "r", h2 = r === "l" || r === "r", mx = Math.round((x1 + x2) / 2), my = Math.round((y1 + y2) / 2);
@@ -66,7 +68,7 @@ class PlantView {
         const u = clamp((v ?? 0) / 28, 0, 1); p.dot(x + w - 18, y + 14, 9 + 5 * u, u > 0.02 ? C.power : C.pipe, "none"); p.line([[x + 44, y + 74], [x + 44, y + h]], C.steelDark, 5); p.line([[x + 106, y + 74], [x + 106, y + h]], C.steelDark, 5);
         for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const px = q => x + 26 - (r + q[1]) * 11 + (c + q[0]) * 29, py = q => y + 18 + (r + q[1]) * 29; p.poly([[0, 0], [1, 0], [1, 1], [0, 1]].map(q => [px(q), py(q)]), C.solar, C.shine, 1.4); } break;
       }
-      case "inverter": p.rect(x, y, w, h, 5, C.steel, C.steelDark, 2); p.rect(x + 14, y + 12, w - 28, 34, 2, C.ground, "none", 0); p.line(Array.from({ length: 25 }, (_, k) => [x + 20 + k / 24 * (w - 40), y + 29 - 11 * Math.sin(k / 24 * Math.PI * 2 + (now / 300) % 6.283)]), C.power, 2.4); p.dot(x + 20, y + 60, 4, C.run, "none"); break;
+      case "inverter": p.rect(x, y, w, h, 5, C.steel, C.steelDark, 2); p.rect(x + 14, y + 12, w - 28, 34, 2, C.ground, "none", 0); if (has(v) || !it.value) p.line(Array.from({ length: 25 }, (_, k) => [x + 20 + k / 24 * (w - 40), y + 29 - 11 * Math.sin(k / 24 * Math.PI * 2 + (now / 300) % 6.283)]), C.power, 2.4); p.dot(x + 20, y + 60, 4, has(v) || !it.value ? C.run : C.stop, "none"); break;
       case "battery": { const u = clamp((v ?? 0) / 100, 0, 1), low = u < 0.35; p.rect(x + 18, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x + w - 36, y, 18, 10, 2, C.steelDark, "none", 0); p.rect(x, y + 8, w, h - 8, 5, C.ground, C.steelDark, 3); for (let k = 0; k < 5; k++) p.rect(x + 9 + k * (w - 14) / 5, y + 18, (w - 14) / 5 - 5, h - 28, 2, u * 5 > k + 0.25 ? (low ? C.warn : C.run) : C.pipe, "none", 0); break; }
       case "homes": for (let k = 0; k < 3; k++) { const q = x + 2 + k * 42; p.poly([[q, y + 46], [q + 20, y + 24 - (k === 1 ? 8 : 0)], [q + 40, y + 46]], C.roof, "none"); p.rect(q + 4, y + 45, 32, h - 46, 0, C.wall, C.steelDark, 1); p.rect(q + 9, y + 54, 9, 11, 0, on ? C.power : C.pipe, C.steelDark, 0.8); p.rect(q + 23, y + 62, 9, h - 63, 0, C.steelDark, "none", 0); } break;
       case "shops": p.rect(x + 6, y + 30, w - 12, h - 31, 0, C.wall, C.steelDark, 1); for (let k = 0; k < 6; k++) p.poly([[x + k * w / 6 + 3, y + 14], [x + (k + 1) * w / 6 - 2, y + 14], [x + (k + 1) * w / 6, y + 36], [x + k * w / 6, y + 36]], k % 2 ? C.wall : C.roof, C.steelDark, 0.8); p.rect(x + 16, y + 46, 46, 26, 0, on ? C.power : C.pipe, C.steelDark, 1); p.rect(x + 76, y + 46, 22, h - 47, 0, C.steelDark, "none", 0); break;

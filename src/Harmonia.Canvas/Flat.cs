@@ -18,8 +18,11 @@ public class MadePart
     public List<Node> Nodes { get; } = [];
     public List<Wire> Wires { get; } = [];
 
-    public Kind AsKind() => new(Id, "My parts", Name, About == "" ? "Made of other parts" : About, 216, Math.Max(84, 26 + 14 + Math.Max(In.Count, Out.Count) * 22 + 6),
+    public Kind AsKind() => new(Id, "My parts", Name, About == "" ? "Made of other parts" : About, Wide(), Math.Max(84, 26 + 14 + Math.Max(In.Count, Out.Count) * 22 + 6),
         In.Select(i => new Port(i.Label, i.Type)).ToArray(), Out.Select(o => new Port(o.Label, o.Type)).ToArray(), Settings.Select(s => new SettingInfo(s.Key, s.Label, s.Default, s.Tag)).ToArray()) { Part = this };
+
+    // Wide enough for the longest row, within reason. The rest is cut short.
+    double Wide() { var row = 0; for (var k = 0; k < Math.Max(In.Count, Out.Count); k++) row = Math.Max(row, (k < In.Count ? In[k].Label.Length : 0) + (k < Out.Count ? Out[k].Label.Length : 0)); return Math.Clamp(Math.Ceiling(row * 6.5) + 46, 216, 400); }
 
     static string Dot(End e) => $"{e.Node}.{e.Port}";
     static string TypeName(PortType t) => t switch { PortType.Number => "num", PortType.OnOff => "bit", _ => "any" };

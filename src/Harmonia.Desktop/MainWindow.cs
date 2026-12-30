@@ -17,7 +17,7 @@ public partial class MainWindow : Window
     readonly TextBlock when = new() { VerticalAlignment = VerticalAlignment.Center }, log = new() { Margin = new Thickness(14, 8), TextWrapping = TextWrapping.Wrap };
     readonly ComboBox speed = new() { ItemsSource = new[] { "Real time", "20 times", "60 times", "240 times", "900 times" } }, fault = new() { MinWidth = 190 }; readonly Button undo, play, plantTab, rulesTab, arrange; readonly CheckBox calm = new() { Content = "Calm grey look" };
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(66) };
-    Engine engine = null!; Scene scene = null!; PlantView plant = null!; bool playing = true, filling, rules; double owed; DateTime last = DateTime.UtcNow, saidUntil; string said = ""; int stamp, saved, stamps; bool leaving; // each change gets a stamp, so that it's known whether this one is saved
+    Engine engine = null!; Scene scene = null!; PlantView plant = null!; bool playing = true, filling, rules; double owed; DateTime last = DateTime.UtcNow, saidUntil; string said = ""; int stamp, saved, stamps; bool leaving, broken; // each change gets a stamp, so that it's known whether this one is saved
     readonly TextBlock trouble = new() { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White, FontWeight = FontWeight.SemiBold }; readonly Border banner = new() { Padding = new Thickness(14, 8), IsVisible = false };
 
     public MainWindow()
@@ -40,7 +40,11 @@ public partial class MainWindow : Window
         KeyDown += (_, e) => { if (e.Key == Key.Z && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && e.Source is not TextBox) { Undo(); e.Handled = true; } };
         Closing += async (_, e) => { if (leaving || stamp == saved) return; e.Cancel = true; if (await MayLeave()) { leaving = true; Close(); } };
         Closed += (_, _) => { timer.Stop(); foreach (var w in screens.ToList()) w.Close(); (engine.Plant as IDisposable)?.Dispose(); link?.Dispose(); };
-        Open(Catalog.Text("water-power.json")); timer.Tick += (_, _) => Tick(); timer.Start(); Opened += (_, _) => { board.FitAll(); canvas.FitAll(); };
+        Open(Catalog.Text("water-power.json")); timer.Tick += (_, _) => Tick(); timer.Start(); Opened += (_, _) =>
+        {
+            // On a small screen the panel with the alarms would open outside it. So fill the screen instead.
+            if (Screens.ScreenFromWindow(this) is { } s && (s.WorkingArea.Width / s.Scaling < Width || s.WorkingArea.Height / s.Scaling < Height + 40)) WindowState = WindowState.Maximized; board.FitAll(); canvas.FitAll();
+        };
     }
     Palette Colours() => (ActualThemeVariant == ThemeVariant.Dark, calm.IsChecked == true) switch { (true, true) => Palette.DarkCalm, (true, _) => Palette.Dark, (_, true) => Palette.LightCalm, _ => Palette.Light };
     void Repaint() { canvas.Colours = board.Colours = Colours(); canvas.InvalidateVisual(); board.InvalidateVisual(); }
@@ -67,7 +71,14 @@ public partial class MainWindow : Window
         var now = DateTime.UtcNow; var gone = (now - last).TotalSeconds;
         // On a live site nothing is worked out here. The screen shows what the rules in Rapid SCADA's server found.
         if (OnSite) { if (gone >= 0.25) { last = now; LiveTick(gone); } }
-        else { last = now; if (playing) { owed += Math.Min(gone, 0.5) * engine.Doc.Speed / engine.Doc.Step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) engine.Step(engine.Doc.Step); owed %= 1; } }
+        else
+        {
+            last = now; if (playing)
+            {
+                // Slow clocks take smaller steps, so that what a person does shows within a second.
+                var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) engine.Step(step); owed %= 1;
+            }
+        }
         when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (rules) canvas.InvalidateVisual(); else { board.InvalidateVisual(); PlantTick(); } foreach (var w in screens) w.Refresh();
     }
     string Status() => OnSite ? LiveStatus() : "Simulated readings, no plant is connected.";
@@ -111,7 +122,7 @@ public partial class MainWindow : Window
             foreach (var g in engine.Parts.Groups) { side.Children.Add(Heading(g, 14)); foreach (var k in engine.Parts.Kinds.Values.Where(k => k.Group == g)) { var b = Tool(k.Name, () => Add(k)); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; ToolTip.SetTip(b, k.About); side.Children.Add(b); } }
             return;
         }
-        var kind = engine.KindOf(n); side.Children.Add(Heading(kind.Name)); side.Children.Add(Words(kind.About + "."));
+        var kind = engine.KindOf(n); side.Children.Add(Heading(kind.Name)); side.Children.Add(Words(kind.About + (kind.About.Length > 0 && ".?!".Contains(kind.About[^1]) ? "" : ".")));
         if (n.Kind == "entry") TestBox(n);
         Field("Name", n.Title, v => n.Title = v); foreach (var s in kind.Settings) Field(s.Label, n[s.Key], v => { n.Set[s.Key] = v; Rebuilt(); });
         side.Children.Add(Tool("Remove", canvas.RemovePicked)); side.Children.Add(Tool("Add another part", () => { scene.Selected = null; Side(); }));
@@ -124,7 +135,10 @@ public partial class MainWindow : Window
         side.Children.Add(Tool("Make one part of these", () =>
         {
             Keep(); var (id, why) = Safety.MakePart(engine.Doc, cat, scene.Group, (name.Text ?? "").Trim()); if (why != null) { stamp = past.Pop().Stamp; undo.IsEnabled = past.Count > 0; Say(why); return; }
-            scene.Group.Clear(); scene.Selected = id; Rebuilt(); Side(); Say("Made. It's under My parts now, ready to use again.");
+            scene.Group.Clear(); scene.Selected = id; Rebuilt();
+            // It can be wider than what it's made of, so it moves to the nearest place where it covers nothing.
+            if (engine.Doc.Find(id) is { } m) { double w = scene.KindOf(m).Width, h = scene.Tall(m); (m.X, m.Y) = Room.Near(m.X + w / 2, m.Y + h / 2, w, h, engine.Doc.Nodes.Where(n => n != m).Select(n => (n.X, n.Y, scene.KindOf(n).Width, scene.Tall(n))).ToList()); canvas.Reveal(m.X, m.Y, w, h); }
+            Side(); Say("Made. It's under My parts now, ready to use again.");
         }));
         side.Children.Add(Tool("Leave them as they are", () => { scene.Group.Clear(); Side(); }));
     }
@@ -143,7 +157,7 @@ public partial class MainWindow : Window
     {
         Keep(); var (mx, my) = canvas.Middle(); var (x, y) = scene.Place(mx, my, k); var n = engine.Doc.Add(k, x, y); scene.Selected = n.Id;
         if (k.Own is { } own) { var (px, py) = board.Middle(); (px, py) = plant.Place(px, py, own.Shape); plant.Selected = engine.Doc.View.Add("own", k.Name, px, py, n.Id).Id; }
-        Rebuilt(); Side(); return n;
+        Rebuilt(); Side(); if (rules) canvas.Reveal(n.X, n.Y, k.Width, scene.Tall(n)); else if (engine.Doc.View.Find(plant.Selected) is { } i) { var (w, h) = plant.Size(i); board.Reveal(i.X, i.Y, w, h + 40); } return n;
     }
     static TextBlock Heading(string text, double size = 17) => new() { Text = text, FontSize = size, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
     static TextBlock Words(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 };
@@ -151,7 +165,7 @@ public partial class MainWindow : Window
     /// <summary>Says that something went wrong, for as long as the window is open. The rules don't run in this window, so the plant goes on.</summary>
     public void WentWrong(Exception e)
     {
-        var file = Trouble.Write(e); trouble.Text = $"Harmonia had an error at {DateTime.Now:HH:mm}, so what you see may be wrong. Save your diagram, then close Harmonia and open it again. The details are in {file}."; banner.IsVisible = true;
+        broken = true; var file = Trouble.Write(e); trouble.Text = $"Harmonia had an error at {DateTime.Now:HH:mm}, so what you see may be wrong. Save your diagram, then close Harmonia and open it again. The details are in {file}."; banner.IsVisible = true;
     }
     /// <summary>True when the diagram can go: nothing would be lost, or a person has said what to do with it.</summary>
     async Task<bool> MayLeave()

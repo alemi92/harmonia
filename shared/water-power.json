@@ -66,7 +66,7 @@
       { "id": "treat", "type": "vessel", "x": 390, "y": 453, "label": "Treatment", "alarms": ["rsen", "rntu", "rcl"] },
       { "id": "waste", "type": "drain", "x": 610, "y": 640, "label": "Back to the river" },
       { "id": "valve", "type": "valve", "x": 680, "y": 482, "label": "Tank fill valve", "cmd": "cfill", "run": 404 },
-      { "id": "beacon", "type": "beacon", "x": 640, "y": 330, "label": "Plant beacon", "cmd": "cbeac", "run": 405 },
+      { "id": "beacon", "type": "beacon", "x": 1118, "y": 300, "label": "Plant beacon", "cmd": "cbeac", "run": 405 },
       { "id": "tank", "type": "tank", "x": 830, "y": 420, "label": "Clean tank", "value": "lvl.0", "node": "lvl" },
       { "id": "taps", "type": "taps", "x": 1070, "y": 516, "label": "Taps and homes" },
       { "id": "gntu", "type": "gauge", "x": 510, "y": 340, "label": "Cloudiness sensor", "value": "ntu.0", "band": "rsen", "min": 0, "max": 8, "at": "treat", "node": "ntu" },

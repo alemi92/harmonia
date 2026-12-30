@@ -177,6 +177,20 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
 // 10. The rules as they run in the server, with everything around them breaking.
 HostChecks.Run(cat, Ok);
 
+// Nothing on the example screens hides behind something else. The beacon once did, and nobody could see it ring.
+foreach (var file in new[] { "water-power.json", "leach-tank.json" })
+{
+    var d = Load(file); var e = new Engine(d, cat); var plant = new PlantView(e); var rulesheet = new Scene(e); static bool Cover((double X, double Y, double W, double H) p, (double X, double Y, double W, double H) q) => p.X < q.X + q.W && q.X < p.X + p.W && p.Y < q.Y + q.H && q.Y < p.Y + p.H;
+    static bool Card(string t) => t is "gauge" or "start" or "test" or "trend" or "end";
+    (double, double, double, double) Box(PlantItem i) { var (w, h) = plant.Size(i); var wide = Card(i.Type) ? w : Math.Max(w, i.Label.Length * 7.0); return (i.X + w / 2 - wide / 2, i.Y, wide, Card(i.Type) ? h : h + 38); }
+    var items = d.View.Items; var hidden = (from one in items from two in items where items.IndexOf(one) < items.IndexOf(two) && Cover(Box(one), Box(two)) select $"{one.Label} and {two.Label}").ToList(); Ok($"no equipment covers another on the plant view: {file}", hidden.Count == 0, string.Join("; ", hidden));
+    var boxes = d.Nodes; var under = (from one in boxes from two in boxes where boxes.IndexOf(one) < boxes.IndexOf(two) && Cover((one.X, one.Y, rulesheet.KindOf(one).Width, rulesheet.Tall(one)), (two.X, two.Y, rulesheet.KindOf(two).Width, rulesheet.Tall(two))) select $"{one.Title} and {two.Title}").ToList(); Ok("  and no box covers another in the rules", under.Count == 0, string.Join("; ", under));
+}
+Ok("a clock before the first midnight reads like any other", Scene.Clock(-51960) == "09:34" && Scene.Clock(-1) == "23:59" && Scene.Clock(90000) == "01:00", Scene.Clock(-51960));
+{
+    var d = Load("water-power.json"); var e = new Engine(d, cat, new Silent()); e.Step(1); var v = new PlantView(e); Ok("with no readings at all, no pipe or cable shows flow", d.View.Pipes.All(p => !v.Flows(p)), string.Join("; ", d.View.Pipes.Where(v.Flows).Select(p => p.From + " to " + p.To)));
+    d = Load("water-power.json"); var (id, _) = Safety.MakePart(d, cat, ["rsen", "rntu", "rcl"], "Is the water good"); var k = cat.With(d).Kinds[d.Find(id)!.Kind]; Ok("the words on a made part leave room for each other", k.Width > 300 && Enumerable.Range(0, Math.Min(k.In.Length, k.Out.Length)).All(r => k.Room(r).In + k.Room(r).Out <= k.Width - 30), $"{k.Width} wide");
+}
 // 11. Nothing that a person types may stop the screens from being drawn.
 foreach (var file in new[] { "water-power.json", "leach-tank.json" }) { var odd = OddWords.Try(cat, Load(file)); Ok($"odd words typed into any box never stop the drawing: {file}", odd.Count == 0, $"{odd.Count} do:\n        " + string.Join("\n        ", odd.Take(40))); }
 

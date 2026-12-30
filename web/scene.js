@@ -3,7 +3,7 @@
 const HEAD = 26, ROW = 22, P0 = HEAD + 17;
 const inPort = (n, i) => [n.x, n.y + P0 + i * ROW], outPort = (n, i, k) => [n.x + k.w, n.y + P0 + i * ROW];
 const fmt = (v, d) => (has(v) ? v.toFixed(clamp(num(d), 0, 4)) : "No data");
-const clock = t => { const m = Math.floor(t / 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+const clock = t => { const m = (Math.floor(t / 60) % 1440 + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
 const fit = (s, w, size) => { const k = Math.floor(w / (size * 0.52)); return s.length > k ? s.slice(0, Math.max(1, k - 1)) + "…" : s; };
 
 // Rough text width, close enough to set a unit after its number.
@@ -22,7 +22,7 @@ class Scene {
   node(id) { return this.e.doc.nodes.find(n => n.id === id); }
   kind(n) { return this.e.cat[n.kind]; }
   // The unit and decimals of whatever feeds an input, so that plots and screens can label it.
-  source(n, i) { const s = this.e.src[n.id]?.[i]; if (!s) return null; const m = this.node(s[0]), o = this.kind(m).out[s[1]]; const u = this.e.unit(m.id, s[1]), own = this.kind(m).own; return { title: own ? m.title + ", " + o[0] : m.title, type: o[1], unit: o[1] === "num" ? u.unit : "", digits: u.digits, node: m }; }
+  source(n, i) { const s = this.e.src[n.id]?.[i]; if (!s) return null; const m = this.node(s[0]), o = this.kind(m).out[s[1]]; const u = this.e.unit(m.id, s[1]), k = this.kind(m); return { title: k.own ? m.title + ", " + o[0] : k.part && k.out.length > 1 ? o[0] : m.title, type: o[1], unit: o[1] === "num" ? u.unit : "", digits: u.digits, node: m }; }
   button(n) {
     const k = this.kind(n), s = this.e.st[n.id] || {}, b = (label, w = 92, y = n.y + this.tall(n) - 32) => ({ x: n.x + 12, y, w, h: 24, label });
     if (n.kind === "entry") return b(num(n.set.auto) ? "Miss the tests" : "Test now", 104);
@@ -77,13 +77,13 @@ class Scene {
     k.in.forEach(([label, type], i) => {
       if (i >= this.rows(n)) return;
       const [px, py] = inPort(n, i), w = e.src[n.id]?.[i], src = w && this.source(n, i);
-      if (k.group !== "Screens" || n.kind === "lamp" || n.kind === "tank") p.text(px + 10, py + 4, n.kind === "all" || n.kind === "any" || n.kind === "alarm" ? (src ? fit(src.title, k.w - 62, 12) : "") : label, 12, 400, w ? C.ink : C.mute);
+      if (k.group !== "Screens" || n.kind === "lamp" || n.kind === "tank") p.text(px + 10, py + 4, n.kind === "all" || n.kind === "any" || n.kind === "alarm" ? (src ? fit(src.title, k.w - 62, 12) : "") : k.part ? fit(label, partRoom(k, i)[0], 12) : label, 12, 400, w ? C.ink : C.mute);
       p.dot(px, py, 4.5, w ? (type === "bit" || src.type === "bit" ? (ins[i] === 1 ? C.on : has(ins[i]) ? C.face : C.bad) : has(ins[i]) ? C.num : C.bad) : C.face, w ? C.wireEdge : C.edge);
     });
     k.out.forEach(([label, type], i) => {
       const [px, py] = outPort(n, i, k), v = out[i];
       if (k.own) { const r = k.own.reads[i]; p.text(px - 10, py + 4, fit(label + ": " + (!has(v) ? "no data" : type === "bit" ? (v ? "on" : "off") : (fmt(v, r.digits) + " " + (r.unit || "")).trim()), k.in.length ? 118 : 184, 12), 12, 400, has(v) ? C.ink : C.bad, "end"); }
-      else if (k.out.length > 1 || type === "bit") p.text(px - 10, py + 4, label, 12, 400, C.ink, "end");
+      else if (k.out.length > 1 || type === "bit") p.text(px - 10, py + 4, k.part ? fit(label, partRoom(k, i)[1], 12) : label, 12, 400, C.ink, "end");
       p.dot(px, py, 4.5, !has(v) ? C.bad : type === "bit" ? (v ? C.on : C.face) : C.num, C.wireEdge);
     });
     const big = (v, unit, d, yy, size = 26) => { if (!has(v)) { p.text(x + 12, yy, "No data", 18, 600, C.bad); return; } const t = fmt(v, d); p.text(x + 12, yy, t, size, 600, C.ink); p.text(x + 17 + wide(t, size), yy, unit || "", 13, 400, C.mute); };
