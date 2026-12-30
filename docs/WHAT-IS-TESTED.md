@@ -31,7 +31,7 @@ On the same servers: a wrong password gives no order. Someone who may only look 
 
 Rapid SCADA's Administrator can work with the project that Harmonia makes: its own code opens both examples, and saves them with nothing lost. Only its windows weren't opened, because they need Windows and a person.
 
-**These found faults that reading the code had not.** One was an order that sat in a dead line for a minute and started the pump for a moment when the line came back. Now the controller gets its own clock back as the heartbeat, so it can tell an old message from a new one.
+**These found faults that reading the code had not.** One was an order that sat in a dead line for a minute and started the pump for a moment when the line came back. Now the controller gets its own clock back as the heartbeat, so it can tell an old message from a new one. Another was the name of the person who accepts an alarm: Rapid SCADA drops it without a word when the alarm is accepted before its event has reached the disk. Now the rules look it up afterwards and write it again until it's there.
 
 ## Tested without a server
 

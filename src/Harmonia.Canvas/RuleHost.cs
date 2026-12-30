@@ -23,7 +23,9 @@ public interface IHost
     /// <summary>Keeps an event, and answers its number.</summary>
     long Record(HostEvent e);
     /// <summary>Marks a kept event as seen by a person.</summary>
-    void Seen(long eventId, int userId);
+    void Seen(long eventId, int userId, DateTime at);
+    /// <summary>Whether that mark has arrived in the kept event. Null when nobody can tell now.</summary>
+    bool? WasSeen(long eventId);
     /// <summary>Free space where history is kept, in bytes, or null when it can't be told.</summary>
     long? FreeSpace();
     /// <summary>When history last stored something, or null when it stored nothing lately.</summary>
@@ -112,6 +114,18 @@ public sealed class RuleHost : IPlant
             up += seconds; if (State == RuleState.Refused) { Show(); return; }
             if (engine == null) { if (failures <= 3 && up - failedAt >= 10) { try { Begin(false); engine!.SystemAlarm("sys.rules", true); } catch (Exception e) { Fail(e); } } if (engine == null) { Show(); return; } }
             try { Turn(seconds); } catch (Exception e) { Fail(e); }
+            Marks();
+        }
+    }
+    // Who accepted an alarm belongs in its event. The server drops that mark without a word when the event itself is still on its way to the disk, so it's looked up afterwards and made again until it's there.
+    readonly List<(long Event, int User, DateTime At, double Since, double Tried)> marks = [];
+    void Mark(long id, int user) { var at = host.UtcNow; host.Seen(id, user, at); marks.Add((id, user, at, up, up)); }
+    void Marks()
+    {
+        for (var k = marks.Count - 1; k >= 0; k--)
+        {
+            var m = marks[k]; if (up - m.Tried < 1) continue; var there = host.WasSeen(m.Event); if (there == true) { marks.RemoveAt(k); continue; }
+            if (up - m.Since > 600) { marks.RemoveAt(k); host.Note($"Who accepted event {m.Event} couldn't be kept in the history.", true); continue; } if (there == false) host.Seen(m.Event, m.User, m.At); marks[k] = m with { Tried = up };
         }
     }
     void Fail(Exception e)
@@ -213,7 +227,7 @@ public sealed class RuleHost : IPlant
             else if (engine == null) no = "The rules aren't running. " + Reason;
             else if (p.Key == PointMap.Sys.Live) { live = value != 0; no = null; what = live ? "machines may be switched" : "watching only"; }
             else if (Acts.Decode(p.Key, value, engine) is not { } act) no = "That can't be ordered.";
-            else { var line = act.What == Do.Accept ? engine.Alarms.Find(a => a.Key == act.On) : null; what = Acts.Say(act, engine, p); no = engine.Operate(act, who); if (no == null) { if (line is { EventId: > 0 } seen) host.Seen(seen.EventId, userId); dirty = true; Remember(engine); Remember(engine); } }
+            else { var line = act.What == Do.Accept ? engine.Alarms.Find(a => a.Key == act.On) : null; what = Acts.Say(act, engine, p); no = engine.Operate(act, who); if (no == null) { if (line is { EventId: > 0 } seen) Mark(seen.EventId, userId); dirty = true; Remember(engine); Remember(engine); } }
             dirty = true; host.Record(new(ch, no == null ? $"{who}: {what}" : $"Refused for {who}, {p.Name}: {no}", no == null ? 4 : 3, false, value, userId, commandId, no != null)); return no;
         }
     }

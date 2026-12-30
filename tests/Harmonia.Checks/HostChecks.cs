@@ -34,7 +34,9 @@ sealed class PretendServer : IHost
     }
     public void Publish(IReadOnlyList<(int Channel, double? Value)> values) { foreach (var (c, v) in values) Shown[by[c].Key] = v; }
     public long Record(HostEvent e) { Events.Insert(0, (++id, e, up)); return id; }
-    public void Seen(long eventId, int userId) => SeenEvents.Add(eventId);
+    // Like the real one: a mark on an event that isn't on the disk yet is dropped without a word.
+    public void Seen(long eventId, int userId, DateTime at) { if (!SlowEvents) { SeenEvents.Add(eventId); SeenBy[eventId] = (userId, at); } }
+    public bool? WasSeen(long eventId) => SeenEvents.Contains(eventId); public bool SlowEvents; public readonly Dictionary<long, (int User, DateTime At)> SeenBy = [];
     public long? FreeSpace() => Free;
     public DateTime? LastStored() => NoArchive ? Clock.AddMinutes(-9) : Clock.AddSeconds(-30);
     public string? Recall(bool older) => older ? Older : Newest;
@@ -80,6 +82,8 @@ static class HostChecks
         {
             var (s, r) = Make("water-power.json", 20, 9); For(s, r, 6); Tests(s, r); Do(s, r, "o:go.0", 1); For(s, r, 6); s.Box.WriteHolding(Registers.Fault, 4); For(s, r, 20); var up = s.Alarm("eq.pump"); var ev = s.Events.Find(q => q.E.Alarm && q.E.Text.Contains("pump"));
             var no = Do(s, r, "a:eq.pump", -1); For(s, r, 1); Ok("an alarm is an event, and accepting it marks that event", up && ev.Id > 0 && no == null && s.SeenEvents.Contains(ev.Id) && ((AlarmBits)(int)s.Shown["a:eq.pump"]!).HasFlag(AlarmBits.Seen));
+            var (t2, q2) = Make("water-power.json", 20, 9); For(t2, q2, 6); Tests(t2, q2); Do(t2, q2, "o:go.0", 1); For(t2, q2, 6); t2.Box.WriteHolding(Registers.Fault, 4); For(t2, q2, 20); var slow = t2.Events.Find(q => q.E.Alarm && q.E.Text.Contains("pump")); t2.SlowEvents = true; Do(t2, q2, "a:eq.pump", -1); var when = t2.Clock; For(t2, q2, 5); var none = !t2.SeenEvents.Contains(slow.Id); t2.SlowEvents = false; For(t2, q2, 2);
+            Ok("  and when the history is slow, the mark still arrives, with the right person and time", none && t2.SeenBy.TryGetValue(slow.Id, out var by) && by.User == Admin && by.At == when);
             Do(s, r, "o:tntu.0", 5); For(s, r, 8); Do(s, r, "a:alm.1", -1); int Raised() => s.Events.Count(q => q.E.Alarm && q.E.Channel == s.Channel("a:alm.1")); var count = Raised(); r.Stop(); var r2 = Again("water-power.json", s, 20, 9); For(s, r2, 5); Ok("  one that still stands is listed and accepted after a restart, and isn't raised twice", count == 1 && ((AlarmBits)(int)s.Shown["a:alm.1"]!) == (AlarmBits.Seen | AlarmBits.Listed | AlarmBits.Active) && Raised() == 1, $"{count} {s.Shown["a:alm.1"]} {Raised()}");
         }
         // What is remembered is broken.

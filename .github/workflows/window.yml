@@ -39,6 +39,8 @@ jobs:
         run: dotnet build src/Harmonia.Desktop -c Release
       - name: Run the checks
         run: dotnet run --project tests/Harmonia.Checks -c Release
+      - name: Type the README's one command
+        run: python3 tests/window/one.py out
       - name: Open the program by itself
         run: bash tests/window/open.sh src/Harmonia.Desktop/bin/Release/net10.0/Harmonia out
       - name: Use the window with a mouse and keyboard
@@ -99,6 +101,9 @@ jobs:
         run: |
           dotnet build src/Harmonia.Start -c Release
           ./tests/window/start.ps1 src/Harmonia.Start/bin/Release/net10.0/Harmonia.Start.exe out
+      - name: Type the README's one command
+        shell: pwsh
+        run: ./tests/window/one.ps1 out
       - name: Open the program by itself
         shell: pwsh
         run: ./tests/window/open.ps1 src/Harmonia.Desktop/bin/Release/net10.0/Harmonia.exe out
