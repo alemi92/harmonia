@@ -11,7 +11,7 @@ static class OddWords
         var wrong = new SortedSet<string>(); var json = example.Write();
         void Look(string what, Engine e)
         {
-            try { var p = new StrictPainter(); new Scene(e).Draw(p, Palette.Light); new PlantView(e).Draw(p, Palette.Light, 1234); foreach (var n in e.Doc.Nodes.Where(n => n.Kind == "screen")) new Scene(e).DrawScreen(p, Palette.Light, n, 900, 500); }
+            try { var p = new StrictPainter(); new Scene(e).Draw(p, Palette.Light); new PlantView(e).Draw(p, Palette.Light, 1234); p.Done(); foreach (var n in e.Doc.Nodes.Where(n => n.Kind == "screen")) new Scene(e).DrawScreen(p, Palette.Light, n, 900, 500); }
             catch (Exception x) { wrong.Add($"{what}: {x.GetType().Name}, {x.Message.Split('\n')[0]}"); }
         }
         Engine Fresh(string text) { var e = new Engine(Diagram.Read(text, cat), cat); for (var k = 0; k < 4; k++) e.Step(e.Doc.Step); return e; }
@@ -29,7 +29,7 @@ static class OddWords
         }
         // The boxes on the plant view: the scale of a gauge and the channel of a running signal.
         double?[] numbers = [null, -5, 0, 5, 1e9, -1e9, 1e300];
-        foreach (var id in example.View.Items.Select(i => i.Id)) foreach (var number in numbers) foreach (var (field, set) in new (string, Action<PlantItem>)[] { ("bottom", i => i.Min = number), ("top", i => i.Max = number), ("running channel", i => i.Run = number) })
+        foreach (var id in example.View.Items.Select(i => i.Id)) foreach (var number in numbers) foreach (var (field, set) in new (string, Action<PlantItem>)[] { ("bottom", i => i.Min = number), ("top", i => i.Max = number), ("running channel", i => i.Run = number), ("reading at full speed", i => i.Full = number) })
         {
             var e = Fresh(json); var i = e.Doc.View.Find(id)!; set(i); var what = $"{i.Label}, {field} set to {number}"; try { e.Step(e.Doc.Step); Look(what, e); } catch (Exception x) { wrong.Add($"{what}: {x.GetType().Name}, {x.Message.Split('\n')[0]}"); }
         }
@@ -37,8 +37,21 @@ static class OddWords
     }
 
     /// <summary>Refuses what a real screen can't draw.</summary>
-    sealed class StrictPainter : IPainter
+    sealed class StrictPainter : ILightPainter
     {
+        int deep; // every Push, Clip and Fade needs its Pop
+        static void Fine(Paint p) { if (p.Shade is not { } s) return; Fine(s.X1, s.Y1, s.X2, s.Y2, s.R); foreach (var (at, _) in s.Stops) if (at is not (>= 0 and <= 1)) throw new ArithmeticException("light and shade have a stop outside 0 to 1"); }
+        static void Fine(Outline o) { Fine(o.D.ToArray()); if (o.D.Count == 0) throw new ArithmeticException("it draws a shape with no points"); }
+        public void Fill(Outline o, Paint paint) { Fine(o); Fine(paint); }
+        public void Stroke(Outline o, Paint paint, double w, double[]? dash = null, double off = 0, bool round = true) { Fine(o); Fine(paint); Fine(w, off); if (dash != null) { Fine(dash); if (dash.Sum() <= 0 || dash.Min() < 0) throw new ArithmeticException("it draws dashes of no length"); } }
+        public void Push(double x, double y, double turn = 0, double sx = 1, double? sy = null) { Fine(x, y, turn, sx, sy ?? sx); deep++; }
+        public void Clip(Outline o) { Fine(o); deep++; } public void Fade(double a) { Fine(a); deep++; } public void Pop() { if (--deep < 0) throw new ArithmeticException("it takes back more than it did"); }
+        public void Done() { if (deep != 0) throw new ArithmeticException("it leaves something turned, cut out or faded"); }
+        public void Dot(double x, double y, double r, Paint fill, Hue? stroke = null, double sw = 1.4) { Fine(x, y, r, sw); Fine(fill); }
+        public void Rect(double x, double y, double w, double h, double r, Paint fill, Hue? stroke = null, double sw = 1) { Fine(x, y, w, h, r, sw); Fine(fill); }
+        public void Poly(IReadOnlyList<(double X, double Y)> points, Hue fill, Hue? stroke = null, double sw = 1) => Fine(points);
+        public void Line(IReadOnlyList<(double X, double Y)> points, Hue stroke, double w, LineStyle style = LineStyle.Plain) => Fine(points);
+        public void Text(double x, double y, string s, double size, bool bold, Hue fill, int align = -1) => Text(x, y, s, size, bold, "", align);
         static void Fine(params double[] all) { foreach (var v in all) if (!double.IsFinite(v)) throw new ArithmeticException("it draws at a place that isn't a number"); }
         static void Fine(IReadOnlyList<(double X, double Y)> points) { if (points.Count == 0) throw new ArithmeticException("it draws a line with no points"); foreach (var (x, y) in points) Fine(x, y); }
         public void Rect(double x, double y, double w, double h, double r, string? fill, string? stroke = null, double sw = 1) => Fine(x, y, w, h, r, sw);

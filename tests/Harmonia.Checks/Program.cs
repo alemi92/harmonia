@@ -6,7 +6,15 @@ using Harmonia.Canvas;
 var cat = Catalog.Load(); var failed = 0;
 void Ok(string name, bool good, string why = "") { Console.WriteLine((good ? "ok    " : "FAIL  ") + name + (good || why == "" ? "" : "  " + why)); if (!good) failed++; }
 if (args is ["host"]) { HostChecks.Run(cat, Ok); Console.WriteLine(failed == 0 ? "All checks passed." : failed + " checks failed."); return failed == 0 ? 0 : 1; }
-Diagram Load(string file) => Diagram.Read(Catalog.Text(file), cat);
+string Here(string file) => Path.Combine(AppContext.BaseDirectory, file);
+Diagram Load(string file) => Diagram.Read(file == "own-equipment.json" ? File.ReadAllText(Here(file)) : Catalog.Text(file), cat);
+// Alone, for work on the drawings: what differs from the page, and the first layer that does in words.
+if (args is ["films", ..]) { foreach (var line in Films.Compare(File.ReadAllLines(Path.Combine("tests", "expected", "drawing.txt")), Load, cat, args.ElementAtOrDefault(1)).Take(40)) Ok(line, false); Console.WriteLine(failed == 0 ? "All the same." : failed + " and maybe more differ."); return failed == 0 ? 0 : 1; }
+
+// 0. The plant view paints what the web page paints, stroke for stroke, and nothing on it moves without proof.
+void Plant() { var odd = Films.Compare(File.ReadAllLines(Here("expected/drawing.txt")), Load, cat); Ok($"the plant view paints the same as the page: {Films.All.Length} films, {Films.Shots.Length} pictures from each, in all four looks", odd.Count == 0, string.Join("; ", odd.Take(3))); Movement.Run(cat, Load, Ok); }
+if (args is ["movement"]) { Plant(); Console.WriteLine(failed == 0 ? "All checks passed." : failed + " checks failed."); return failed == 0 ? 0 : 1; }
+Plant();
 
 // 1. The C# engine gives the same answers as the web page, value by value.
 foreach (var path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "expected"), "*.json").Order())
@@ -79,7 +87,7 @@ var odd2 = Diagram.Read("""{"format":"harmonia-canvas/1","plant":"leach","speed"
 var eng = new Engine(doc, cat); eng.WarmUp(); var scene = new Scene(eng); var go = doc.Find("go")!; var b = scene.ButtonOf(go)!;
 Ok("finds a button under the pointer", scene.HitTest(b.X + 5, b.Y + 5) is { What: HitKind.Button, Node.Id: "go" }); Ok("finds an output", scene.HitTest(doc.Find("sun")!.X + 176, 43) is { What: HitKind.Output, Node.Id: "sun" }); Ok("finds empty canvas", scene.HitTest(-500, -500).What == HitKind.None);
 Ok("the pump runs mid-morning, and stops when the operator presses Stop", eng.State("go").Running && Press("go") && !eng.State("go").Running); bool Press(string id) { eng.Press(id); eng.Step(20); return true; }
-var live = Load("leach-tank.json"); var real = new Engine(live, cat, new Silent()); for (var k = 0; k < 600; k++) real.Step(1); Ok("with no readings at all, no lime and no air run, the beacon is on, and each dead sensor has its own alarm", real.State("cl").Sent == false && real.State("cb").Sent == false && real.State("ca").Sent == true && real.Live().Count(a => a.Key.StartsWith("rd.") && a.Text.EndsWith("no signal")) == 4);
+var live = Load("leach-tank.json"); var real = new Engine(live, cat, new Silent()); for (var k = 0; k < 600; k++) real.Step(1); Ok("with no readings at all, no lime and no air run, the beacon is on, and each dead sensor has its own alarm", real.State("cl").Sent == false && real.State("cb").Sent == false && real.State("ca").Sent == true && real.Live().Count(a => a.Key.StartsWith("rd.") && a.Text.EndsWith("no signal")) == 5);
 
 var hands = Load("water-power.json"); var site = new Engine(hands, cat, new Spy(new WaterPlant())); var ran = false; for (var k = 0; k < 8640; k++) { site.Step(20); ran |= site.State("go").Running || site.State("tntu").Tested != null; } Ok("on a real plant the diagram never plays the operator", !ran);
 site = new Engine(hands, cat, new Spy(new WaterPlant()), 9 * 3600); site.Step(20); site.EnterTest("tntu", 0.5); site.EnterTest("tcl", 0.3); site.Step(20); site.Press("go"); site.Step(20); site.Step(20); Ok("  and it runs once a person has typed both tests and pressed Start", site.State("cfill").Sent == true);
@@ -92,7 +100,7 @@ site = new Engine(hands, cat, new Spy(new WaterPlant()), 9 * 3600); site.Step(20
     Ok("a pump that won't start raises an urgent alarm, and not at once", !early && v.StateOf(pump).Text == "Failed to start" && v.AlarmOf(pump) is { Level: 1, Active: true });
     e.SetAside("eq.pump", 1); var hidden = v.AlarmOf(pump) == null; for (var k = 0; k < 181; k++) e.Step(20); Ok("an alarm set aside comes back after its hour", hidden && v.AlarmOf(pump) != null);
     e.Accept("eq.pump"); ((ISimulated)e.Plant).Fault = ""; for (var k = 0; k < 4; k++) e.Step(20); Ok("an accepted alarm leaves the list once it's over", e.Alarms.All(a => a.Key != "eq.pump"));
-    Ok("finds the pump under the pointer, and its side while arranging", v.HitTest(284, 516) is { What: PlantHitKind.Item, Item.Id: "pump" } && Arranging(v).HitTest(250, 516) is { What: PlantHitKind.Side, Side: 'l' }); static PlantView Arranging(PlantView v) { v.Arranging = true; return v; }
+    Ok("finds the pump under the pointer, and its side while arranging", v.HitTest(304, 526) is { What: PlantHitKind.Item, Item.Id: "pump" } && Arranging(v).HitTest(250, 526) is { What: PlantHitKind.Side, Side: 'l' }); static PlantView Arranging(PlantView v) { v.Arranging = true; return v; }
     d.View.Remove(i => i.Id == "valve"); Ok("removing a valve takes its pipes with it", d.View.Pipes.All(p => !p.Touches("valve") && p.Flow.All(f => f.TrimStart('!') != "valve"))); e.Step(20);
     var bare = System.Text.Json.Nodes.JsonNode.Parse(Catalog.Text("leach-tank.json"))!.AsObject(); bare.Remove("view"); bare.Remove("types"); Ok("a diagram saved before the plant view opens with one", Diagram.Read(bare.ToJsonString(), cat).View.Items.Count == Load("leach-tank.json").View.Items.Count);
 }
@@ -148,8 +156,8 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
     {
         var m = JsonDocument.Parse(l).RootElement; var file = m.GetProperty("file").GetString()!; var d = Load(file); var (id, why) = Safety.MakePart(d, cat, m.GetProperty("ids").EnumerateArray().Select(q => q.GetString()!).ToList(), m.GetProperty("name").GetString()!);
         if (id != m.GetProperty("id").GetString() || why != m.GetProperty("why").GetString()) { odd ??= $"{file}: web {m.GetProperty("id")} {m.GetProperty("why")}, C# {id} {why}"; continue; } if (id == null) continue; made++;
-        var web = Diagram.Read($$"""{"format":"harmonia-canvas/1","name":"{{d.Name}}","plant":"{{d.Plant}}","step":{{d.Step}},"speed":{{d.Speed}},"start":{{d.Start}},"warm":{{d.Warm}},"nodes":{{m.GetProperty("nodes")}},"wires":{{m.GetProperty("wires")}},"parts":{{m.GetProperty("parts")}},"view":{"hours":{{d.View.Hours}},"items":{{m.GetProperty("items")}},"pipes":[] } }""", cat);
-        string Shape(Diagram q) { var j = System.Text.Json.Nodes.JsonNode.Parse(q.Write())!.AsObject(); j.Remove("points"); j["view"]!.AsObject().Remove("pipes"); return j.ToJsonString(); }
+        var web = Diagram.Read($$"""{"format":"harmonia-canvas/1","name":"{{d.Name}}","plant":"{{d.Plant}}","step":{{d.Step}},"speed":{{d.Speed}},"start":{{d.Start}},"warm":{{d.Warm}},"nodes":{{m.GetProperty("nodes")}},"wires":{{m.GetProperty("wires")}},"parts":{{m.GetProperty("parts")}},"view":{"look":2,"hours":{{d.View.Hours}},"items":{{m.GetProperty("items")}},"pipes":{{m.GetProperty("pipes")}} } }""", cat);
+        string Shape(Diagram q) { var j = System.Text.Json.Nodes.JsonNode.Parse(q.Write())!.AsObject(); j.Remove("points"); return j.ToJsonString(); }
         if (Shape(web) != Shape(d)) odd ??= $"{file}: a different {id}, " + Shape(d)[Math.Max(0, Shape(web).Zip(Shape(d)).TakeWhile(z => z.First == z.Second).Count() - 120)..][..240] + " / web " + Shape(web)[Math.Max(0, Shape(web).Zip(Shape(d)).TakeWhile(z => z.First == z.Second).Count() - 20)..][..80]; if (Diagram.Read(d.Write(), cat).Write() != d.Write()) odd ??= $"{file}: {id} doesn't survive saving";
         // The new diagram must ask for exactly what the old one did, faults and all.
         var (old, now) = (new Engine(Load(file), cat), new Engine(d, cat)); var random = new Random(4); for (var k = 0; k < 12000 && odd == null; k++)

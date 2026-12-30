@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Harmonia.Canvas/Harmonia.Canvas.csproj" />
     <ProjectReference Include="../../src/Harmonia.Controller/Harmonia.Controller.csproj" />
+    <Content Include="../own-equipment.json;../old-look.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../expected/*.*" LinkBase="expected" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

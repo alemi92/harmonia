@@ -77,7 +77,7 @@ jobs:
         run: |
           dotnet build src/Harmonia.Start -c Release
           bash tests/window/service.sh src/Harmonia.Start/bin/Release/net10.0 out
-      - name: Spoil nine safety rules, one at a time, and see that the checks notice
+      - name: Spoil fourteen rules, one at a time, and see that the checks notice
         run: python3 tests/spoil.py
 
   windows:
