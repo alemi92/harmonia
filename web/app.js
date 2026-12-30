@@ -6,23 +6,33 @@ let doc, engine, scene, view = { x: 0, y: 0, z: 1 }, playing = true, past = [], 
 
 // Reads a diagram from text and keeps only what this page knows, so a bad file can't break it.
 function read(text) {
-  const d = JSON.parse(text); if (!d || d.format !== "harmonia-canvas/1" || !PLANTS[d.plant]) throw new Error("This isn't a Harmonia diagram.");
+  const d = JSON.parse(text); if (!d || d.format !== "harmonia-canvas/1" || !Array.isArray(d.nodes)) throw new Error("This isn't a Harmonia diagram.");
   const text2 = (v, n = 60) => String(v ?? "").slice(0, n), types = (Array.isArray(d.types) ? d.types : []).slice(0, 40).filter(t => t && /^own-[\w-]+$/.test(t.id)).map(t => ({ id: t.id, name: text2(t.name) || "Equipment", shape: SHAPES.includes(t.shape) ? t.shape : "box", reads: (t.reads || []).slice(0, 5).map(r => ({ label: text2(r.label, 30) || "reading", type: r.type === "bit" ? "bit" : "num", unit: text2(r.unit, 12), digits: clamp(num(r.digits ?? 1), 0, 4) })), cmds: (t.cmds || []).slice(0, 3).map(c => text2(c, 30)) }));
   const known = { ...CATALOG.kinds }; for (const t of types) known[t.id] = ownKind(t);
+  const parts = []; for (const p of (Array.isArray(d.parts) ? d.parts : []).slice(0, 200)) { const m = readPart(p, known); if (m && !parts.some(q => q.id === m.id)) { parts.push(m); known[m.id] = partKind(m); } }
   const ids = {}, nodes = d.nodes.filter(n => known[n.kind] && /^[\w-]+$/.test(n.id) && !ids[n.id] && (ids[n.id] = n)).map(n => {
     const set = {}; for (const [k, , v] of known[n.kind].set) set[k] = n.set?.[k] ?? v; return { id: n.id, kind: n.kind, x: +n.x || 0, y: +n.y || 0, title: String(n.title ?? known[n.kind].name), set };
   });
-  const out = { format: d.format, name: String(d.name || "Diagram"), plant: d.plant, step: d.plant === "water" ? 20 : 1, speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, view: readView(d.view ?? TEMPLATES.find(t => t.plant === d.plant).view, nodes) };
+  const plantName = text2(d.plant, 40), out = { format: d.format, name: text2(d.name) || "Diagram", plant: plantName, step: plantName === "water" ? 20 : clamp(num(d.step) || 1, 0.1, 60), speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, parts, ...(d.points && typeof d.points === "object" ? { points: d.points } : {}), view: readView(d.view ?? TEMPLATES.find(t => t.plant === plantName)?.view, nodes, parts) };
   const e = new Engine(out, CATALOG);
-  for (const w of d.wires) { const a = String(w[0]), b = String(w[1]); if (!bad(e, out, a, b)) { out.wires.push([a, b]); e.compile(); } }
+  for (const w of Array.isArray(d.wires) ? d.wires : []) { const a = String(w[0]), b = String(w[1]); if (!bad(e, out, a, b)) { out.wires.push([a, b]); e.compile(); } }
   return out;
 }
+// Reads one made part. It may hold parts made before it, never itself, and nothing that this page doesn't know.
+function readPart(p, known) {
+  if (!p || !/^part-[\w-]+$/.test(p.id)) return null; const cut = (v, n = 60) => String(v ?? "").slice(0, n), ends = s => { const i = String(s).lastIndexOf("."); return [String(s).slice(0, i), +String(s).slice(i + 1)]; }, list = v => (Array.isArray(v) ? v : []), ids = {};
+  const nodes = list(p.nodes).filter(n => n && known[n.kind] && known[n.kind].group !== "Screens" && /^[\w-]+$/.test(n.id) && !ids[n.id] && (ids[n.id] = 1)).map(n => { const set = {}; for (const [k, , v] of known[n.kind].set) set[k] = n.set?.[k] ?? v; return { id: n.id, kind: n.kind, x: +n.x || 0, y: +n.y || 0, title: cut(n.title ?? known[n.kind].name), set }; });
+  const kind = id => known[nodes.find(n => n.id === id)?.kind], out = s => { const [i, q] = ends(s); return kind(i)?.out[q]?.[1]; }, into = s => { const [i, q] = ends(s); return kind(i)?.in[q]?.[1]; }, wires = [], up = (from, to) => from === to || wires.some(w => ends(w[1])[0] === from && up(ends(w[0])[0], to));
+  for (const w of list(p.wires)) { const a = String(w?.[0]), b = String(w?.[1]), o = out(a), i = into(b); if (o && i && (i === "any" || i === o) && !up(ends(a)[0], ends(b)[0]) && !wires.some(q => q[1] === b)) wires.push([a, b]); }
+  const type = t => (t === "num" || t === "bit" ? t : "any"), has2 = t => { const i = String(t).lastIndexOf("."), k = kind(String(t).slice(0, i)); return k && k.set.some(q => q[0] === String(t).slice(i + 1)); };
+  return { id: p.id, name: cut(p.name) || "My part", about: cut(p.about, 200), in: list(p.in).map(i => [cut(i?.[0]), type(i?.[1]), list(i?.[2]).map(String).filter(into)]), out: list(p.out).filter(o => out(o?.[2])).map(o => [cut(o[0]), type(o[1]), String(o[2])]), set: list(p.set).filter(q => /^s\d+$/.test(q?.[0])).map(q => [q[0], cut(q[1], 90), q[2] ?? "", list(q[3]).map(String).filter(has2), ...(q[4] === "in" || q[4] === "out" ? [q[4]] : [])]), nodes, wires };
+}
 // Keeps equipment whose kind this page can draw, and pipes that join two of them.
-function readView(v, nodes) {
+function readView(v, nodes, parts) {
   const has2 = id => nodes.some(n => n.id === id), items = [], str = (x, n = 60) => (x === undefined ? undefined : String(x).slice(0, n));
   for (const i of v?.items ?? []) {
     if (!i || !/^[\w-]+$/.test(i.id) || items.some(q => q.id === i.id) || !(SIZE[i.type] || i.type === "own") || i.type === "own" && !has2(i.node)) continue;
-    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts"]) if (typeof i[k] === "string" && /^[\w.-]+$/.test(i[k])) o[k] = i[k];
+    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts"]) if (typeof i[k] === "string" && /^[\w./-]+$/.test(i[k])) o[k] = i[k];
     for (const k of ["run", "min", "max", "lo", "hi", "stir", "slurry"]) if (i[k] !== undefined && i[k] !== "") o[k] = num(i[k]); if (Array.isArray(i.alarms)) o.alarms = i.alarms.map(String); items.push(o);
   }
   const ok = e => typeof e === "string" && /^[\w-]+\.[lrtb]$/.test(e) && items.some(i => i.id === e.split(".")[0]);
@@ -35,19 +45,21 @@ function bad(e, d, a, b) {
   if (!o || !k) return "Those two don't join."; if (k[1] !== "any" && k[1] !== o[1]) return k[1] === "bit" ? "That input takes on or off, not a number." : "That input takes a number, not on or off.";
   return e.loops(i, j) ? "That would make a loop." : "";
 }
-const snap = () => JSON.stringify([doc.nodes, doc.wires, doc.view, doc.types]);
+const snap = () => JSON.stringify([doc.nodes, doc.wires, doc.view, doc.types, doc.parts]);
 const save = () => store.set("harmonia:" + doc.plant, JSON.stringify(doc));
 const keep = () => { past.push(snap()); if (past.length > 60) past.shift(); $("undo").disabled = false; };
-const changed = () => { engine.compile(); save(); dirty = true; shownSide = ""; };
+const changed = () => { engine.compile(); lookOver(); save(); dirty = true; shownSide = ""; };
+// What can't be safe on a real plant, and what a person should know.
+let found = []; function lookOver() { found = inspect(doc, CATALOG.kinds); }
 function say(t) { $("say").textContent = t; $("say").hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => { $("say").hidden = true; }, 3500); }
 
 function open(d) {
   doc = d; engine = new Engine(doc, CATALOG); for (let i = 0; i < doc.warm / doc.step; i++) engine.step(doc.step); engine.log = []; engine.alarms = engine.alarms.filter(a => a.active);
   scene = new Scene(engine); plant = new PlantView(engine); plant.plotter = scene; plant.arrange = $("arrange").getAttribute("aria-pressed") === "true"; looks = {}; past = []; $("undo").disabled = true; owed = 0; shownSide = "";
-  $("fault").innerHTML = ""; for (const [v, t] of PLANTS[doc.plant].faults) $("fault").add(new Option(t, v)); $("speed").value = String(doc.speed);
+  lookOver(); $("fault").innerHTML = ""; for (const [v, t] of plantOf(doc.plant).faults) $("fault").add(new Option(t, v)); $("speed").value = String(doc.speed);
   for (const b of $("plants").children) b.setAttribute("aria-pressed", String(b.dataset.p === doc.plant)); store.set("harmonia:last", doc.plant); frame(); dirty = true;
 }
-const template = p => read(JSON.stringify(TEMPLATES.find(t => t.plant === p)));
+const template = p => read(JSON.stringify(TEMPLATES.find(t => t.plant === p) ?? TEMPLATES[0]));
 function load(p) { let d = null; try { const t = store.get("harmonia:" + p); if (t) d = read(t); } catch { d = null; } open(d || template(p)); }
 function frame() { const [a, b, c, d] = (mode === "plant" ? plant : scene).bounds(), w = svg.clientWidth || 900, h = svg.clientHeight || 600, full = Math.min(w / (c - a + 60), (h - 70) / (d - b + 40)); view.z = clamp(full, 0.55, 1.2); view.x = full < 0.55 ? 16 - a * view.z : (w - (c - a) * view.z) / 2 - a * view.z; view.y = 54 - b * view.z; dirty = true; }
 
@@ -56,7 +68,7 @@ for (const t of TEMPLATES) { const b = document.createElement("button"); b.type 
 function paint() {
   const p = new SvgPainter(), w = svg.clientWidth, h = svg.clientHeight, z = view.z, g = 24 * z; if (mode === "plant") plant.draw(p, C, still.matches ? 0 : playing ? performance.now() : 0); else scene.draw(p, C);
   svg.innerHTML = `<defs><pattern id="dots" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="2" cy="2" r="1.3" fill="var(--dots)"/></pattern></defs>${mode === "plant" && !plant.arrange ? "" : `<rect width="${w}" height="${h}" fill="url(#dots)"/>`}<g transform="translate(${view.x} ${view.y}) scale(${z})">${p}</g>`;
-  const day = Math.floor(engine.t / 86400) + 1; $("when").textContent = "Day " + day + ", " + clock(engine.t) + ". Simulated readings, no plant is connected.";
+  const day = Math.floor(engine.t / 86400) + 1; $("when").textContent = "Day " + day + ", " + clock(engine.t) + ". Made-up readings. No plant is connected.";
   const latest = engine.log.slice(0, 3); $("log").hidden = !latest.length || mode === "plant" && !plant.sel && !plant.arrange; $("log").replaceChildren(list(latest)); side(); if (screenId) full();
 }
 function list(rows) { const u = document.createElement("ul"); for (const r of rows) { const l = document.createElement("li"); l.textContent = clock(r.t) + "  " + r.text; if (r.bad) l.className = "bad"; u.append(l); } return u; }
@@ -65,19 +77,28 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); if (text
 // The panel shows the parts you can add, or the settings of the picked part.
 function side() {
   if (mode === "plant") { plantSide(); return; }
-  const n = scene.sel && scene.node(scene.sel), key = doc.plant + (n ? n.id : "") + doc.nodes.length; if (key === shownSide) return; shownSide = key; const s = $("side"); s.replaceChildren();
+  const n = scene.sel && scene.node(scene.sel), key = doc.plant + (n ? n.id : "") + doc.nodes.length + "/" + [...scene.group].join(); if (key === shownSide) return; shownSide = key; const s = $("side"); s.replaceChildren();
   const pickF = el("label", "Pick a part", "f"), pick = el("select"); pick.id = "pick"; pick.add(new Option("None", "")); for (const m of doc.nodes) pick.add(new Option(m.title, m.id)); pick.value = n ? n.id : ""; pick.onchange = () => { scene.sel = pick.value || null; scene.wire = null; dirty = true; }; pickF.append(pick);
+  if (scene.group.size) { groupSide(s); return; }
   if (!n) {
-    s.append(el("h2", "Add a part"), el("p", "Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them."));
-    for (const grp of [...CATALOG.groups, "Equipment"]) { s.append(el("h3", grp === "Equipment" ? "Your own equipment" : grp)); if (grp === "Equipment") { const b = el("button", "Define new equipment", "part"); b.type = "button"; b.style.setProperty("--g", "var(--Equipment)"); b.onclick = defineOwn; s.append(b); } for (const [k, d] of Object.entries(engine.cat)) if (d.group === grp) { const b = el("button", d.name, "part"); b.type = "button"; b.style.setProperty("--g", "var(--" + grp + ")"); b.append(el("small", d.about)); b.onclick = () => add(k); s.append(b); } }
+    for (const [level, title] of [["refuse", "Fix before it can run a real plant"], ["warn", "Worth knowing"]]) { const some = found.filter(f => f.level === level); if (some.length) s.append(el("h3", title)); for (const f of some) { const b = el("button", f.text, "find " + level); b.type = "button"; b.onclick = () => { const top = String(f.node).split("/")[0]; if (scene.node(top)) { scene.sel = top; centre(scene.node(top)); } dirty = true; }; s.append(b); } }
+    s.append(el("h2", "Add a part"), el("p", "Click one to put it on the canvas. Drag from a dot on its right side to a dot on another part's left side to wire them. Hold Shift and click several parts to make one part of them."));
+    for (const grp of [...CATALOG.groups, "My parts", "Equipment"].filter(g => g !== "My parts" || doc.parts?.length)) { s.append(el("h3", grp === "Equipment" ? "Your own equipment" : grp)); if (grp === "Equipment") { const b = el("button", "Define new equipment", "part"); b.type = "button"; b.style.setProperty("--g", "var(--Equipment)"); b.onclick = defineOwn; s.append(b); } for (const [k, d] of Object.entries(engine.cat)) if (d.group === grp) { const b = el("button", d.name, "part"); b.type = "button"; b.style.setProperty("--g", "var(--" + grp + ")"); b.append(el("small", d.about)); b.onclick = () => add(k); s.append(b); } }
     s.append(pickF); return;
   }
   const k = scene.kind(n); s.append(el("h2", k.name), el("p", k.about + "."), pickF);
   const field = (label, value, id, on) => { const f = el("label", label, "f"), i = el("input"); i.id = id; i.value = value; i.oninput = () => { on(i.value); save(); dirty = true; }; i.onfocus = keep; f.append(i); s.append(f); };
   field("Name", n.title, "f-title", v => { n.title = v; });
-  for (const [key2, label, dflt] of k.set) field(label, n.set[key2], "f-" + key2, v => { n.set[key2] = typeof dflt === "number" && v.trim() !== "" && !isNaN(+v) ? +v : v; });
+  for (const [key2, label, dflt] of k.set) field(label, n.set[key2], "f-" + key2, v => { n.set[key2] = typeof dflt === "number" && v.trim() !== "" && !isNaN(+v) ? +v : v; engine.compile(); lookOver(); });
   const r = el("div", "", "row"), del = el("button", "Remove"), more = el("button", "Add another part"); del.type = more.type = "button"; del.onclick = remove; more.onclick = () => { scene.sel = null; dirty = true; }; r.append(more, del); s.append(r);
 }
+// Several parts picked together can become one.
+function groupSide(s) {
+  s.append(el("h2", scene.group.size + " parts picked"), el("p", "Make one part of them, and use it again as often as you like. Its inputs, outputs and settings come from the parts inside.")); const f = el("label", "Name of the new part", "f"), i = el("input"); i.id = "g-name"; i.maxLength = 60; f.append(i); s.append(f);
+  s.append(btn("Make one part of these", () => { const before = snap(), r = makePart(doc, CATALOG.kinds, [...scene.group], $("g-name").value.trim()); if (r.why) { say(r.why); return; } past.push(before); $("undo").disabled = false; scene.group.clear(); scene.sel = r.id; changed(); say("Made. It's under My parts now, ready to use again."); }), btn("Leave them as they are", () => { scene.group.clear(); }));
+}
+// The next free channel for a sensor or a machine. Nobody has to think of one.
+const newChannel = () => { const used = [100]; for (const n of doc.nodes) for (const [k, , , tag] of engine.cat[n.kind].set) if (tag) used.push(num(n.set[k])); for (const i of doc.view.items) used.push(num(i.run)); return Math.max(...used.filter(c => c < 1000)) + 1; };
 // The nearest empty place to the middle of a view, so that a new part doesn't land on top of another.
 function room(which, w, h, taken) {
   const v = mode === which ? view : looks[which] ?? { x: 0, y: 0, z: 1 }, mx = Math.round(((svg.clientWidth / 2 - v.x) / v.z - w / 2) / 4) * 4, my = Math.round(((svg.clientHeight / 2 - v.y) / v.z - h / 2) / 4) * 4;
@@ -86,7 +107,7 @@ function room(which, w, h, taken) {
   return [mx, my];
 }
 function add(kind) {
-  keep(); const k = engine.cat[kind], set = {}; for (const [a, , v] of k.set) set[a] = v; let i = 1; while (doc.nodes.some(n => n.id === kind + i)) i++;
+  keep(); const k = engine.cat[kind], set = {}; let ch = newChannel(); for (const [a, , v, tag] of k.set) set[a] = tag ? ch++ : v; let i = 1; while (doc.nodes.some(n => n.id === kind + i)) i++;
   const [x, y] = room("rules", k.w, k.h, doc.nodes.map(n => [n.x, n.y, scene.kind(n).w, scene.tall(n)]));
   doc.nodes.push({ id: kind + i, kind, x, y, title: k.name, set }); scene.sel = kind + i; if (k.own) addItem("own", { node: kind + i, label: k.name }, false); changed(); return kind + i;
 }
@@ -95,7 +116,7 @@ function remove() {
   if (!scene.sel) return; keep(); const id = scene.sel; doc.nodes = doc.nodes.filter(n => n.id !== id); doc.wires = doc.wires.filter(w => w[0].split(".")[0] !== id && w[1].split(".")[0] !== id); scene.sel = null; dropItems(i => i.type === "own" && i.node === id); changed();
 }
 function dropItems(test) { const gone = doc.view.items.filter(test).map(i => i.id); doc.view.items = doc.view.items.filter(i => !gone.includes(i.id)); doc.view.pipes = doc.view.pipes.filter(p => !gone.includes(p.a.split(".")[0]) && !gone.includes(p.b.split(".")[0])); for (const p of doc.view.pipes) p.flow = p.flow.filter(f => !gone.includes(f.replace("!", ""))); }
-function undo() { const p = past.pop(); if (!p) return; [doc.nodes, doc.wires, doc.view, doc.types] = JSON.parse(p); scene.sel = scene.wire = plant.sel = plant.pipe = null; $("undo").disabled = !past.length; changed(); }
+function undo() { const p = past.pop(); if (!p) return; [doc.nodes, doc.wires, doc.view, doc.types, doc.parts] = JSON.parse(p); scene.group.clear(); scene.sel = scene.wire = plant.sel = plant.pipe = null; $("undo").disabled = !past.length; changed(); }
 function push(n) {
   if (n.kind === "entry") { keep(); if (num(n.set.auto)) n.set.auto = 0; else { n.set.auto = 1; engine.press(n.id); } shownSide = ""; save(); }
   else if (n.kind === "toggle") { keep(); n.set.on = num(n.set.on) ? 0 : 1; shownSide = ""; save(); }
@@ -112,6 +133,7 @@ svg.addEventListener("pointerdown", ev => {
   if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { what: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: view.z }; scene.pull = null; return; }
   if (mode === "plant") { plantDown(ev); dirty = true; return; }
   const [x, y] = spot(ev), h = ev.button === 1 ? null : scene.hit(x, y); scene.wire = null;
+  if (ev.shiftKey && h?.what === "node") { if (scene.sel) { scene.group.add(scene.sel); scene.sel = null; } if (!scene.group.delete(h.n.id)) scene.group.add(h.n.id); drag = null; dirty = true; return; } if (scene.group.size) scene.group.clear();
   if (!h) { scene.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
   else if (h.what === "wire") { scene.sel = null; scene.wire = h.w; drag = null; }
   else if (h.what === "button") { push(h.n); drag = null; }
@@ -154,7 +176,7 @@ const mid = f => { const r = svg.getBoundingClientRect(); zoom(f, r.left + r.wid
 svg.addEventListener("keydown", ev => {
   if (mode === "plant") { const it = plant.sel && plant.item(plant.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key]; if (k && it && plant.arrange) { keep(); it.x += k[0]; it.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if ((ev.key === "Delete" || ev.key === "Backspace") && plant.arrange) removeItem(); else if (ev.key === "Escape") plant.sel = plant.pipe = null; else return; ev.preventDefault(); dirty = true; return; }
   const n = scene.sel && scene.node(scene.sel), k = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[ev.key];
-  if (k && n) { keep(); n.x += k[0]; n.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if (ev.key === "Delete" || ev.key === "Backspace") remove(); else if (ev.key === "Escape") scene.sel = scene.wire = null; else if ((ev.key === "Enter" || ev.key === " ") && n && scene.button(n)) push(n); else return;
+  if (k && n) { keep(); n.x += k[0]; n.y += k[1]; save(); } else if (k) { view.x -= k[0] * 5; view.y -= k[1] * 5; } else if (ev.key === "Delete" || ev.key === "Backspace") remove(); else if (ev.key === "Escape") { scene.sel = scene.wire = null; scene.group.clear(); } else if ((ev.key === "Enter" || ev.key === " ") && n && scene.button(n)) push(n); else return;
   ev.preventDefault(); dirty = true;
 });
 document.addEventListener("keydown", ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(ev.target.tagName)) { ev.preventDefault(); undo(); } });

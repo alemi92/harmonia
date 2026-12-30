@@ -100,5 +100,5 @@ public partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say("The diagram couldn't be handed over: " + e.Message); }
     }
 
-    string LiveStatus() => link is not { } l ? "" : l.Up ? $"Live from Rapid SCADA. {l.Who?.Name}{(l.Who?.MayRun == true ? "" : ", only looking")}." + (waiting > 0 ? " Waiting for an answer." : "") : $"NO CONTACT since {l.Lost?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. {l.Problem}.";
+    string LiveStatus() => link is not { } l ? "" : l.Up ? $"Live from Rapid SCADA. {l.Who?.Name}{(l.Who?.MayRun == true ? "" : ", only looking")}." + (waiting > 0 ? " Waiting for an answer." : "") + (l.Missing == "" ? "" : " " + l.Missing + ".") : $"NO CONTACT since {l.Lost?.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. {l.Problem}.";
 }

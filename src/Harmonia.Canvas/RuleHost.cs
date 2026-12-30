@@ -117,7 +117,7 @@ public sealed class RuleHost : IPlant
     void Fail(Exception e)
     {
         failures++; failedAt = up; engine = null; State = RuleState.Failed; host.Note("The rules stopped: " + e, true);
-        try { host.Record(new(channel["a:sys.rules"], $"The rules stopped because of a fault in the program: {e.Message} " + (failures <= 3 ? "They try again in 10 seconds." : "They stay off until the server is restarted."), 1, true, 9)); Show(); } catch (Exception again) { host.Note("And that couldn't be recorded: " + again.Message, true); }
+        try { host.Record(new(channel["a:sys.rules"], $"The rules stopped because of a fault in the program: {e.Message} " + (failures <= 3 ? "They try again in 10 seconds." : "They stay off until the server starts again."), 1, true, 9)); Show(); } catch (Exception again) { host.Note("And that couldn't be recorded: " + again.Message, true); }
     }
 
     void Turn(double seconds)
@@ -128,7 +128,7 @@ public sealed class RuleHost : IPlant
         if (up - ctlMovedAt >= set.LinkPatience) e.SystemAlarm("sys.link", true); else if (wired) e.SystemAlarm("sys.link", false);
 
         for (var left = seconds * set.Speed; left > 1e-9;) { var dt = Math.Min(left, Math.Max(doc.Step, 1)); e.Step(dt); left -= dt; }
-        if (failures > 0 && up - failedAt > 60) e.SystemAlarm("sys.rules", false);
+        if (failures > 0 && up - failedAt > 60) e.SystemAlarm("sys.rules", false); if (up - failedAt > 3600) failures = 0; // a fault now and then, months apart, must not add up to a stop
 
         // Orders go out only while the controller is heard. Orders into a dead line would pile up on the way, and arrive late, when nobody means them any more.
         if (live && wired && up - ctlMovedAt < 3) SendOrders(e); else { if (!wired || !live) { sent.Clear(); differs.Clear(); } obeyedAt = up; }
@@ -163,7 +163,7 @@ public sealed class RuleHost : IPlant
         if (!set.Practice && Math.Abs(Clock - e.Time) > 2) e.Shift(Clock - e.Time);
         e.SystemAlarm("sys.clock", up - clockAt < 300); if (up - lookedAt < 20) return; lookedAt = up;
         if (host.FreeSpace() is { } free) e.SystemAlarm("sys.disk", free < set.LowDisk);
-        if (up > 240) e.SystemAlarm("sys.store", unsaved || !(host.LastStored() is { } at && (now - at).TotalSeconds < 210));
+        e.SystemAlarm("sys.store", unsaved || up > 240 && !(host.LastStored() is { } at && (now - at).TotalSeconds < 210)); // the first minutes are too early to miss a minute
     }
     bool unsaved, twice;
     void Remember(Engine e)

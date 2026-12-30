@@ -13,7 +13,7 @@ const spanOf = s => { const m = Math.max(0, Math.round((s || 0) / 60)); return m
 
 class Scene {
   static span(s) { return spanOf(s); }
-  constructor(engine) { this.set(engine); this.sel = null; this.wire = null; this.pull = null; }
+  constructor(engine) { this.set(engine); this.sel = null; this.wire = null; this.pull = null; this.group = new Set(); }
   // Parts with many inputs show the wired ones and one spare.
   grows(n) { return n.kind === "all" || n.kind === "any" || n.kind === "alarm"; }
   rows(n) { const k = this.kind(n); if (!this.grows(n)) return k.in.length; let last = -1; (this.e.src[n.id] || []).forEach((s, i) => { if (s) last = i; }); return clamp(last + 2, 2, k.in.length); }
@@ -70,7 +70,7 @@ class Scene {
 
   box(p, C, n) {
     const k = this.kind(n), kh = this.tall(n), e = this.e, ins = e.inp[n.id] || [], out = e.out[n.id] || [], s = e.st[n.id] || {}, g = n.set, x = n.x, y = n.y, ring = n.kind === "alarm" && out[0] === 1;
-    if (this.sel === n.id) p.rect(x - 4, y - 4, k.w + 8, kh + 8, 9, "none", C.pick, 3);
+    if (this.sel === n.id || this.group.has(n.id)) p.rect(x - 4, y - 4, k.w + 8, kh + 8, 9, "none", C.pick, 3);
     p.rect(x, y, k.w, kh, 6, ring ? C.badSoft : C.face, ring ? C.bad : C.edge, ring ? 2 : 1);
     p.head(x, y, k.w, HEAD, 6, ring ? C.bad : C[k.group]);
     p.text(x + 10, y + 18, fit(n.title, k.w - (n.kind === "screen" ? 112 : 20), 13), 13, 600, C.onHead);

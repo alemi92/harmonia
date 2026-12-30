@@ -28,7 +28,7 @@ public sealed class ServerLink : IPlant, IHistorian, IDisposable
     readonly ScadaClient client; readonly ConcurrentQueue<Action> jobs = new(); readonly AutoResetEvent wake = new(false); readonly Thread loop; volatile bool ended;
     readonly ConcurrentDictionary<(int Channel, double Hours), (DateTime At, List<(DateTime Utc, double? Value)> Points, double Lasts)?> past = new(); // null while it's still on its way
     readonly ConcurrentDictionary<long, Event> events = new(); readonly ConcurrentDictionary<long, (bool Refused, string Text)> outcomes = new();
-    volatile Snapshot? latest; volatile string problem = "Connecting"; volatile int[] wanted = []; volatile Person? person; long listId; int[] listed = []; DateTime eventsFrom = DateTime.UtcNow.AddDays(-3), eventsAt, lostSince = DateTime.UtcNow;
+    volatile Snapshot? latest; volatile string problem = "Connecting", noEvents = ""; volatile int[] wanted = []; volatile Person? person; long listId; int[] listed = []; DateTime eventsFrom = DateTime.UtcNow.AddDays(-3), eventsAt, lostSince = DateTime.UtcNow;
     readonly HashSet<int> searched = [];
     sealed record Snapshot(DateTime At, Dictionary<int, (double Value, int Status)> Values);
 
@@ -47,6 +47,8 @@ public sealed class ServerLink : IPlant, IHistorian, IDisposable
     public DateTime? Lost => Up ? null : latest?.At ?? lostSince;
     /// <summary>Why there is no contact, in words.</summary>
     public string Problem => Up ? "" : problem;
+    /// <summary>What doesn't come although there is contact, or empty.</summary>
+    public string Missing => Up ? noEvents : "";
     public Person? Who => person;
 
     /// <summary>The value of now, or null when it isn't a live and good one.</summary>
@@ -92,7 +94,10 @@ public sealed class ServerLink : IPlant, IHistorian, IDisposable
             try
             {
                 while (jobs.TryDequeue(out var job)) job();
-                ReadNow(); if (DateTime.UtcNow - eventsAt > TimeSpan.FromSeconds(1)) ReadEvents(); ReadPast();
+                ReadNow();
+                // Events and history may fail by themselves, when their archive is broken. Values go on then, and Missing says what doesn't come.
+                if (DateTime.UtcNow - eventsAt > TimeSpan.FromSeconds(1)) try { ReadEvents(); noEvents = ""; } catch (ProtocolException e) { noEvents = "Events can't be read: " + e.Message; eventsAt = DateTime.UtcNow; }
+                ReadPast();
             }
             catch (Exception e) { problem = Plain(e); listId = 0; }
             wake.WaitOne(problem != "" ? 1000 : 400);
