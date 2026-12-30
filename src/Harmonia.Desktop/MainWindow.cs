@@ -68,7 +68,7 @@ public partial class MainWindow : Window
     List<Finding> findings = [];
     void Tick()
     {
-        var now = DateTime.UtcNow; var gone = (now - last).TotalSeconds;
+        Remember(); var now = DateTime.UtcNow; var gone = (now - last).TotalSeconds;
         // On a live site nothing is worked out here. The screen shows what the rules in Rapid SCADA's server found.
         if (OnSite) { if (gone >= 0.25) { last = now; LiveTick(gone); } }
         else

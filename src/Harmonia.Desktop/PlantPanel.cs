@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Harmonia.Canvas;
 
 namespace Harmonia.Desktop;
@@ -19,9 +20,19 @@ public partial class MainWindow
     DateTime pressedUntil;
     void WatchPresses(Control panel)
     {
-        panel.AddHandler(PointerPressedEvent, (_, _) => pressedUntil = DateTime.UtcNow.AddSeconds(3), RoutingStrategies.Tunnel, true);
+        panel.AddHandler(PointerPressedEvent, (_, e) => { if (Slipped(e.GetPosition(side))) { e.Handled = true; slips++; Say("The panel changed just as you pressed, so nothing was done. Press again."); } else pressedUntil = DateTime.UtcNow.AddSeconds(3); }, RoutingStrategies.Tunnel, true);
+        panel.AddHandler(PointerWheelChangedEvent, (_, _) => meantAt = DateTime.UtcNow, RoutingStrategies.Tunnel, true);
+        AddHandler(PointerPressedEvent, (_, e) => { if (e.Source is Visual v && v != panel && !panel.IsVisualAncestorOf(v)) meantAt = DateTime.UtcNow; }, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => pressedUntil = default, RoutingStrategies.Tunnel, true);
     }
+
+    // The plant changes the panel by itself, and then a button can slide under a finger that is already on its way down. A press that would hit something else than what stood there half a second ago does nothing, and says so.
+    // Changes that the person made count as meant: a click on the plant, or a turn of the wheel.
+    readonly Queue<(DateTime When, List<(Rect At, string What)> Buttons)> stood = new(); DateTime meantAt; int slips;
+    List<(Rect At, string What)> Buttons() => side.GetVisualDescendants().OfType<Button>().Where(b => b.Bounds.Width > 0).Select(b => (new Rect(b.TranslatePoint(default, side) ?? default, b.Bounds.Size), $"{b.Tag}|{b.Content}")).ToList();
+    static string? At(List<(Rect At, string What)> buttons, Point p) { foreach (var b in buttons) if (b.At.Contains(p)) return b.What; return null; }
+    void Remember() { var now = DateTime.UtcNow; while (stood.TryPeek(out var old) && now - old.When > TimeSpan.FromMilliseconds(500)) stood.Dequeue(); stood.Enqueue((now, Buttons())); }
+    bool Slipped(Point p) { var here = At(Buttons(), p); var now = DateTime.UtcNow; return stood.Any(s => now - s.When <= TimeSpan.FromMilliseconds(500) && s.When - meantAt > TimeSpan.FromMilliseconds(250) && At(s.Buttons, p) != here); }
     // A beacon also goes on when something it depends on isn't known. Then there can be nothing in the list, and that needs saying.
     PlantItem? Ringing() => engine.Doc.View.Items.Find(i => plant.Shape(i) == "beacon" && plant.StateOf(i).On && plant.StateOf(i).Key != "none");
     string PanelKey()
@@ -30,7 +41,9 @@ public partial class MainWindow
         return $"{it.Id}|{plant.StateOf(it)}|{w.Asked}|{w.Ran}|{string.Join(",", engine.WhyOf(it).Select(r => r.Ok + r.Text.Split(':')[0]))}|{(it.Acts ?? (it.Type == "start" ? it.Node : null)) is { } go && engine.Find(go) != null && engine.State(go).Running}|{plant.Ready(it)}|{plant.ValueOf(it) == null}|{alarms}";
     }
     void Live(TextBlock t, Func<string> text) { t.Text = text(); side.Children.Add(t); fresh.Add(() => { var now = text(); if (t.Text != now) t.Text = now; }); }
-    void Row(params Button?[] buttons) { var r = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; foreach (var b in buttons) if (b != null) r.Children.Add(b); side.Children.Add(r); }
+    void Row(params Button?[] buttons) => Row("", buttons);
+    // What the buttons are about tells one Accept from another.
+    void Row(string about, params Button?[] buttons) { var r = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; foreach (var b in buttons) if (b != null) { b.Tag = about; r.Children.Add(b); } side.Children.Add(r); }
 
     void PlantSide()
     {
@@ -44,7 +57,7 @@ public partial class MainWindow
     {
         var aside = a.AsideUntil > engine.Time; var head = new TextBlock { Text = $"{a.Level}  {a.Text}", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }; if (a.Active && a.Level == 1) head.Foreground = AvaloniaPainter.Brush(Colours().Bad); side.Children.Add(head);
         side.Children.Add(Words(Scene.Clock(a.Time) + (a.Active ? "" : ", over now") + (a.Seen ? ", accepted" : "") + (aside ? ", set aside until " + Scene.Clock(a.AsideUntil) : "")));
-        if (a.Key != "contact") Row(a.Seen ? null : Tool("Accept", () => { Sent(engine.Operate(new(Do.Accept, a.Key))); Side(); }), aside ? Tool("Bring back", () => { Sent(engine.Operate(new(Do.Back, a.Key))); Side(); }) : a.Active ? Tool("Set aside 1 h", () => { Sent(engine.Operate(new(Do.Aside, a.Key, 1))); Side(); }) : null);
+        if (a.Key != "contact") Row(a.Key, a.Seen ? null : Tool("Accept", () => { Sent(engine.Operate(new(Do.Accept, a.Key))); Side(); }), aside ? Tool("Bring back", () => { Sent(engine.Operate(new(Do.Back, a.Key))); Side(); }) : a.Active ? Tool("Set aside 1 h", () => { Sent(engine.Operate(new(Do.Aside, a.Key, 1))); Side(); }) : null);
     }
 
     void Face(PlantItem it)
@@ -52,15 +65,16 @@ public partial class MainWindow
         var st = plant.StateOf(it); var w = engine.WatchOf(it); side.Children.Add(Heading(it.Label));
         if (it.Value is { } e) Live(new TextBlock { FontSize = 24, FontWeight = FontWeight.SemiBold }, () => { var (unit, digits) = engine.UnitOf(e); return plant.ValueOf(it) is { } v ? Scene.Fmt(v, digits) + " " + unit : "No data"; }); else if (st.Text != "") side.Children.Add(new TextBlock { Text = st.Text, FontSize = 24, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         if (plant.OwnOf(it) is { } own) foreach (var (r, j) in own.Kind.Reads.Select((r, j) => (r, j))) Live(Words(""), () => Scene.ReadingText(r, engine.Out(own.Node.Id).ElementAtOrDefault(j)));
+        // The buttons come before everything that grows and shrinks, so that they stay where they are.
+        var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
+        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Operate(new(run ? Do.Stop : Do.Start, go)))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
+        Row(it.Id, start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
         if (it.Command != null) side.Children.Add(Words("The rules ask for " + (w.Asked == true ? "on" : "off") + (it.Run is > 0 ? ". It reports " + (w.Ran == null ? "nothing" : w.Ran != 0 ? "on" : "off") + "." : ".")));
         if (st.Held) side.Children.Add(Words("This isn't a safety lock. Cut the power at the machine before anyone works on it."));
         if (it.Type == "test" && engine.Find(it.Node) is { } test) TestBox(test);
         if (it.Value != null) { var trend = new Trend(w.Trend, Colours) { Height = 60 }; side.Children.Add(trend); side.Children.Add(Words("Last " + engine.Doc.View.Hours.ToString(System.Globalization.CultureInfo.InvariantCulture) + " hours")); fresh.Add(trend.InvalidateVisual); }
         if (plant.AlarmOf(it) is { } a) Card(a);
         var why = engine.WhyOf(it); if (why.Count > 0) { var on = it.Command != null ? w.Asked == true : why.All(r => r.Ok); side.Children.Add(Heading(it.Command != null ? on ? "Why the rules want it on" : "What's holding it off" : on ? "Within its limits" : "What's wrong", 14)); for (var k = 0; k < why.Count; k++) { var j = k; Live(Words(""), () => engine.WhyOf(it).ElementAtOrDefault(j) is { } r ? (r.Ok ? "✓  " : "✕  ") + r.Text : ""); } }
-        var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
-        if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Operate(new(run ? Do.Stop : Do.Start, go)))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
-        Row(start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
     }
     /// <summary>A small line of what one reading has been doing.</summary>
     sealed class Trend(PartState past, Func<Palette> colours) : Control { public override void Render(DrawingContext ctx) { ctx.DrawRectangle(AvaloniaPainter.Brush(colours().Ground), null, new Rect(Bounds.Size)); Scene.Spark(new AvaloniaPainter(ctx), colours().Line1, past, 0, 4, 6, Bounds.Width - 8, Bounds.Height - 12); } }

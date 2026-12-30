@@ -48,7 +48,7 @@ Rapid SCADA's Administrator can work with the project that Harmonia makes: its o
 
 ## Tested with the window open
 
-GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, the server falling while a person types, and the plant changing while a button is down.
+GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, the server falling while a person types, the plant changing while a button is down, and a button that slides under the mouse just before the press.
 
 GitHub also types the README's one command on a fresh computer, on both, and checks that the plant and the window come up and that the plant goes on when the window closes.
 

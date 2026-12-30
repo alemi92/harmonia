@@ -98,6 +98,13 @@ void UseIt()
         me.Check("A press counts, even when the plant changes while the button is down", Until(() => Ui(() => ThePlant.StateOf(TheEngine.Doc.View.Find("homes")!).Held), 3)); me.Check("The panel is made afresh after that", Until(() => Words().Contains("Held off by hand"), 3));
         Ui(() => TheEngine.Alarms.Remove(news)); me.Press("Let the rules run it"); me.Press("Back to alarms");
     });
+    me.Try("A button slides under the mouse", () =>
+    {
+        AlarmLine Made(string key, string text, double later) => new() { Key = key, Text = text, Level = 1, From = "homes", Time = Ui(() => TheEngine.Time) + later }; AlarmLine one = Made("test.1", "The first one", 0), two = Made("test.2", "A newer one", 1); Until(() => Words().Contains("larms"), 3);
+        Ui(() => { TheEngine.Alarms.Clear(); TheEngine.Alarms.Add(one); return true; }); Until(() => Words().Contains("The first one"), 3); var noticed = me.PressAsItMoves("Accept", () => Ui(() => { TheEngine.Alarms.Insert(0, two); return true; }));
+        me.Check("A press never lands on what has just taken a button's place", noticed && Ui(() => !one.Seen && !two.Seen), $"noticed {noticed}, first {one.Seen}, newer {two.Seen}"); me.Check("And it says so", Until(() => Said.Contains("Press again"), 2), Said); me.Shot("press-again");
+        Thread.Sleep(800); me.Press("Accept"); me.Check("Pressed again, it takes the one that stands there now", Until(() => Ui(() => two.Seen && !one.Seen), 3)); Ui(() => { TheEngine.Alarms.Clear(); return true; }); Thread.Sleep(700);
+    });
     me.Try("Arrange the plant", () =>
     {
         me.Press("Arrange"); var (x, pipes) = Ui(() => (TheEngine.Doc.View.Find("taps")!.X, TheEngine.Doc.View.Pipes.Count)); var at = Symbol("taps"); me.Drag(at, new PixelPoint(at.X - 30, at.Y + 40)); me.Check("Equipment moves", Ui(() => TheEngine.Doc.View.Find("taps")!.X) < x); me.NothingCut("setting up a symbol"); me.Drag(Side("taps", 'b'), Side("waste", 'r')); me.Check("A pipe can be pulled between two blue dots", Ui(() => TheEngine.Doc.View.Pipes.Count) == pipes + 1, Said); me.NothingCut("setting up a pipe"); me.Shot("arranging"); me.Press("Undo"); me.Press("Undo"); me.Check("Undo twice puts it all back", Ui(() => TheEngine.Doc.View.Pipes.Count) == pipes && Ui(() => TheEngine.Doc.View.Find("taps")!.X) == x); me.Press("Done arranging");

@@ -94,14 +94,18 @@ sealed class Person(string folder)
         throw new Exception($"\"{what}\" can't be scrolled into sight.");
     }
     T Look<T>(string what, Func<T, bool> which, Window? w) where T : Control { T? c = null; Until(() => Ui(() => (c = All<T>(w).FirstOrDefault(which)) != null), 4); return c ?? throw new Exception($"There is no {typeof(T).Name} \"{what}\" to be seen."); }
-    public void Press(string button, Window? w = null) => Click(Where(button, w));
+    // How often the window refused a press because the panel had just changed. A person reads that, and presses again.
+    static int Slips => Ui(() => (int)Peek(Main, "slips")!);
+    public void Press(string button, Window? w = null) { if (w != null) { Click(Where(button, w)); return; } for (var go = 0; go < 6; go++) { var was = Slips; Click(Where(button, w)); if (Slips == was) return; Pause(600); } throw new Exception($"\"{button}\" kept moving away."); }
+    /// <summary>Presses a button at the very moment when something else takes its place. Answers whether the window noticed.</summary>
+    public bool PressAsItMoves(string button, Action change) { Pause(800); var at = Where(button); Point(at); var was = Slips; change(); Pause(150); Do("click", "1"); Pause(); return Slips > was; }
     /// <summary>Where a button is. The panel is made afresh when the plant changes, so when the one that was found is gone, this looks again, as a person would.</summary>
     PixelPoint Where(string button, Window? w = null)
     {
         for (var go = 1; ; go++) { var b = Look<Button>(button, b => TextOf(b) == button, w); try { if (!Ui(() => b.IsEffectivelyEnabled)) throw new Exception($"\"{button}\" is greyed out."); return Reach(b, button); } catch (Exception) when (go < 4 && Ui(() => TopLevel.GetTopLevel(b) == null)) { } }
     }
     /// <summary>Presses a button slowly, and does something between down and up.</summary>
-    public void PressSlowly(string button, Action between) { Point(Where(button)); Do("mousedown", "1"); Pause(60); try { between(); } finally { Do("mouseup", "1"); Pause(); } }
+    public void PressSlowly(string button, Action between) { for (var go = 0; ; go++) { var was = Slips; Point(Where(button)); Do("mousedown", "1"); Pause(60); if (Slips != was && go < 6) { Do("mouseup", "1"); Pause(600); continue; } try { between(); } finally { Do("mouseup", "1"); Pause(); } return; } }
     public void Tick(string box, Window? w = null) => Click(Reach(Look<CheckBox>(box, b => TextOf(b) == box, w), box));
     /// <summary>Fills in the box that shows this hint, or that stands under this label.</summary>
     public void Fill(string hintOrLabel, string words, Window? w = null, int which = 0)
