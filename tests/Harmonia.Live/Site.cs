@@ -33,7 +33,7 @@ sealed class Cable : IDisposable
 sealed class LiveSite : IDisposable
 {
     public static readonly Catalog Cat = Catalog.Load(); readonly Thread loop; volatile bool ended; readonly List<string> said = []; readonly List<IDisposable> extra = [];
-    static readonly string[] Names = ["whole", "server", "hang", "cable", "sensor", "history", "disk", "swap"];
+    static readonly string[] Names = ["whole", "server", "hang", "cable", "sensor", "history", "disk", "swap", "soak"];
     public string Name { get; } public Runner Run { get; } public ServerLink Link { get; private set; } = null!; public ServerMirror Mirror { get; private set; } = null!; public Diagram Doc { get; private set; } = null!; public Engine Screen { get; private set; } = null!; public PretendController? Box { get; } public Cable? Wire { get; } public string Folder { get; } public SiteKeys Keys => Site.Keys(Folder);
     public List<(DateTime At, Health H, string Text)> Told { get; } = []; Exception? broke;
 

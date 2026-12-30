@@ -1,5 +1,6 @@
 // Runs real Rapid SCADA servers and breaks them. dotnet run --project tests/Harmonia.Live [name of one check]
-// It takes about five minutes, because Rapid SCADA's archives and time limits run in real time. It needs Linux: it freezes and kills programs with signals.
+// "soak 120" lets a plant run for 120 minutes with a person at it, and watches whether anything stops or swells. It isn't part of the usual run.
+// The rest takes about five minutes, because Rapid SCADA's archives and time limits run in real time. It needs Linux: it freezes and kills programs with signals.
 using System.Diagnostics;
 using Harmonia.Canvas;
 using Harmonia.Project;
@@ -7,9 +8,10 @@ using Harmonia.Start;
 
 var gate = new object(); var failed = 0; var all = new Dictionary<string, Action<Action<string, bool, string>>>
 {
-    ["whole"] = Checks.Whole, ["server"] = Checks.Server, ["hang"] = Checks.Hang, ["cable"] = Checks.Line, ["sensor"] = Checks.Sensor, ["history"] = Checks.History, ["disk"] = Checks.Disk, ["swap"] = Checks.Swap, ["starter"] = Checks.Starter
+    ["whole"] = Checks.Whole, ["server"] = Checks.Server, ["hang"] = Checks.Hang, ["cable"] = Checks.Line, ["sensor"] = Checks.Sensor, ["history"] = Checks.History, ["disk"] = Checks.Disk, ["swap"] = Checks.Swap, ["starter"] = Checks.Starter, ["administrator"] = Checks.Administrator
 };
-var chosen = args.Length == 0 ? all.Keys.ToList() : [.. args]; var clock = Stopwatch.StartNew();
+if (args is ["soak", ..]) all = new() { ["soak"] = ok => Checks.Soak(ok, args.Length > 1 ? double.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : 60) };
+var chosen = args.Length == 0 || args[0] == "soak" ? all.Keys.ToList() : [.. args]; var clock = Stopwatch.StartNew();
 Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = 12 }, name =>
 {
     var lines = new List<string>(); void Ok(string what, bool good, string why) { lines.Add((good ? "ok    " : "FAIL  ") + what + (good || why == "" ? "" : "  " + why)); if (chosen.Count == 1) Console.WriteLine("  " + lines[^1]); if (!good) Interlocked.Increment(ref failed); }
@@ -21,6 +23,39 @@ static class Checks
 {
     static void Try(LiveSite s, Action<string, bool, string> ok, Action<Action<string, bool, string>> what) { var bad = false; what((n, g, w) => { bad |= !g; ok(n, g, w); }); if (bad) Console.WriteLine($"--- {s.Name} said:\n    {s.Said()}\n    alarms: {string.Join(", ", s.Mirror.Points.Where(p => p.Use == PointUse.Alarm && s.Link.Read(p.Channel) is > 0).Select(p => p.Key + "=" + s.Link.Read(p.Channel)))}"); }
 
+    // Rapid SCADA's Administrator is a Windows program. This is its own code for opening and saving a project, without its windows.
+    public static void Administrator(Action<string, bool, string> ok)
+    {
+        var cat = Catalog.Load(); var top = Path.Combine(Path.GetTempPath(), "harmonia-live", "administrator"); if (Directory.Exists(top)) Directory.Delete(top, true);
+        foreach (var file in new[] { "water-power", "leach-tank" })
+        {
+            var folder = Path.Combine(top, file); var doc = Diagram.Read(Catalog.Text(file + ".json"), cat); Site.WriteProject(folder, doc, cat, new() { Practice = false, ControllerHost = "192.168.1.20" }, SiteKeys.Fresh()); var points = doc.Points.Build(doc, cat).Count;
+            (string Why, int Channels, int Users, string All) Look()
+            {
+                var p = new Scada.Admin.Project.ScadaProject(); if (!p.Load(Directory.GetFiles(folder, "*.rsproj").Single(), out var why)) return (why, 0, 0, ""); if (!p.ConfigDatabase.Load(out why)) return (why, 0, 0, ""); if (p.Instances.Count != 1) return ($"{p.Instances.Count} instances", 0, 0, "");
+                var i = p.Instances[0]; if (!i.LoadAppConfig(out why)) return (why, 0, 0, ""); if (!i.ServerApp.Enabled || !i.CommApp.Enabled || i.ServerApp.AppConfig.ModuleCodes.Count == 0 || i.CommApp.AppConfig.Lines.Count == 0) return ("the server or the link is empty", 0, 0, "");
+                return ("", p.ConfigDatabase.CnlTable.ItemCount, p.ConfigDatabase.UserTable.ItemCount, string.Join("\n", p.ConfigDatabase.AllTables.Select(t => t.Name + " " + t.ItemCount)));
+            }
+            var first = Look(); ok($"Rapid SCADA's Administrator can open the project of {file}: {first.Channels} channels, {first.Users} users, its server and its link", first.Why == "" && first.Channels >= points && first.Users > 0, first.Why + $" {points} points");
+            var q = new Scada.Admin.Project.ScadaProject(); q.Load(Directory.GetFiles(folder, "*.rsproj").Single()); q.ConfigDatabase.Load(out _); q.Instances[0].LoadAppConfig(out _); foreach (var t in q.ConfigDatabase.AllTables) t.Modified = true;
+            var saved = q.Save(q.FileName, out var no) && q.ConfigDatabase.Save(out no) && q.Instances[0].ServerApp.SaveConfig(out no) && q.Instances[0].CommApp.SaveConfig(out no); var again = Look(); ok("  and saves it with nothing lost", saved && again == first, no + again.Why);
+        }
+    }
+    public static void Soak(Action<string, bool, string> ok, double minutes)
+    {
+        // With small steps between clean-ups, what is still in memory is what is really kept.
+        Environment.SetEnvironmentVariable("DOTNET_GCgen0size", "0x400000"); using var s = new LiveSite("soak", "water-power.json", 20, false); var c = Stopwatch.StartNew(); s.SignIn(SiteKeys.Operator); var start = DateTime.UtcNow; var sizes = new List<double>(); int turns = 0, refused = 0, ran = 0, lost = 0; var why = "";
+        double Size() => Process.GetProcesses().Sum(p => { try { return File.ReadAllText($"/proc/{p.Id}/cmdline").Contains(s.Folder) && p.Id != Environment.ProcessId ? p.WorkingSet64 / 1048576.0 : 0; } catch (Exception) { return 0; } });
+        while (c.Elapsed.TotalMinutes < minutes)
+        {
+            // A person does the tests, starts the pump, holds the shops off for a moment, and lets them go.
+            turns++; if (s.Morning() is { } no && !no.Contains("already")) { refused++; why = no; } if (s.Until(() => s.Get("f:303") == 1 || s.Get("o:lvl.0") > 95 || s.Get("o:sun.0") < 1, 15) >= 0) ran++; foreach (var v in new[] { 1.0, 0 }) if (s.Ask("h:cshop", v) is { } n) { refused++; why = n; } if (!s.Link.Up) lost++;
+            Thread.Sleep(20000); sizes.Add(Size()); if (turns % 6 == 0) Console.WriteLine($"  {c.Elapsed.TotalMinutes:0} min: {turns} turns, {refused} refused, {sizes[^1]:0} MB, {(s.Heard(Health.Down, start) ? "went DOWN" : "well")}");
+        }
+        var third = sizes.Count / 3; var (early, late) = (sizes.Skip(third).Take(third).Average(), sizes.Skip(2 * third).Average());
+        ok($"{c.Elapsed.TotalMinutes:0} minutes, which is {c.Elapsed.TotalHours * 20:0} hours at the plant: it never went down, and the screen never lost it", !s.Heard(Health.Down, start) && lost == 0, $"lost {lost} times"); ok($"  every one of {turns * 5} orders was taken", refused == 0, $"{refused} weren't: {why}");
+        ok($"  its programs stay the same size: {early:0} MB in the middle, {late:0} MB at the end", late < early * 1.08, string.Join(" ", sizes.Select(x => x.ToString("0"))));
+    }
     public static void Whole(Action<string, bool, string> report)
     {
         using var s = new LiveSite("whole", "water-power.json", 20, false); Try(s, report, ok =>
