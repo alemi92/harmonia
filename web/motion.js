@@ -2,6 +2,7 @@
 // Movement is a claim about the plant, so it needs proof. A machine moves only while it reports that it runs, not because it was asked to.
 // Water, power and air move only where the diagram names something that proves it, and that proof is known now. Without it, everything stands still.
 const UP = 1500, DOWN = 700, TRAVEL = 1000, LAMP = 350, LIGHTS = 900, SETTLE = 300, RING = 1100, BEAT = 700, STALE = 4000, LONGEST = 50;
+const WAVES = ["river", "tank", "vessel", "hopper", "inverter", "battery", "taps", "drain"]; // where water, or power, is seen to move
 const STORES = ["tank", "battery", "river", "hopper", "end"]; // what holds enough to start from by itself
 const SPIN = { pump: 0.0040, blower: 0.0052, beacon: 0.0050, tank: 0.0042, meter: 0.0030, box: 0.0052, solar: 0.0004 }; // radians in a millisecond, at full speed
 const toward = (a, b, step) => (a < b ? Math.min(b, a + step) : Math.max(b, a - step)), soft = u => u * u * (3 - 2 * u);
@@ -42,7 +43,7 @@ class Motion {
       q.open = jump || lost || !it.run ? lit : toward(q.open, lit, gone / TRAVEL);
       const to = has(v) ? v : null; q.level = to === null || q.level === null || jump ? to : Math.abs(to - q.level) < 0.02 * Math.max(1, Math.abs(to)) / 10 ? to : q.level + (to - q.level) * (1 - Math.exp(-gone / SETTLE));
       // Water moves in a tank, a filter or a river while something runs in or out, and at a tap or a drain while something runs to it.
-      let stir = 0; for (const p of V.view.pipes) if (p.a.split(".")[0] === it.id || p.b.split(".")[0] === it.id) stir = Math.max(stir, Math.abs(this.pipes.get(p).pace)); q.swell = !fresh || less ? 0 : first ? Math.min(1, stir * 3) : toward(q.swell, Math.min(1, stir * 3), gone / 600); q.wave += stir > 0 ? (0.4 + 0.6 * stir) * dt * 0.001 : 0;
+      let stir = 0; if (WAVES.includes(t)) for (const p of V.view.pipes) if (p.a.split(".")[0] === it.id || p.b.split(".")[0] === it.id) stir = Math.max(stir, Math.abs(this.pipes.get(p).pace)); q.swell = !fresh || less ? 0 : first ? Math.min(1, stir * 3) : toward(q.swell, Math.min(1, stir * 3), gone / 600); q.wave += stir > 0 ? (0.4 + 0.6 * stir) * dt * 0.001 : 0;
       const key = a && !a.seen ? a.key + a.t : ""; if (key !== q.alarm) { q.alarm = key; q.ring = key && !jump ? 0 : 1; } q.ring = less ? 1 : Math.min(1, q.ring + gone / RING);
       if (it.type === "gauge") { if (q.beat < 1) q.beat = Math.min(1, q.beat + gone / BEAT); if (fresh && !less && !first && to !== null && to !== q.seen && q.beat === 1) q.beat = 0; if (to === null || less || !fresh) q.beat = 1; q.seen = to; }
       q.moved = was !== [q.pace, q.spin, q.glow, q.open, q.level, q.swell, q.wave, q.ring, q.beat].join() || first; busy ||= q.moved;

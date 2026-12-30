@@ -218,7 +218,7 @@ public static class Looks
     static void InverterLive(ILightPainter p, Tones C, Skin S, About o)
     {
       var q = o.Q; var on = q.Level != null || o.It.Value == null; var load = Math.Clamp((q.Level ?? 0) / (o.It.Full is null or 0 ? 10 : o.It.Full.Value), 0, 1); var high = on ? 5 + 9 * load : 0; var w = new Outline(); p.Clip(Outline.Box(19, 17, 62, 40, 3)); for (double i = 1; i < 4; i++) p.Line([(18, 16 + i * 10.5), (82, 16 + i * 10.5)], Veil(White, 0.09), 1);
-      for (double i = 0; i <= 32; i++) { var x = 18 + i * 2; var y = 37 - high * Math.Sin(i / 32 * Tau * 1.5 - q.Wave * 5); if (i != 0) w.L(x, y); else w.M(x, y); } p.Stroke(w, Veil(C.Power, 0.3), 6); p.Stroke(w, S.Lamp, 2); p.Pop(); p.Fill(Outline.Of([(20, 18), (52, 18), (34, 56), (20, 56)]), Veil(White, 0.07)); for (double i = 0; i < 3; i++) Lamp(p, C, S, 40 + i * 10, 69, 2.6, on && (i == 0 || i == 1 && load > 0.01) ? "on" : "off");
+      for (double i = 0; i <= 32; i++) { var x = 18 + i * 2; var y = 37 - high * Math.Sin(i / 32 * Tau * 1.5 - q.Wave * 5); if (i != 0) w.L(x, y); else w.M(x, y); } if (on) p.Stroke(w, Veil(C.Power, 0.3), 6); p.Stroke(w, on ? S.Lamp : C.Bad, 2); p.Pop(); p.Fill(Outline.Of([(20, 18), (52, 18), (34, 56), (20, 56)]), Veil(White, 0.07)); for (double i = 0; i < 3; i++) Lamp(p, C, S, 40 + i * 10, 69, 2.6, on && (i == 0 || i == 1 && load > 0.01) ? "on" : "off");
     }
 
     static void BatteryStill(ILightPainter p, Tones C, Skin S, About o)

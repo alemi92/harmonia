@@ -160,7 +160,7 @@ const LOOKS = {
     },
     live(p, C, S, o) {
       const q = o.q, on = q.level !== null || !o.it.value, load = q.level === null ? 0 : clamp(q.level / (o.it.full || 10), 0, 1), high = on ? 5 + 9 * load : 0, w = new Outline(); p.clip(Outline.box(19, 17, 62, 40, 3)); for (let i = 1; i < 4; i++) p.line([[18, 16 + i * 10.5], [82, 16 + i * 10.5]], veil(WHITE, 0.09), 1);
-      for (let i = 0; i <= 32; i++) { const x = 18 + i * 2, y = 37 - high * Math.sin(i / 32 * TAU * 1.5 - q.wave * 5); if (i) w.l(x, y); else w.m(x, y); } p.stroke(w, veil(C.power, 0.3), 6); p.stroke(w, S.lamp, 2); p.pop(); p.fill(Outline.of([[20, 18], [52, 18], [34, 56], [20, 56]]), veil(WHITE, 0.07)); for (let i = 0; i < 3; i++) lamp(p, C, S, 40 + i * 10, 69, 2.6, on && (i === 0 || i === 1 && load > 0.01) ? "on" : "off");
+      for (let i = 0; i <= 32; i++) { const x = 18 + i * 2, y = 37 - high * Math.sin(i / 32 * TAU * 1.5 - q.wave * 5); if (i) w.l(x, y); else w.m(x, y); } if (on) p.stroke(w, veil(C.power, 0.3), 6); p.stroke(w, on ? S.lamp : C.bad, 2); p.pop(); p.fill(Outline.of([[20, 18], [52, 18], [34, 56], [20, 56]]), veil(WHITE, 0.07)); for (let i = 0; i < 3; i++) lamp(p, C, S, 40 + i * 10, 69, 2.6, on && (i === 0 || i === 1 && load > 0.01) ? "on" : "off");
     }
   },
   battery: {

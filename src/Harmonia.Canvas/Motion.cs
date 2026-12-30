@@ -20,6 +20,7 @@ public sealed class Motion(PlantView view)
 {
     public const double Up = 1500, Down = 700, Travel = 1000, Lamp = 350, Lights = 900, Settle = 300, RingTime = 1100, BeatTime = 700, Stale = 4000, Longest = 50;
     static readonly string[] stores = ["tank", "battery", "river", "hopper", "end"]; // what holds enough to start from by itself
+    static readonly string[] Waves = ["river", "tank", "vessel", "hopper", "inverter", "battery", "taps", "drain"]; // where water, or power, is seen to move
     // Radians in a millisecond, at full speed.
     static double SpinOf(string shape) => shape switch { "pump" => 0.0040, "blower" => 0.0052, "beacon" => 0.0050, "tank" => 0.0042, "meter" => 0.0030, "box" => 0.0052, "solar" => 0.0004, _ => 0 };
     internal static double Toward(double a, double b, double step) => a < b ? Math.Min(b, a + step) : Math.Max(b, a - step); internal static double Soft(double u) => u * u * (3 - 2 * u);
@@ -69,7 +70,7 @@ public sealed class Motion(PlantView view)
             q.Open = jump || lost || it.Run is null or 0 ? lit : Toward(q.Open, lit, gone / Travel);
             q.Level = v is not { } to || q.Level is not { } level || jump ? v : Math.Abs(to - level) < 0.02 * Math.Max(1, Math.Abs(to)) / 10 ? to : level + (to - level) * (1 - Math.Exp(-gone / Settle));
             // Water moves in a tank, a filter or a river while something runs in or out, and at a tap or a drain while something runs to it.
-            double stir = 0; foreach (var p in screen.Pipes) if (p.Touches(it.Id)) stir = Math.Max(stir, Math.Abs(pipes[p].Pace)); q.Swell = !fresh || Less ? 0 : first ? Math.Min(1, stir * 3) : Toward(q.Swell, Math.Min(1, stir * 3), gone / 600); q.Wave += stir > 0 ? (0.4 + 0.6 * stir) * dt * 0.001 : 0;
+            double stir = 0; if (Waves.Contains(t)) foreach (var p in screen.Pipes) if (p.Touches(it.Id)) stir = Math.Max(stir, Math.Abs(pipes[p].Pace)); q.Swell = !fresh || Less ? 0 : first ? Math.Min(1, stir * 3) : Toward(q.Swell, Math.Min(1, stir * 3), gone / 600); q.Wave += stir > 0 ? (0.4 + 0.6 * stir) * dt * 0.001 : 0;
             var key = a is { Seen: false } ? a.Key + a.Time : ""; if (key != q.Alarm) { q.Alarm = key; q.Ring = key != "" && !jump ? 0 : 1; } q.Ring = Less ? 1 : Math.Min(1, q.Ring + gone / RingTime);
             if (it.Type == "gauge") { if (q.Beat < 1) q.Beat = Math.Min(1, q.Beat + gone / BeatTime); if (fresh && !Less && !first && v != null && v != q.Seen && q.Beat == 1) q.Beat = 0; if (v == null || Less || !fresh) q.Beat = 1; q.Seen = v; }
             q.Moved = was != q.Now || first; busy |= q.Moved;

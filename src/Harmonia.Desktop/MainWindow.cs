@@ -27,7 +27,7 @@ public partial class MainWindow : Window
         plantTab = Tool("Plant", () => Turn(false)); rulesTab = Tool("Rules", () => Turn(true)); arrange = Tool("Arrange", () => { plant.Arranging = !plant.Arranging; plant.Selected = null; plant.SelectedPipe = null; arrange!.Content = plant.Arranging ? "Done arranging" : "Arrange"; Side(); board.Look(true); });
         var bar = new WrapPanel { Margin = new Thickness(8), ItemSpacing = 6, LineSpacing = 6 };
         var examples = Catalog.Examples.Reverse().Select(f => (Control)Tool(Diagram.Read(Catalog.Text(f), cat).Name, async () => { if (await MayLeave()) Open(Catalog.Text(f)); }));
-        foreach (var c in new Control[] { plantTab, rulesTab }.Concat(examples).Concat([Tool("Open", OpenFile), Tool("Save as", async () => await SaveFile()), play, Label("Speed"), speed, Label("Try a fault"), fault, undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm, Label("Movement"), moves])) bar.Children.Add(c);
+        foreach (var c in new Control[] { plantTab, rulesTab }.Concat(examples).Concat([Tool("Open", OpenFile), Tool("Save as", async () => await SaveFile()), play, Pair("Speed", speed), Pair("Try a fault", fault), undo, Tool("Fit", () => { if (rules) canvas.FitAll(); else board.FitAll(); }), arrange, calm, Pair("Movement", moves)])) bar.Children.Add(c);
         signOut = Tool("Leave the site", async () => { if (await MayLeave()) Open(Catalog.Text("water-power.json")); }); putToWork = Tool("Put to work", PutToWork); foreach (var c in new Control[] { Tool("Rapid SCADA", ConnectPressed), signOut, mayswitch, draft, putToWork, when }) bar.Children.Add(c);
         mayswitch.IsCheckedChanged += (_, _) => { if (filling || mirror is not { } m || mayswitch.IsChecked is not { } on) return; waiting++; Say("Sent. Waiting for the plant's answer."); Answer(m.Order(PointMap.Sys.Live, on ? 1 : 0), on ? "The rules may switch machines now." : "The rules only watch now. The controller takes every machine to its safe side."); };
         var root = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(banner, Dock.Top); banner.Child = trouble; banner.Background = AvaloniaPainter.Brush(Palette.Light.Bad); DockPanel.SetDock(log, Dock.Bottom); var panel = new ScrollViewer { Width = 300, Content = side }; DockPanel.SetDock(panel, Dock.Right);
@@ -51,6 +51,8 @@ public partial class MainWindow : Window
     void Repaint() { canvas.Colours = board.Colours = Colours(); canvas.Redraw(); board.Redraw(); }
     void Turn(bool toRules) { rules = toRules; canvas.IsVisible = rules; board.IsVisible = arrange.IsVisible = !rules; plantTab.IsEnabled = rules; rulesTab.IsEnabled = !rules; Side(); }
     static Button Tool(string text, Action act) { var b = new Button { Content = text }; b.Click += (_, _) => act(); return b; }
+    // A label stays beside what it names, also where the bar breaks into two lines.
+    static StackPanel Pair(string label, Control what) => new() { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Label(label), what } };
     static TextBlock Label(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
     void Say(string text) { said = text; saidUntil = DateTime.UtcNow.AddSeconds(5); }
 

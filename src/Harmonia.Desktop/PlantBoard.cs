@@ -21,7 +21,8 @@ public class PlantBoard : Board
     public Func<bool> Less { get; set; } = () => false;
     Stage? stage; Layer? back; readonly BitmapCache cache = new(); readonly Dictionary<PlantPipe, Layer> pipes = []; readonly Dictionary<PlantItem, (Layer Live, Layer Words, Layer Marks)> items = []; readonly List<object> shown = [];
     static double Now => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
-    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked; internal long Pictures { get; private set; } internal int Rate => governor.Rate; internal Stage? Stage => stage;
+    readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked; internal long Pictures { get; private set; } /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
+    internal int? Fixed; internal int Rate => Fixed ?? governor.Rate; internal Stage? Stage => stage;
     PlantItem? held; string from = "";
 
     public void Show(PlantView view) { View = view; drag = ""; stage = new(view); Lay(); FitSoon(); }
@@ -45,12 +46,12 @@ public class PlantBoard : Board
     /// <summary>To be called when there may be new readings, and after everything a person does. It paints what looks different now, and goes on by itself while something moves.</summary>
     public void Look(bool readings)
     {
-        if (View is not { } v || stage is not { } s || !IsEffectivelyVisible) return; if (!Same()) Lay(); painted = Now; s.Motion.Less = Less(); s.Look(painted, Running(), readings, Colours); Pictures++;
+        if (View is not { } v || stage is not { } s || !IsEffectivelyVisible) return; if (!Same()) Lay(); painted = Now; s.Motion.Less = Less(); s.Look(painted, Running(), readings, Colours); if (s.Back || s.Pipes.Count + s.Live.Count + s.Words.Count + s.Marks.Count > 0) Pictures++;
         if (s.Back) { InvalidateVisual(); back!.InvalidateVisual(); } foreach (var p in s.Pipes) pipes[p].InvalidateVisual(); foreach (var i in s.Live) items[i].Live.InvalidateVisual(); foreach (var i in s.Words) items[i].Words.InvalidateVisual(); foreach (var i in s.Marks) items[i].Marks.InvalidateVisual();
         if (s.Busy) Next();
         if (painted - heeded < 2000) return; var now = Environment.CpuUsage.TotalTime; if (heeded > 0) governor.Heed((now - used).TotalMilliseconds / (painted - heeded), painted / 1000); (used, heeded) = (now, painted);
     }
-    void Next() { if (asked || TopLevel.GetTopLevel(this) is not { } top || top is Window { WindowState: WindowState.Minimized }) return; asked = true; top.RequestAnimationFrame(_ => { asked = false; if (Now - painted >= 1000.0 / governor.Rate - 4) Look(false); else if (IsEffectivelyVisible) Next(); }); }
+    void Next() { if (asked || TopLevel.GetTopLevel(this) is not { } top || top is Window { WindowState: WindowState.Minimized }) return; asked = true; top.RequestAnimationFrame(_ => { asked = false; if (Now - painted >= 1000.0 / Rate - 4) Look(false); else if (IsEffectivelyVisible) Next(); }); }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

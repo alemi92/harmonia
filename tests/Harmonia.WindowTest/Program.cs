@@ -41,20 +41,22 @@ void UseIt()
         // Everything that turns or flows, added up. It grows while something moves.
         double Turned() => Ui(() => { var m = PlantSheet.Stage!.Motion; return TheEngine.Doc.View.Items.Sum(i => m.PoseOf(i).Spin) + TheEngine.Doc.View.Pipes.Sum(p => Math.Abs(m.FlowOf(p).Phase)); }); long Painted() => Ui(() => PlantSheet.Pictures);
         (double Moved, double Pictures, double Core) In(double seconds) { var (a, n, cpu, clock) = (Turned(), Painted(), Environment.CpuUsage.TotalTime, Stopwatch.StartNew()); Thread.Sleep((int)(seconds * 1000)); var gone = clock.Elapsed.TotalSeconds; return (Turned() - a, (Painted() - n) / gone, (Environment.CpuUsage.TotalTime - cpu).TotalSeconds / gone); }
-        static string Said3((double Moved, double Pictures, double Core) q) => $"{q.Pictures:0} pictures a second, {q.Core * 100:0} % of a core";
-        me.Choose(Speeds, "240 times"); Thread.Sleep(4000); var full = In(6); me.Check("The running plant moves", full.Moved > 1 && full.Pictures > 10, Said3(full)); me.Shot("moving");
-        me.Choose(Moves, "Less"); Thread.Sleep(1500); var less = In(6); me.Check("With less movement nothing turns or flows", less.Moved == 0, Said3(less)); me.Shot("moving-less"); me.Choose(Moves, "As the computer is set");
-        me.Press("Rules"); Thread.Sleep(1500); var rules = In(6); me.Check("Behind the rules view nothing is painted", rules.Pictures == 0, Said3(rules)); me.Press("Plant"); Thread.Sleep(1000);
-        me.Press("Pause"); Thread.Sleep(2500); var one = me.Pixels(); var held = In(6); var two = me.Pixels(); me.Check("On pause it stands still, to the last dot", held.Moved == 0 && held.Pictures == 0 && one.SequenceEqual(two), Said3(held) + $", {one.Zip(two).Count(z => z.First != z.Second)} of {one.Length} differ"); me.Press("Run"); Thread.Sleep(1500);
+        static string Said3((double Moved, double Pictures, double Core) q) => $"{q.Pictures:0} pictures a second, {q.Core * 100:0} % of a core"; var costs = new List<string>();
+        Thread.Sleep(8000); var full = In(5); me.Check("The running plant moves", full.Moved > 1 && full.Pictures > 10, Said3(full)); costs.Add("left to itself " + Said3(full)); me.Shot("moving");
+        try { foreach (var rate in new[] { 60, 30, 20, 12 }) { Ui(() => PlantSheet.Fixed = rate); Thread.Sleep(600); costs.Add($"at {rate} " + Said3(In(4))); } } finally { Ui(() => PlantSheet.Fixed = null); }
+        me.Choose(Moves, "Less"); Thread.Sleep(1500); var less = In(4); me.Check("With less movement nothing turns or flows", less.Moved == 0 && less.Pictures < 10, Said3(less)); costs.Add("less movement " + Said3(less)); me.Shot("moving-less"); me.Choose(Moves, "As the computer is set");
+        me.Press("Rules"); Thread.Sleep(1500); var rules = In(4); me.Check("Behind the rules view nothing is painted", rules.Pictures == 0, Said3(rules)); costs.Add("rules view " + Said3(rules)); me.Press("Plant"); Thread.Sleep(1000);
+        me.Press("Pause"); Thread.Sleep(2500); var one = me.Pixels(); var held = In(4); var two = me.Pixels(); me.Check("On pause it stands still, to the last dot", held.Moved == 0 && held.Pictures == 0 && one.SequenceEqual(two), Said3(held) + $", {one.Zip(two).Count(z => z.First != z.Second)} of {one.Length} differ"); costs.Add("on pause " + Said3(held)); me.Press("Run"); Thread.Sleep(1500);
+        me.Choose(Speeds, "240 times"); Thread.Sleep(5000); costs.Add("at 240 times the speed " + Said3(In(4))); me.Choose(Speeds, "Real time");
         // A small computer: the whole program gets one processor core.
         static void Keep(string cores) { using var p = Process.Start(new ProcessStartInfo("taskset", $"-a -c -p {cores} {Environment.ProcessId}") { RedirectStandardOutput = true })!; p.StandardOutput.ReadToEnd(); p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("taskset ended with code " + p.ExitCode); }
         var cores = Environment.ProcessorCount; try
         {
-            Keep("0"); Thread.Sleep(12000); var small = In(6); var clock = Stopwatch.StartNew(); me.Click(Symbol("tank")); var took = Until(() => Ui(() => ThePlant.Selected) == "tank", 5) ? clock.Elapsed.TotalSeconds : 99;
-            me.Check("On one processor core it still moves, and a click still counts at once", small.Moved > 1 && small.Pictures > 5 && took < 1.5, Said3(small) + $", a click took {took:0.0} s with the mouse's own way there"); me.Press("Back to alarms");
+            Keep("0"); Thread.Sleep(9000); var small = In(5); var clock = Stopwatch.StartNew(); me.Click(Symbol("tank")); var took = Until(() => Ui(() => ThePlant.Selected) == "tank", 5) ? clock.Elapsed.TotalSeconds : 99;
+            me.Check("On one processor core it still moves, and a click still counts at once", small.Moved > 1 && small.Pictures > 5 && took < 1.5, Said3(small) + $", a click took {took:0.0} s with the mouse's own way there"); costs.Add("on one core " + Said3(small)); me.Press("Back to alarms");
         }
         finally { Keep("0-" + (cores - 1)); }
-        me.Choose(Speeds, "Real time"); Console.WriteLine($"::notice::Movement: full {Said3(full)}; less {Said3(less)}; on pause {Said3(held)}; rules view {Said3(rules)}");
+        Console.WriteLine("::notice::Movement: " + string.Join("; ", costs)); me.Press("Water and power"); me.Choose(Speeds, "Real time"); // from the start again, so that the day is still young for what comes next
     });
     me.Try("Rules view, water and power", () => { me.Press("Rules"); me.Check("The rules view opens", Ui(() => RulesSheet.IsVisible && !PlantSheet.IsVisible)); Thread.Sleep(300); me.NothingCut("rules view"); me.Shot("rules-water"); });
     me.Try("Drag a box, and undo it", () =>
