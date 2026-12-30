@@ -14,11 +14,11 @@ ok	No words are cut off: panel for treat
 ok	Clicking homes shows it in the panel	
 ok	No words are cut off: panel for homes	
 ok	Back to alarms clears the choice	
-ok	The running plant moves, and smoothly	31 pictures a second, 18 % of a core
-ok	With less movement nothing turns or flows	1 pictures a second, 1 % of a core
-ok	Behind the rules view nothing is painted	0 pictures a second, 23 % of a core
-ok	On pause it stands still, to the last dot	0 pictures a second, 0 % of a core, 0 of 4800000 differ
-ok	On one processor core it still moves, and a click still counts at once	31 pictures a second, 16 % of a core, a click took 0.4 s with the mouse's own way there
+ok	The running plant moves, and smoothly	31 pictures a second, 24 % of a core
+ok	With less movement nothing turns or flows	2 pictures a second, 1 % of a core
+ok	Behind the rules view nothing is painted	0 pictures a second, 30 % of a core
+ok	On pause it stands still, to the last dot	0 pictures a second, 1 % of a core, 0 of 4800000 differ
+ok	On one processor core it still moves, and a click still counts at once	31 pictures a second, 23 % of a core, a click took 0.4 s with the mouse's own way there
 ok	The rules view opens	
 ok	No words are cut off: rules view	
 ok	The box moves with the mouse	0,0 to 64,-48
@@ -58,7 +58,7 @@ ok	One Undo takes it away again
 ok	Alt+F4 closes that window alone	
 ok	The most urgent alarm comes up	1 River pump failed to start
 ok	No words are cut off: alarm list	
-ok	Clicking the pump says what's wrong	Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Movement / As the computer is set / Rapid SCADA / Day 2, 10:34. Simulated readings, no plant is connected. / 10:33  Alarm: River pump failed to start / River pump / Failed to start / Stop the plant / Hold it off / Show its rules / Back to alarms / The rules ask for on. It reports off. / 1  River pump failed to start / 10:33 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 79 %, on below 85, off above 98
+ok	Clicking the pump says what's wrong	Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Movement / As the computer is set / Rapid SCADA / Day 2, 10:33. Simulated readings, no plant is connected. / 10:33  Alarm: River pump failed to start / River pump / Failed to start / Stop the plant / Hold it off / Show its rules / Back to alarms / The rules ask for on. It reports off. / 1  River pump failed to start / 10:33 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 79 %, on below 85, off above 98
 ok	No words are cut off: panel for the failed pump	
 ok	Accept marks the alarm as seen	
 ok	An alarm can be set aside	
@@ -67,12 +67,11 @@ ok	The alarm ends when the pump runs
 ok	It says that it's held, and that this is no safety lock	
 ok	A press counts, even when the plant changes while the button is down	
 ok	The panel is made afresh after that	
-ok	A press never lands on what has just taken a button's place	noticed True, first False, newer False
-ok	And it says so	The panel changed just as you pressed, so nothing was done. Press again.
-ok	Pressed again, it takes the one that stands there now	
+WRONG	Hold a machine off	"Let the rules run it" can't be clicked: ScrollContentPresenter is in front of it.
+WRONG	A button slides under the mouse	There is no Button "Accept" to be seen.
 ok	Equipment moves	
 ok	No words are cut off: setting up a symbol	
-ok	A pipe can be pulled between two blue dots	The panel changed just as you pressed, so nothing was done. Press again.
+ok	A pipe can be pulled between two blue dots	10:35  Held off by hand: Homes line     10:35  Let go of Homes line     10:35  Held off by hand: Homes line
 ok	No words are cut off: setting up a pipe	
 ok	Undo twice puts it all back	
 ok	No words are cut off: plant view, Leach tank	
@@ -102,16 +101,16 @@ ok	Holding it off stops it	Done. River pump.
 ok	Letting go starts it again	Done. River pump.
 ok	An operator can't decide whether the rules switch machines	
 ok	Leaving goes back to the simulation	
-ok	The pump's alarm comes from the server	10:22  Shops line: asked to go on     10:20  Homes line: asked to go on     10:19  admin: tries a fault on the pretend plant
-ok	The alarm says in the same words as the plant view what is wrong	10:22  Shops line: asked to go on     10:20  Homes line: asked to go on     10:19  admin: tries a fault on the pretend plant
+ok	The pump's alarm comes from the server	10:22  Shops line: asked to go on     10:21  admin: tries a fault on the pretend plant     10:20  Homes line: asked to go on
+ok	The alarm says in the same words as the plant view what is wrong	10:22  Shops line: asked to go on     10:21  admin: tries a fault on the pretend plant     10:20  Homes line: asked to go on
 ok	No words are cut off: a live alarm	
-ok	Accepting it is taken by the server	Sent. Waiting for the plant's answer.
+ok	Accepting it is taken by the server	Done. River pump failed to start.
 ok	A new node is wired to the tank	The pretend plant has no fault now.
 ok	It says that the plant doesn't run this yet	
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
-ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:26. Live from Rapid SCADA, signed in as admin.
-ok	No old value stays on the screen, and it says that there is no contact	Day 1, 10:27. NO CONTACT since 04:30:10. Client is not logged in. Try again later.
+ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:29. Live from Rapid SCADA, signed in as admin.
+ok	No old value stays on the screen, and it says that there is no contact	Day 1, 10:29. NO CONTACT since 05:11:23. Client is not logged in. Try again later.
 ok	And nothing on the plant view moves any more	
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	
