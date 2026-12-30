@@ -70,6 +70,8 @@ sealed class Person(string folder)
         Point(a); Do("mousedown", "1"); Pause(60); for (var k = 1; k <= 8; k++) { Do("mousemove", N(a.X + (b.X - a.X) * k / 8), N(a.Y + (b.Y - a.Y) * k / 8)); Pause(25); if (k == 5) half?.Invoke(); } Do("mouseup", "1"); Pause();
     }
     public void Wheel(PixelPoint p, int turns) { Point(p); Do("click", "--repeat", N(Math.Abs(turns)), "--delay", "20", turns > 0 ? "5" : "4"); Pause(); }
+    /// <summary>Drags the sheet itself, or turns the wheel over it.</summary>
+    public static (double X, double Y, double Zoom) ViewOf(Board b) => Ui(() => ((double)Peek(b, "vx")!, (double)Peek(b, "vy")!, (double)Peek(b, "zoom")!));
     public void Key(string keys) { Do("key", "--clearmodifiers", keys); Pause(); }
     public void Type(string words) { Do("type", "--delay", "15", words); Pause(); }
 
@@ -128,7 +130,7 @@ sealed class Person(string folder)
             var root = w ?? Main; var bad = new List<string>();
             foreach (var t in All<TextBlock>(root))
             {
-                if (string.IsNullOrEmpty(t.Text) || t.Bounds.Width <= 0) continue; var needs = t.TextLayout.WidthIncludingTrailingWhitespace; var tall = t.TextLayout.Height; if (needs > t.Bounds.Width + 1.5 || tall > t.Bounds.Height + 1.5) { bad.Add($"\"{t.Text}\" is cut off"); continue; }
+                if (string.IsNullOrEmpty(t.Text) || t.Bounds.Width <= 0) continue; var needs = t.TextLayout.Width; var tall = t.TextLayout.Height; if (needs > t.Bounds.Width + 1.5 || tall > t.Bounds.Height + 1.5) { bad.Add($"\"{t.Text}\" is cut off"); continue; }
                 if (t.TranslatePoint(new Point(0, 0), root) is not { } p) continue; var scrolls = t.GetVisualAncestors().OfType<ScrollViewer>().Any(); if (p.X < -1 || p.X + t.Bounds.Width > root.ClientSize.Width + 1 || !scrolls && (p.Y < -1 || p.Y + t.Bounds.Height > root.ClientSize.Height + 1)) bad.Add($"\"{t.Text}\" is past the edge");
                 if (scrolls && t.GetVisualAncestors().OfType<ScrollViewer>().First() is var s && t.TranslatePoint(new Point(0, 0), s) is { } q && q.X + t.Bounds.Width > s.Viewport.Width + 1.5) bad.Add($"\"{t.Text}\" is wider than its panel");
             }

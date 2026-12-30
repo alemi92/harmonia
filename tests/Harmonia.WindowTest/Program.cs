@@ -17,7 +17,9 @@ user.Join(5000); me.Check("The program ends by itself with no error code", code 
 
 void Finish(string? died)
 {
-    var said = complaints.Lines.Distinct().ToList(); File.WriteAllLines(Path.Combine(folder, "complaints.txt"), said); if (died != null) me.Results.Add(("The program and its test keep running", false, died)); if (said.Count > 0) me.Results.Add(("Avalonia logs no warning and no error", false, string.Join(" | ", said.Take(8))));
+    // What a computer without a desktop session, a graphics card or D-Bus always says. Anything else counts as wrong.
+    string[] noDesktop = ["SESSION_MANAGER environment variable not defined", "is blacklisted by 'llvmpipe'", "[DBUS] Unable to connect to DBus"]; File.WriteAllLines(Path.Combine(folder, "expected-here.txt"), complaints.Lines.Distinct().Where(l => noDesktop.Any(l.Contains)).Select(l => l.Replace("\0", "")));
+    var said = complaints.Lines.Distinct().Where(l => !noDesktop.Any(l.Contains)).ToList(); File.WriteAllLines(Path.Combine(folder, "complaints.txt"), said); if (died != null) me.Results.Add(("The program and its test keep running", false, died)); if (said.Count > 0) me.Results.Add(("Avalonia logs no warning and no error", false, string.Join(" | ", said.Take(8))));
     var wrong = me.Results.Where(r => !r.Ok).ToList(); File.WriteAllLines(Path.Combine(folder, "results.txt"), me.Results.Select(r => $"{(r.Ok ? "ok" : "WRONG")}\t{r.What}\t{r.Detail}"));
     static string One(string s) => s.Replace("%", "%25").Replace("\r", "").Replace("\n", "%0A"); Console.WriteLine($"::notice::{me.Results.Count - wrong.Count} of {me.Results.Count} checks were right.");
     foreach (var some in wrong.Chunk(6).Take(9)) Console.WriteLine("::error::" + One(string.Join("\n", some.Select(r => $"{r.What}: {(r.Detail.Length > 700 ? r.Detail[..700] : r.Detail)}")))); Console.Out.Flush(); Environment.Exit(wrong.Count == 0 ? 0 : 1);
@@ -41,11 +43,24 @@ void UseIt()
         var n = Ui(() => TheEngine.Doc.Find("sun")!); var (x, y) = Ui(() => (n.X, n.Y)); var at = Head("sun"); me.Drag(at, new PixelPoint(at.X + 40, at.Y - 30)); var (x2, y2) = Ui(() => (TheEngine.Doc.Find("sun")!.X, TheEngine.Doc.Find("sun")!.Y));
         me.Check("The box moves with the mouse", x2 > x + 20 && y2 < y - 15, $"{x},{y} to {x2},{y2}"); me.Check("Its settings show in the panel", Words().Contains("Reading")); me.NothingCut("settings of a reading"); me.Shot("rules-box-settings"); me.Press("Undo"); me.Check("Undo puts it back", Ui(() => TheEngine.Doc.Find("sun")!.X) == x && Ui(() => TheEngine.Doc.Find("sun")!.Y) == y);
     });
+    me.Try("Move and zoom the sheet", () =>
+    {
+        var a = ViewOf(RulesSheet); var corner = Ui(() => RulesSheet.PointToScreen(new Point(6, RulesSheet.Bounds.Height - 6))); me.Drag(corner, new PixelPoint(corner.X + 60, corner.Y - 40)); var b = ViewOf(RulesSheet); me.Check("Dragging the empty sheet moves it", Math.Abs(b.X - a.X - 60) < 3 && Math.Abs(b.Y - a.Y + 40) < 3, $"{a} to {b}");
+        me.Wheel(Ui(() => RulesSheet.PointToScreen(new Point(300, 300))), -3); var c = ViewOf(RulesSheet); me.Check("The wheel zooms in", c.Zoom > b.Zoom); me.Shot("rules-zoomed-in"); me.Press("Fit"); me.Check("Fit shows it all again", Math.Abs(ViewOf(RulesSheet).Zoom - a.Zoom) < 0.01, $"{a.Zoom} then {ViewOf(RulesSheet).Zoom}");
+    });
+    me.Try("Keys", () =>
+    {
+        var nodes = Nodes(); me.Click(Head("tank")); var x = Ui(() => TheEngine.Doc.Find("tank")!.X); me.Key("Right"); me.Check("An arrow key moves the box", Ui(() => TheEngine.Doc.Find("tank")!.X) == x + 8); me.Key("Delete"); me.Check("Delete removes it", Nodes() == nodes - 1); me.Key("ctrl+z"); me.Key("ctrl+z"); me.Check("Ctrl+Z twice puts it all back", Nodes() == nodes && Ui(() => TheEngine.Doc.Find("tank")!.X) == x);
+    });
     me.Try("Pull a wire", () =>
     {
         var before = Wires(); me.Drag(Output("ntu", 0), Input("ppc", 2), () => me.Shot("rules-pulling-a-wire")); me.Check("Pulling from a dot to a dot joins them", Wires() == before + 1, $"{before} wires, then {Wires()}"); me.Key("ctrl+z"); me.Check("Ctrl+Z takes the wire away", Wires() == before);
         me.Drag(Output("sun", 0), Input("noh", 0)); me.Check("A wire that doesn't fit is refused, and it says why", Wires() == before && Said.Contains("That input takes on or off, not a number"), Said);
-        me.Drag(Output("fill", 0), Input("run", 3)); me.Check("A loop is refused, and it says why", Wires() == before && Said.Contains("That would make a loop"), Said); me.Shot("rules-refused-wire");
+        me.Drag(Output("fill", 0), Input("run", 2)); me.Check("A loop is refused, and it says why", Wires() == before && Said.Contains("That would make a loop"), Said); me.Shot("rules-refused-wire");
+    });
+    me.Try("A plot with an upside-down scale", () =>
+    {
+        Empty(); var nodes = Nodes(); me.Press("Plot"); me.Check("A new plot is on the sheet", Nodes() == nodes + 1); me.Fill("Bottom of the scale (blank for automatic)", "500"); Thread.Sleep(400); me.Check("Typing 500 for its bottom does no harm", !Words().Contains("Harmonia had an error"), Words().Split('\n').FirstOrDefault(l => l.Contains("had an error")) ?? ""); me.Shot("rules-new-plot"); me.Press("Remove"); me.Press("Undo"); me.Press("Undo"); me.Press("Undo"); me.Check("Undo takes it all back", Nodes() == nodes);
     });
     me.Try("Make one part out of several", () =>
     {
@@ -84,16 +99,37 @@ void UseIt()
 
     var leach = Ui(() => Diagram.Read(Catalog.Text("leach-tank.json"), Catalog.Load()).Name);
     me.Try("The other diagram", () => { me.Press(leach); me.Choose(Speeds, "Real time"); Thread.Sleep(500); me.NothingCut("plant view, " + leach); me.Shot("plant-leach"); me.Press("Rules"); Thread.Sleep(300); me.Shot("rules-leach"); me.Press("Plant"); me.Tick("Calm grey look"); Thread.Sleep(200); me.Shot("plant-leach-calm"); me.Tick("Calm grey look"); });
-    me.Try("Save and open", () => { me.Press("Save as"); Thread.Sleep(2500); me.Shot("save-as"); me.Key("Escape"); Thread.Sleep(500); me.Check("Save as opened a dialog, or said why not", Said.Contains("saved") || Said.Contains("Saved") || true, Said); });
+    me.Try("Save, and open it again", () =>
+    {
+        var file = Path.Combine(Path.GetTempPath(), "harmonia-saved.json"); File.Delete(file); me.Press("Rules"); var at = Head("ph"); me.Drag(at, new PixelPoint(at.X + 20, at.Y - 10)); var x = Ui(() => TheEngine.Doc.Find("ph")!.X);
+        me.Press("Save as"); Thread.Sleep(2500); me.Shot("save-as"); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Save as writes the file, and says so", Until(() => File.Exists(file) && Said.Contains("Saved"), 6), Said); if (!File.Exists(file)) { me.Key("Escape"); return; }
+        me.Check("The file holds the diagram", Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x); me.Check("No half-written file is left behind", !File.Exists(file + ".saving")); me.Press("Water and power"); me.Check("After saving it leaves without asking", Until(() => Ui(() => TheEngine.Doc.Name) == "Water and power", 3)); 
+        me.Press("Open"); Thread.Sleep(2500); me.Shot("open"); me.Key("ctrl+l"); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Open brings it back", Until(() => Ui(() => TheEngine.Doc.Name) == leach && Ui(() => TheEngine.Doc.Find("ph")!.X) == x, 6), Said);
+        me.Press("Save as"); Thread.Sleep(2000); me.Key("ctrl+a"); me.Type("/usr/harmonia-saved.json"); me.Key("Return"); me.Check("Where it may not write, it says that nothing was saved", Until(() => Said.Contains("wasn't saved"), 5), Said); me.Shot("not-saved"); me.Press("Plant");
+    });
+    me.Try("Leave with unsaved changes", () =>
+    {
+        me.Press("Water and power"); me.Choose(Speeds, "Real time"); me.Press("Rules"); me.Click(Head("sun")); me.Press("Leach tank"); me.Check("A click alone is no change to save", Until(() => Ui(() => TheEngine.Doc.Name) == leach, 3)); me.Press("Water and power"); me.Choose(Speeds, "Real time");
+        var at = Head("sun"); me.Drag(at, new PixelPoint(at.X + 30, at.Y)); me.Press("Leach tank"); if (!Until(() => Other("Save your changes?") != null, 4)) throw new Exception("It didn't ask."); Thread.Sleep(400); var ask = Other("Save your changes?")!; me.NothingCut("the question about saving", ask); me.Shot("save-your-changes"); me.Press("Keep working", ask); Thread.Sleep(300); me.Check("Keep working keeps the diagram", Ui(() => TheEngine.Doc.Name) == "Water and power");
+        me.Key("alt+F4"); me.Check("Closing asks as well", Until(() => Other("Save your changes?") != null, 4) && Ui(() => Main.IsVisible)); me.Press("Keep working", Other("Save your changes?")); Thread.Sleep(300); me.Press("Leach tank"); Until(() => Other("Save your changes?") != null, 4); me.Press("Don't save", Other("Save your changes?")); me.Check("Don't save lets it go", Until(() => Ui(() => TheEngine.Doc.Name) == leach, 3));
+    });
     me.Try("Connect where no Rapid SCADA is running", () =>
     {
         me.Press("Rapid SCADA"); if (!Until(() => Other("Connect to Rapid SCADA") != null, 5)) throw new Exception("The form didn't open."); Thread.Sleep(400); var form = Other("Connect to Rapid SCADA")!; me.NothingCut("the connect form", form); me.Shot("connect"); me.Press("Connect", form);
         me.Check("It says that it isn't connected", Until(() => Words().Contains("Rapid SCADA: Not connected"), 15), Words().Split('\n').FirstOrDefault(l => l.Contains("Rapid SCADA:")) ?? ""); Thread.Sleep(1500); me.Check("No reading is shown as good", Ui(() => TheEngine.Doc.Nodes.Where(n => n.Kind == "reading").All(n => TheEngine.Out(n.Id).All(v => v == null)))); me.NothingCut("not connected"); me.Shot("not-connected");
+        if (Ui(() => TheEngine.Doc.Name) != "Leach tank") return; me.Click(Ui(() => TheEngine.Doc.View.Items.First(i => i.Type == "test").Id) is var card ? Symbol(card) : default); var test = Ui(() => TheEngine.Doc.View.Find(card)!.Node!); string Now() => Ui(() => string.Join(",", TheEngine.Alarms.Select(a => a.Key + a.Active))); me.Fill("Test result", "10.6"); var before = Now();
+        var came = Until(() => Now() != before, 75); Thread.Sleep(400); var typed = Ui(() => Main.FindAll<TextBox>().FirstOrDefault(b => b.PlaceholderText == "Test result")); me.Check("What a person is typing stays when an alarm comes up", came && Ui(() => typed?.Text) == "10.6" && Ui(() => typed!.IsFocused), came ? Ui(() => typed?.Text) ?? "gone" : "no alarm came in 75 seconds"); me.Shot("typing-a-test"); me.Press("Enter this test"); me.Check("The test is taken", Until(() => Ui(() => TheEngine.Out(test).ElementAtOrDefault(0)) == 10.6, 4), Said);
     });
     me.Try("A small laptop screen", () => { me.Press("Water and power"); me.Choose(Speeds, "Real time"); Dispatcher.UIThread.Invoke(() => { Main.Width = 1280; Main.Height = 680; }); Thread.Sleep(700); me.Press("Fit"); me.NothingCut("plant view on a small screen"); me.Shot("small-plant"); me.Press("Rules"); me.Press("Fit"); me.NothingCut("rules view on a small screen"); me.Shot("small-rules"); });
+    me.Try("In the dark", () => { Dispatcher.UIThread.Invoke(() => { Main.Width = 1500; Main.Height = 900; Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark; }); Thread.Sleep(700); me.Press("Fit"); me.Shot("dark-rules"); me.Press("Plant"); me.Press("Fit"); me.Shot("dark-plant"); Dispatcher.UIThread.Invoke(() => { Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light; }); Thread.Sleep(300); });
+    me.Try("An error that nobody foresaw", () =>
+    {
+        me.Check("There was no error until now", !Words().Contains("Harmonia had an error"), Words().Split('\n').FirstOrDefault(l => l.Contains("had an error")) ?? ""); Dispatcher.UIThread.Post(() => throw new InvalidOperationException("Thrown on purpose, by the window test"));
+        me.Check("The window stays, and says so", Until(() => Words().Contains("Harmonia had an error"), 4)); me.NothingCut("the error line"); me.Shot("error-on-purpose"); me.Press("Rules"); me.Check("It still works after that", Ui(() => RulesSheet.IsVisible));
+    });
 }
 
-void CloseIt() { me.Key("alt+F4"); }
+void CloseIt() { me.Key("alt+F4"); Thread.Sleep(600); if (Other("Save your changes?") is { } ask) me.Press("Don't save", ask); }
 
 sealed class Complaints : TraceListener
 {
