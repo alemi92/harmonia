@@ -13,7 +13,7 @@ function read(text) {
   const ids = {}, nodes = d.nodes.filter(n => known[n.kind] && /^[\w-]+$/.test(n.id) && !ids[n.id] && (ids[n.id] = n)).map(n => {
     const set = {}; for (const [k, , v] of known[n.kind].set) set[k] = n.set?.[k] ?? v; return { id: n.id, kind: n.kind, x: +n.x || 0, y: +n.y || 0, title: String(n.title ?? known[n.kind].name), set };
   });
-  const plantName = text2(d.plant, 40), out = { format: d.format, name: text2(d.name) || "Diagram", plant: plantName, step: plantName === "water" ? 20 : clamp(num(d.step) || 1, 0.1, 60), speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, parts, ...(d.points && typeof d.points === "object" ? { points: d.points } : {}), view: readView(d.view ?? TEMPLATES.find(t => t.plant === plantName)?.view, nodes, parts) };
+  const plantName = text2(d.plant, 40), out = { format: d.format, name: text2(d.name) || "Diagram", plant: plantName, step: plantName === "water" ? 20 : clamp(num(d.step) || 1, 0.1, 60), speed: +d.speed || 20, start: +d.start || 0, warm: Math.min(+d.warm || 0, 400000), nodes, wires: [], types, parts, ...(d.points && typeof d.points === "object" ? { points: d.points } : {}), view: readView(d.view ?? TEMPLATES.find(t => t.plant === plantName)?.view, nodes, types) };
   const e = new Engine(out, CATALOG);
   for (const w of Array.isArray(d.wires) ? d.wires : []) { const a = String(w[0]), b = String(w[1]); if (!bad(e, out, a, b)) { out.wires.push([a, b]); e.compile(); } }
   return out;
@@ -28,15 +28,15 @@ function readPart(p, known) {
   return { id: p.id, name: cut(p.name) || "My part", about: cut(p.about, 200), in: list(p.in).map(i => [cut(i?.[0]), type(i?.[1]), list(i?.[2]).map(String).filter(into)]), out: list(p.out).filter(o => out(o?.[2])).map(o => [cut(o[0]), type(o[1]), String(o[2])]), set: list(p.set).filter(q => /^s\d+$/.test(q?.[0])).map(q => [q[0], cut(q[1], 90), q[2] ?? "", list(q[3]).map(String).filter(has2), ...(q[4] === "in" || q[4] === "out" ? [q[4]] : [])]), nodes, wires };
 }
 // Keeps equipment whose kind this page can draw, and pipes that join two of them.
-function readView(v, nodes, parts) {
+function readView(v, nodes, types) {
   const has2 = id => nodes.some(n => n.id === id), items = [], str = (x, n = 60) => (x === undefined ? undefined : String(x).slice(0, n));
   for (const i of v?.items ?? []) {
     if (!i || !/^[\w-]+$/.test(i.id) || items.some(q => q.id === i.id) || !(SIZE[i.type] || i.type === "own") || i.type === "own" && !has2(i.node)) continue;
-    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts"]) if (typeof i[k] === "string" && /^[\w./-]+$/.test(i[k])) o[k] = i[k];
-    for (const k of ["run", "min", "max", "lo", "hi", "stir", "slurry"]) if (i[k] !== undefined && i[k] !== "") o[k] = num(i[k]); if (Array.isArray(i.alarms)) o.alarms = i.alarms.map(String); items.push(o);
+    const o = { id: i.id, type: i.type, x: +i.x || 0, y: +i.y || 0, label: str(i.label ?? "") }; for (const k of ["value", "cmd", "band", "node", "at", "bubbles", "acts", "rate"]) if (typeof i[k] === "string" && /^[\w./-]+$/.test(i[k])) o[k] = i[k];
+    for (const k of ["run", "min", "max", "lo", "hi", "full", "stir", "slurry"]) if (i[k] !== undefined && i[k] !== "") o[k] = num(i[k]); if (Array.isArray(i.alarms)) o.alarms = i.alarms.map(String); if (num(v.look) < 2) regrow(o, o.type === "own" ? types.find(t => t.id === nodes.find(n => n.id === o.node).kind)?.shape : o.type); items.push(o);
   }
   const ok = e => typeof e === "string" && /^[\w-]+\.[lrtb]$/.test(e) && items.some(i => i.id === e.split(".")[0]);
-  return { items, pipes: (v?.pipes ?? []).filter(p => p && ok(p.a) && ok(p.b)).map(p => ({ a: p.a, b: p.b, kind: KINDS[p.kind] ? p.kind : "water", flow: (p.flow ?? []).map(String) })) };
+  return { look: 2, ...(num(v?.hours) > 0 ? { hours: num(v.hours) } : {}), items, pipes: (v?.pipes ?? []).filter(p => p && ok(p.a) && ok(p.b)).map(p => ({ a: p.a, b: p.b, kind: KINDS[p.kind] ? p.kind : "water", flow: (p.flow ?? []).map(String), ...(typeof p.rate === "string" && /^[\w./-]+$/.test(p.rate) ? { rate: p.rate } : {}), ...(num(p.full) > 0 ? { full: num(p.full) } : {}) })) };
 }
 const KINDS = { water: "Water", power: "Power", air: "Air", lime: "Lime or powder", slurry: "Slurry" };
 // Why two ports can't be joined, or an empty string when they can.
@@ -55,7 +55,7 @@ function say(t) { $("say").textContent = t; $("say").hidden = false; clearTimeou
 
 function open(d) {
   doc = d; engine = new Engine(doc, CATALOG); for (let i = 0; i < doc.warm / doc.step; i++) engine.step(doc.step); engine.log = []; engine.alarms = engine.alarms.filter(a => a.active);
-  scene = new Scene(engine); plant = new PlantView(engine); plant.plotter = scene; plant.arrange = $("arrange").getAttribute("aria-pressed") === "true"; looks = {}; past = []; $("undo").disabled = true; owed = 0; shownSide = "";
+  scene = new Scene(engine); plant = new PlantView(engine); plant.plotter = scene; plant.motion = new Motion(plant); backed = ""; plant.arrange = $("arrange").getAttribute("aria-pressed") === "true"; looks = {}; past = []; $("undo").disabled = true; owed = 0; shownSide = "";
   lookOver(); $("fault").innerHTML = ""; for (const [v, t] of plantOf(doc.plant).faults) $("fault").add(new Option(t, v)); $("speed").value = String(doc.speed);
   for (const b of $("plants").children) b.setAttribute("aria-pressed", String(b.dataset.p === doc.plant)); store.set("harmonia:last", doc.plant); frame(); dirty = true;
 }
@@ -65,9 +65,23 @@ function frame() { const [a, b, c, d] = (mode === "plant" ? plant : scene).bound
 
 for (const t of TEMPLATES) { const b = document.createElement("button"); b.type = "button"; b.textContent = t.name; b.dataset.p = t.plant; b.onclick = () => load(t.plant); $("plants").append(b); }
 
+// The plant is painted on a canvas. What never moves is kept as a picture and copied, so that a moving pump costs little more than the pump.
+const sheet = $("p"), ink = sheet.getContext("2d"), backing = document.createElement("canvas"), css = document.querySelector("style").textContent, night = matchMedia("(prefers-color-scheme: dark)"); let paints = {}, backed = "", tookMs = 0, fps = 60;
+function colours() { const root = document.documentElement.dataset, dark = root.theme ? root.theme === "dark" : night.matches, calm = root.look === "calm"; return (paints[dark + "" + calm] ??= coloursOf(css, dark, calm)); }
+function plantPaint(now) {
+  const w = svg.clientWidth, h = svg.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), P = colours(), family = '"IBM Plex Sans", system-ui, sans-serif', start = performance.now(), V = plant.view; if (!w || !h) return;
+  for (const c of [sheet, backing]) if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); backed = ""; }
+  const at = g => g.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y), key = [view.x, view.y, view.z, P.dark, P.calm, plant.sel, plant.arrange, plant.pull?.b, V.pipes.indexOf(plant.pipe), ...V.items.map(i => [i.x, i.y, plant.shape(i), i.at, i.stir, i.bubbles].join()), ...V.pipes.map(q => q.a + q.b + q.kind)].join("|");
+  if (key !== backed) { backed = key; const g = backing.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, backing.width, backing.height); at(g); plant.back(new CanvasPainter(g, family), P); }
+  ink.setTransform(1, 0, 0, 1, 0, 0); ink.clearRect(0, 0, sheet.width, sheet.height); ink.drawImage(backing, 0, 0); at(ink); const p = new CanvasPainter(ink, family), m = plant.motion;
+  for (const q of V.pipes) plant.pipeLive(p, P, q, m); for (const it of V.items) plant.live(p, P, it, m); for (const it of V.items) plant.words(p, P, it); for (const it of V.items) plant.marks(p, P, it, m, now);
+  // On a slow device it makes fewer pictures, so that there is always time left for readings, alarms and fingers.
+  tookMs += (performance.now() - start - tookMs) * 0.1; fps = tookMs > 14 ? 15 : tookMs > 7 ? 30 : 60;
+}
 function paint() {
-  const p = new SvgPainter(), w = svg.clientWidth, h = svg.clientHeight, z = view.z, g = 24 * z; if (mode === "plant") plant.draw(p, C, still.matches ? 0 : playing ? performance.now() : 0); else scene.draw(p, C);
-  svg.innerHTML = `<defs><pattern id="dots" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="2" cy="2" r="1.3" fill="var(--dots)"/></pattern></defs>${mode === "plant" && !plant.arrange ? "" : `<rect width="${w}" height="${h}" fill="url(#dots)"/>`}<g transform="translate(${view.x} ${view.y}) scale(${z})">${p}</g>`;
+  const w = svg.clientWidth, h = svg.clientHeight, z = view.z, g = 24 * z, rows = mode !== "plant"; sheet.hidden = rows; const p = new SvgPainter(); if (rows) scene.draw(p, C); else plantPaint(lastTime);
+  $("stage").style.background = !rows && plant.arrange ? `radial-gradient(circle at 2px 2px, var(--dots) 1.3px, transparent 1.7px) ${view.x}px ${view.y}px / ${g}px ${g}px` : "";
+  svg.innerHTML = `<defs><pattern id="dots" width="${g}" height="${g}" patternUnits="userSpaceOnUse" x="${view.x % g}" y="${view.y % g}"><circle cx="2" cy="2" r="1.3" fill="var(--dots)"/></pattern></defs>${rows ? `<rect width="${w}" height="${h}" fill="url(#dots)"/>` : ""}<g transform="translate(${view.x} ${view.y}) scale(${z})">${p}</g>`;
   const day = Math.floor(engine.t / 86400) + 1; $("when").textContent = "Day " + day + ", " + clock(engine.t) + ". Made-up readings. No plant is connected.";
   const latest = engine.log.slice(0, 3); $("log").hidden = !latest.length || mode === "plant" && !plant.sel && !plant.arrange; $("log").replaceChildren(list(latest)); side(); if (screenId) full();
 }
@@ -204,19 +218,23 @@ function full(fresh) {
 }
 $("fx").onclick = () => $("full").close(); $("full").addEventListener("close", () => { screenId = null; });
 
+let moveAt = 0;
 function tick(now) {
   const gone = Math.min((now - lastTime) / 1000, 0.5);
   if (gone >= 0.12 || dirty) {
     if (gone >= 0.12) { lastTime = now; if (playing) { owed += gone * doc.speed / doc.step; let k = Math.min(Math.floor(owed), 1500); owed -= Math.floor(owed); while (k-- > 0) engine.step(doc.step); dirty = true; } }
-    if (dirty) { dirty = false; paint(); }
+    if (dirty) { dirty = false; if (mode === "plant" && plant.motion.at === null) plant.motion.tick(now, playing); paint(); }
   }
-  if (playing) { svg.style.setProperty("--d", String(-(now / 40) % 17)); svg.style.setProperty("--f", String(-(now / 45) % 22)); } // the live wires and pipes run
+  // Between two readings only the plant's moving parts are painted. When nothing moves, nothing is painted.
+  if (mode === "plant" && now - moveAt >= 1000 / fps - 3) { moveAt = now; plant.motion.less = slower(); const rings = !plant.motion.less && engine.live().some(a => a.active && !a.seen); if (plant.motion.tick(now, playing) || rings) plantPaint(now); }
+  if (playing) svg.style.setProperty("--d", String(-(now / 40) % 17)); // the live wires run
   requestAnimationFrame(tick);
 }
-const still = matchMedia("(prefers-reduced-motion: reduce)");
+const still = matchMedia("(prefers-reduced-motion: reduce)"), slower = () => ($("moves").value === "auto" ? still.matches : $("moves").value === "less");
+$("moves").value = store.get("harmonia:moves") ?? "auto"; $("moves").onchange = ev => { store.set("harmonia:moves", ev.target.value); dirty = true; }; night.addEventListener?.("change", () => { dirty = true; }); document.fonts?.ready.then(() => { dirty = true; });
 const sized = new ResizeObserver(() => { dirty = true; }); sized.observe(svg);
 for (const b of $("modes").children) b.onclick = () => show(b.dataset.m);
-function show(m) { if (mode !== m) { looks[mode] = view; mode = m; view = looks[m] ?? { x: 0, y: 0, z: 1 }; if (!looks[m]) frame(); } for (const b of $("modes").children) b.setAttribute("aria-pressed", String(b.dataset.m === m)); $("arrange").hidden = $("look").parentElement.hidden = m !== "plant"; svg.setAttribute("aria-label", m === "plant" ? "Plant screen. Pick equipment in the list beside it to see its details with the keyboard." : "Rules diagram. Pick a part in the list beside it to change it with the keyboard."); store.set("harmonia:mode", m); shownSide = ""; dirty = true; }
+function show(m) { if (mode !== m) { looks[mode] = view; mode = m; view = looks[m] ?? { x: 0, y: 0, z: 1 }; if (!looks[m]) frame(); } for (const b of $("modes").children) b.setAttribute("aria-pressed", String(b.dataset.m === m)); $("arrange").hidden = $("look").parentElement.hidden = $("moves").parentElement.hidden = m !== "plant"; svg.setAttribute("aria-label", m === "plant" ? "Plant screen. Pick equipment in the list beside it to see its details with the keyboard." : "Rules diagram. Pick a part in the list beside it to change it with the keyboard."); store.set("harmonia:mode", m); shownSide = ""; dirty = true; }
 $("arrange").onclick = () => { plant.arrange = !plant.arrange; $("arrange").setAttribute("aria-pressed", String(plant.arrange)); $("arrange").textContent = plant.arrange ? "Done arranging" : "Arrange"; plant.sel = plant.pipe = null; shownSide = ""; dirty = true; };
 const paintLook = v => { document.documentElement.dataset.look = v; $("look").value = v; store.set("harmonia:look", v); dirty = true; }; $("look").onchange = ev => paintLook(ev.target.value); paintLook(store.get("harmonia:look") === "calm" ? "calm" : "colour");
 // #leach or #water at the end of the address opens that plant.

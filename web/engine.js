@@ -27,11 +27,11 @@ class LeachPlant {
   }
   read0(t) {
     const n = this.n, v = this.val, on = c => bit(this.cmd[c] === 1);
-    v[211] = on(201); v[212] = this.fault === "blower" ? 0 : on(202); v[213] = on(203); // what the machines report back
+    v[211] = on(201); v[212] = this.fault === "blower" ? 0 : on(202); v[213] = on(203); v[214] = 1; // what the machines report back
     v[101] = this.fault === "probe" ? null : this.sph + 0.012 * n.next();
     v[102] = this.sox + 0.03 * n.next();
     v[103] = this.cn + 1.5 * n.next();
-    v[105] = 81 + 1.4 * Math.sin(t / 1800);
+    v[105] = 81 + 1.4 * Math.sin(t / 1800); v[106] = 41 + 2 * Math.sin(t / 2600);
   }
   knows(ch) { return ch in this.val; }
   read(ch) { return ch in this.val ? this.val[ch] : null; }
@@ -54,14 +54,14 @@ class WaterPlant {
     const shops = c[302] === 1 && h > 8 && h < 20 ? 2 : 0;
     const pump = c[303] === 1 && this.fault !== "pump", open = c[304] === 1 && this.fault !== "valve", fill = pump && open;
     this.use = homes + shops;
-    this.kwh = clamp(this.kwh + (this.kw * 0.95 - (this.use + (pump ? 2.6 : 0) + 0.25) / 0.93) * dt / 3600, 0, 60);
+    const net = this.kw * 0.95 - (this.use + (pump ? 2.6 : 0) + 0.25) / 0.93, before = this.kwh; this.kwh = clamp(before + net * dt / 3600, 0, 60);
     const demand = 0.25 + 1.5 * Math.exp(-Math.pow((h - 7.5) / 1.8, 2)) + 1.8 * Math.exp(-Math.pow((h - 18) / 2, 2));
-    this.m3 = clamp(this.m3 + ((fill ? 4 : 0) - demand) * dt / 3600, 0, 25);
+    this.m3 = clamp(this.m3 + ((fill ? 4 : 0) - demand) * dt / 3600, 0, 25); const drawn = this.m3 > 0 ? demand : 0;
     this.ntu += ((this.fault === "mud" ? 6 : 0.6 + 0.12 * Math.sin(t / 9000)) - this.ntu) * Math.min(1, dt / 900);
     this.cl += ((this.fault === "chlorine" ? 0.02 : 0.36 + 0.05 * Math.sin(t / 8000)) - this.cl) * Math.min(1, dt / 900);
     const v = this.val;
     v[111] = Math.max(0, this.kw * (1 + 0.05 * n.next())); v[112] = this.kwh / 60 * 100; v[113] = Math.max(0, this.use * (1 + 0.06 * n.next()));
-    v[114] = this.m3 / 25 * 100; v[115] = this.fault === "sensor" ? null : Math.max(0, this.ntu + 0.5 * n.next()); v[116] = this.cl;
+    v[114] = this.m3 / 25 * 100; v[115] = this.fault === "sensor" ? null : Math.max(0, this.ntu + 0.5 * n.next()); v[116] = this.cl; v[117] = net > 0 && before >= 60 || net < 0 && before <= 0 ? 0 : net; v[118] = drawn;
     v[401] = bit(c[301] === 1); v[402] = bit(c[302] === 1); v[403] = bit(pump); v[404] = bit(open); // what the machines report back
   }
   knows(ch) { return ch in this.val; }

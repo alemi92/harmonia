@@ -92,7 +92,7 @@ function makePart(doc, basic, ids, name) {
   (doc.parts ??= []).push(p); doc.nodes = doc.nodes.filter(n => !inside.has(n.id)); doc.nodes.push({ id, kind: p.id, x: Math.round(cx / 4) * 4, y: Math.round(cy / 4) * 4, title: p.name, set }); doc.wires = wires;
   // The plant screen keeps showing the same things, now inside the new part.
   const move = r => { if (!r) return r; const i = r.lastIndexOf("."), [a, b] = i > 0 && r.length - i === 2 ? [r.slice(0, i), r.slice(i)] : [r, ""]; return inside.has(a.split("/")[0]) ? id + "/" + a + b : r; };
-  for (const i of doc.view?.items ?? []) { for (const q of ["value", "node", "cmd", "band", "acts"]) if (i[q]) i[q] = move(i[q]); if (i.alarms) i.alarms = i.alarms.map(move); }
+  for (const i of doc.view?.items ?? []) { for (const q of ["value", "node", "cmd", "band", "acts", "rate"]) if (i[q]) i[q] = move(i[q]); if (i.alarms) i.alarms = i.alarms.map(move); } for (const q of doc.view?.pipes ?? []) if (q.rate) q.rate = move(q.rate);
   return { id, part: p };
 }
 if (typeof module !== "undefined") module.exports = { inspect, makePart };

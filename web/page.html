@@ -31,7 +31,7 @@ button:hover,select:hover{border-color:var(--ink)}:focus-visible{outline:3px sol
 label.in{display:flex;align-items:center;gap:6px;font-size:14px}.gap{flex:1}
 main{display:grid;grid-template-columns:minmax(0,1fr) 292px;min-height:0}
 #stage{position:relative;overflow:hidden;min-height:0}
-#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
+#p{position:absolute;inset:0;width:100%;height:100%}#c{position:relative;width:100%;height:100%;display:block;touch-action:none;cursor:grab;font-family:"IBM Plex Sans",system-ui,sans-serif}
 .live{stroke-dasharray:10 7;stroke-dashoffset:var(--d,0)}.flow{stroke-dasharray:10 12;stroke-dashoffset:var(--f,0)}
 @media(prefers-reduced-motion:reduce){.live{stroke-dasharray:none}.flow{stroke-dashoffset:0}}
 .chip{position:absolute;background:var(--panel);border:1px solid var(--edge);border-radius:5px;padding:6px 10px;font-size:14px}
@@ -63,13 +63,14 @@ aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);borde
 <label class="in" for="speed">Speed <select id="speed"><option value="1">Real time</option><option value="20">20 times</option><option value="60">60 times</option><option value="240">240 times</option><option value="900">900 times</option></select></label>
 <label class="in" for="fault">Try a fault <select id="fault"></select></label>
 <label class="in" for="look">Look <select id="look"><option value="colour">Colour</option><option value="calm">Calm grey</option></select></label>
+<label class="in" for="moves">Movement <select id="moves"><option value="auto">As this device is set</option><option value="full">Full</option><option value="less">Less</option></select></label>
 <button id="arrange" type="button" aria-pressed="false">Arrange</button>
 <span class="gap"></span>
 <button id="undo" type="button" disabled>Undo</button><button id="copy" type="button">Copy diagram</button><button id="paste" type="button">Paste diagram</button><button id="reset" type="button">Start over</button>
 </header>
 <p id="sim"><b>This is a simulation.</b> The plants are made up, and nothing here is connected to a real one. A real plant runs on a separate program, inside Rapid SCADA's server.</p>
 <main>
-<div id="stage"><svg id="c" tabindex="0" role="application" aria-label="Diagram. Pick a part in the list beside it to change it with the keyboard."></svg>
+<div id="stage"><canvas id="p" aria-hidden="true"></canvas><svg id="c" tabindex="0" role="application" aria-label="Diagram. Pick a part in the list beside it to change it with the keyboard."></svg>
 <div class="chip" id="when"></div><div class="chip" id="say" role="status" hidden></div><div class="chip" id="log" aria-live="polite"></div>
 <div class="chip" id="zoom"><button type="button" id="zo" aria-label="Zoom out">−</button><button type="button" id="zi" aria-label="Zoom in">+</button><button type="button" id="zf">Fit</button></div></div>
 <aside id="side"></aside>
@@ -83,6 +84,9 @@ aside svg.tr{width:100%;height:60px;display:block;background:var(--ground);borde
 {
 /*ENGINE*/
 /*SCENE*/
+/*DRAW*/
+/*MOTION*/
+/*LOOKS*/
 /*PLANT*/
 /*SAFETY*/
 const CATALOG = /*CATALOG*/;
