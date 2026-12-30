@@ -1,0 +1,5 @@
+<Project>
+  <Target Name="RapidScadaIsHere" BeforeTargets="CollectPackageReferences;PrepareForBuild;ResolveReferences" Condition="!Exists('$(Scada)ScadaCommon')">
+    <Error Text="Rapid SCADA's source isn't here yet. Run this in Harmonia's folder, then try again:  git submodule update --init" />
+  </Target>
+</Project>

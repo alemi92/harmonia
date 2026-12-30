@@ -71,6 +71,12 @@ jobs:
         run: dotnet build tests/Harmonia.Live -c Release
       - name: Kill, freeze, cut off and fill up
         run: dotnet tests/Harmonia.Live/bin/Release/net10.0/Harmonia.Live.dll
+      - name: Run it as a service of the computer, then kill and freeze it
+        run: |
+          dotnet build src/Harmonia.Start -c Release
+          bash tests/window/service.sh src/Harmonia.Start/bin/Release/net10.0 out
+      - name: Spoil nine safety rules, one at a time, and see that the checks notice
+        run: python3 tests/spoil.py
 
   windows:
     name: Build and open it (Windows)

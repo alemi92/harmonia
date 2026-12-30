@@ -9,7 +9,7 @@ sealed class PretendServer : IHost
     public string? Newest, Older; public bool Cut, Late, LoseOrders, LoseBeats, NoArchive, NoSave, Throws; public long Free = 10L << 30; public DateTime Clock = new(2027, 1, 4, 6, 0, 0, DateTimeKind.Utc); long id; int saves;
     public PretendServer(Diagram doc, Catalog cat, double speed, double start) { Box = new(doc, cat, speed, start); points = doc.Points.Build(doc, cat); by = points.ToDictionary(p => p.Channel); }
     // What was sent into a dead line and arrives when it comes back, as TCP and the communicator do.
-    readonly Queue<(int Channel, double Value)> stuck = new(); public int Orders, Beats;
+    readonly Queue<(int Channel, double Value)> stuck = new(); public int Orders, Beats, ToMachines;
     int Of(string key) => points.First(p => p.Key == key).Channel; public int Channel(string key) => Of(key);
 
     /// <summary>The controller's side, and the wire to it. The rules take their own turn.</summary>
@@ -29,7 +29,7 @@ sealed class PretendServer : IHost
     public double? Read(int ch) { if (Throws) throw new InvalidOperationException("a fault made for this check"); return image.TryGetValue(ch, out var v) && up - v.At <= 15 && double.IsFinite(v.Value) ? v.Value : null; }
     public string? Order(int ch, double value)
     {
-        Orders++; if (Cut) { if (Late) stuck.Enqueue((ch, value)); return null; } var p = by[ch]; if (p.Key == PointMap.Sys.Order) { if (!LoseBeats) { Beats++; Box.WriteHolding(Registers.Beat, (ushort)value); } return null; } // "sent" says nothing about "arrived"
+        Orders++; if (by[ch].Key != PointMap.Sys.Order) ToMachines++; if (Cut) { if (Late) stuck.Enqueue((ch, value)); return null; } var p = by[ch]; if (p.Key == PointMap.Sys.Order) { if (!LoseBeats) { Beats++; Box.WriteHolding(Registers.Beat, (ushort)value); } return null; } // "sent" says nothing about "arrived"
         if (!LoseOrders) Box.WriteCoil(p.Slot, value != 0); return null;
     }
     public void Publish(IReadOnlyList<(int Channel, double? Value)> values) { foreach (var (c, v) in values) Shown[by[c].Key] = v; }
@@ -87,11 +87,21 @@ static class HostChecks
             var (s, r) = Make("water-power.json", 20, 9); For(s, r, 4); Do(s, r, "h:cshop", 1); For(s, r, 3); s.Newest = s.Newest![..200]; var r2 = Again("water-power.json", s, 20, 9); For(s, r2, 2); Ok("half a memory file: the copy before it is used, and an alarm says so", s.Shown["h:cshop"] == 1 && s.Alarm("sys.memory"));
             s.Newest = "{"; s.Older = ""; var r3 = Again("water-power.json", s, 20, 9); For(s, r3, 2); Ok("  both broken: it starts without them, and an alarm says so", r3.State == RuleState.Running && s.Alarm("sys.memory"));
         }
+        // The controller alone. These two hold even when everything before it is wrong.
+        {
+            var box = Make("water-power.json", 1, 9).S.Box; var slot = Load("water-power.json").Points.Build(Load("water-power.json"), cat).First(p => p.Key == "f:303").Slot; box.Step(60); box.ReadInput(1, out var now);
+            box.WriteHolding(Registers.Beat, (ushort)(now - 20)); box.WriteCoil(slot, true); var old = box.IsOn(303); box.WriteHolding(Registers.Beat, (ushort)(now + 5)); box.WriteCoil(slot, true); var ahead = box.IsOn(303); box.WriteHolding(Registers.Beat, now); box.WriteCoil(slot, true);
+            Ok("the controller takes no order after a heartbeat that is 20 s old, or one from the future, and takes it after a fresh one", !old && !ahead && box.IsOn(303), $"{old} {ahead} {box.IsOn(303)}");
+            var doc = Load("water-power.json"); var e1 = new Engine(doc, cat, null, 9 * 3600) { SimulateOperator = false }; e1.Step(20); e1.EnterTest("tntu", 0.5); e1.EnterTest("tcl", 0.35); e1.Step(20); e1.Operate(new(Harmonia.Canvas.Do.Start, "go")); e1.Step(20); e1.Step(20); var ran = e1.State("go").Running; var saved = e1.Save(); saved["parts"]!["go"] = new JsonObject { ["kind"] = "start", ["running"] = true, ["order"] = 1, ["on"] = true };
+            var e2 = new Engine(doc, cat, e1.Plant, e1.Time) { SimulateOperator = false }; e2.Restore(saved, 2); var back = false; for (var i = 0; i < 20; i++) { e2.Step(20); back |= e2.State("go").Running || e2.Out("go")[0] == 1; }
+            Ok("a Start is never read back from memory, even if the file says so and every reading is there at once", ran && !back, $"{ran} {back}");
+        }
         // The line to the controller.
         {
             var (s, r) = Make("water-power.json", 1, 9); For(s, r, 6); Tests(s, r); Do(s, r, "o:go.0", 1); For(s, r, 8); var ran = On(s, 303); s.Cut = true; var offAt = -1.0; var toldAt = -1.0; for (var t = 0.0; t < 40; t += 0.5) { s.Pass(0.5); r.Step(0.5); if (offAt < 0 && !On(s, 303)) offAt = t; if (toldAt < 0 && s.Alarm("sys.link")) toldAt = t; }
             Ok($"cable cut: the controller stops the pump by itself after {offAt:0} s and leaves the homes on, and the alarm comes after {toldAt:0} s", ran && offAt is > 0 and <= 13 && toldAt is > 0 and <= 15 && On(s, 301)); Ok("  no reading counts then", s.Shown["o:bat.0"] == null && s.Shown["o:sun.0"] == null);
             s.Cut = false; For(s, r, 10); Ok("  back on the line, the alarm ends and the pump waits for a person", !s.Alarm("sys.link") && !On(s, 303) && s.Shown["o:go.0"] == 0);
+            Do(s, r, "o:go.0", 1); For(s, r, 5); s.Cut = true; For(s, r, 5); var before = s.ToMachines; Do(s, r, "h:cshop", 1); For(s, r, 5); Do(s, r, "h:cshop", 0); For(s, r, 20); Ok("  and no order to a machine goes out while nobody can say whether the controller hears", s.ToMachines == before, $"{s.ToMachines - before} orders"); s.Cut = false; For(s, r, 10);
             Do(s, r, "o:go.0", 1); For(s, r, 5); s.Late = s.Cut = true; Do(s, r, "h:cshop", 1); Do(s, r, "h:cshop", 0); For(s, r, 40); s.Cut = false; var blip = false; for (var t = 0.0; t < 20; t += 0.5) { s.Pass(0.5); blip |= On(s, 303); r.Step(0.5); blip |= On(s, 303); } Ok("  orders that were stuck on the way arrive late, and start nothing", !blip && !s.Alarm("sys.link")); s.Late = false;
             Do(s, r, "o:go.0", 1); For(s, r, 5); var again = On(s, 303); s.LoseOrders = true; Do(s, r, "o:go.0", 0); offAt = -1; toldAt = -1; for (var t = 0.0; t < 30; t += 0.5) { s.Pass(0.5); r.Step(0.5); if (offAt < 0 && !On(s, 303)) offAt = t; if (toldAt < 0 && s.Alarm("sys.obey")) toldAt = t; }
             Ok($"orders get lost on the way: the rules stop the heartbeat, so the controller stops the pump after {offAt:0} s; the alarm comes after {toldAt:0} s", again && offAt is > 0 and <= 22 && toldAt is > 0 and <= 20);

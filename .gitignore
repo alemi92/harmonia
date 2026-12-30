@@ -1,3 +1,8 @@
 bin/
 obj/
 node_modules/
+# Sites hold passwords, keys and data. They never belong in here.
+/site/
+/watch/
+**/passwords.txt
+**/keys.json
