@@ -52,6 +52,19 @@ Rapid SCADA's Administrator can work with the project that Harmonia makes: its o
 
 GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, the server falling while a person types, the plant changing while a button is down, and a button that slides under the mouse just before the press.
 
+The moving plant view is tried there as well. On pause, two pictures of the whole screen are the same to the last dot. With contact lost, nothing moves. With less movement chosen, nothing turns or flows. Three scenes are filmed on every change: a plant that starts, a pump that fails, and the leach tank.
+
+What it costs, on GitHub's computer, which has no graphics card, so that the processor paints everything:
+
+| Plant view | Pictures a second | Of one processor core |
+|---|---|---|
+| before anything moved, when it painted all of it again each time | 15 | 15 to 22 % |
+| now, left to itself | 31 | 15 to 20 % |
+| now, with less movement | 1 | 1 % |
+| now, on pause | 0 | 0 % |
+
+The figures are from three runs. It takes 240 to 310 MB of memory, where it was about 215 MB before, and in six minutes of running it didn't swell. When the computer is busy, it makes 20 or 12 pictures a second by itself, so that readings, alarms and clicks come first. A click counted at once, also with the whole program kept on one core. The web preview takes 23 % of a core in a browser without a graphics card, where it was 15 %.
+
 GitHub also types the README's one command on a fresh computer, on both, and checks that the plant and the window come up and that the plant goes on when the window closes.
 
 On Windows the window is only opened and closed. It isn't used with a mouse there, and the servers aren't broken on purpose there.
@@ -62,7 +75,7 @@ On Windows the window is only opened and closed. It isn't used with a mouse ther
 - **A real plant, sensor, pump or valve.** The two simulated plants are rough models with made-up numbers. They test the rules, not the plants. The limits for dosing, air and cyanide are examples, not advice.
 - **Days and months.** The longest run on a real server is a quarter of an hour. The 67 hours above are with a stand-in for it. To try longer, leave `dotnet run --project tests/Harmonia.Live soak 600` on for a night: it runs a plant for 600 minutes and says whether anything stopped or swelled.
 - **The power going out for real,** and what that does to a cheap memory card. Only its results are tried: killed programs and half-written files.
-- **A small computer at a site,** such as a Raspberry Pi, and heat, dust and bad mains.
+- **A small computer at a site,** such as a Raspberry Pi, and heat, dust and bad mains. The figures for the moving plant view are from a fast computer. How smooth it is on a slow one, nobody has seen.
 - **Two computers.** The window and the watcher have only talked to a server on the same one, the watcher also by its network address.
 - **A real text message.** The command that sends one is tried with a stand-in.
 - **Rapid SCADA's own web pages,** and the windows of its Administrator, with the project that Harmonia makes.
