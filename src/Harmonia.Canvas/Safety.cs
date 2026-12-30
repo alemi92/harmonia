@@ -41,11 +41,15 @@ public static class Safety
             if (n.Kind == "reading" && Filled(n["least"]) && Filled(n["most"]) && n.Num("least") >= n.Num("most")) Bad("the lowest you'd believe isn't below the highest, so it could never read.");
         }
 
+        // An alarm that rings because of the list that it stands in would never end.
+        var lists = f.Order.Where(n => n.Kind == "alarms").ToList();
+        foreach (var l in lists) if (f.Below(l.Id) is var fed && f.Order.Find(n => n.Kind == "alarm" && fed.Contains(n.Id) && Engine.LevelOf(n) <= Engine.LevelOf(l)) is { } self) Add(true, self.Id, $"{self.Title} hangs on {l.Title}, and it stands in that list itself, so it would never end. Wire {l.Title} to a beacon or a horn instead.");
         // A dead sensor or a late hand test must never move a machine to its unsafe side. Every such loss is tried against many mixes of everything else.
         var noise = new Noise(5); double Flip() => noise.Next() < 0 ? 1 : 0;
         foreach (var c in f.Order.Where(n => n.Kind is "reading" or "entry" || f.KindOf(n).Own is { Reads.Length: > 0 }))
         {
-            var hit = f.Below(c.Id); var mine = commands.Where(n => hit.Contains(n.Id)).ToList(); if (mine.Count == 0) continue; var told = new HashSet<string>();
+            var hit = f.Below(c.Id); if (c.Kind != "entry") foreach (var list in lists.Where(l => Engine.LevelOf(l) >= 2)) hit.UnionWith(f.Below(list.Id)); // a dead sensor raises an alarm by itself
+            var mine = commands.Where(n => hit.Contains(n.Id)).ToList(); if (mine.Count == 0) continue; var told = new HashSet<string>();
             for (var k = 0; k < 96; k++)
             {
                 var pick = new Dictionary<string, double[]>(); foreach (var n in f.Order) pick[n.Id] = [Flip(), Flip()]; var dead = Settle(f, c.Id, pick, null, null);
@@ -65,6 +69,12 @@ public static class Safety
         foreach (var n in commands)
             if (f.Feeds[n.Id][0] == null) Add(false, n.Id, n.Title + " has nothing wired to it, so nothing switches it.");
             else if (!items.Exists(i => i.Command == n.Id && i.Run is > 0)) Add(false, n.Id, $"Nothing tells us whether {n.Title} really runs. Give it a running signal on the plant screen.");
+        // An urgent alarm that only lights up a screen helps nobody who stands at the plant.
+        bool Rings(string id) => f.Below(id) is var hit && commands.Exists(c => hit.Contains(c.Id)); var heard = lists.Exists(l => Rings(l.Id));
+        var mute = heard ? new List<PlantItem>() : items.Where(i => i.Run is > 0 && i.Command is { } c && commands.Exists(n => n.Id == c)).ToList();
+        if (mute.Count > 0) Add(false, mute[0].Command!, $"If {mute[0].Label}{(mute.Count == 1 ? "" : mute.Count == 2 ? " or " + mute[1].Label : $" or one of {mute.Count - 1} other machines")} doesn't obey, only the screens say so. Wire an Alarm list to a beacon or a horn, so that people at the plant know too.");
+        foreach (var n in f.Order.Where(n => n.Kind == "alarm" && Engine.LevelOf(n) == 1 && f.Feeds[n.Id].Any(s => s != null)))
+            if (!heard && !Rings(n.Id)) Add(false, n.Id, $"{n.Title} is most urgent, and only the screens say so. Wire it to a beacon or a horn, so that people at the plant know too.");
         foreach (var n in f.Order.Where(n => n.Kind == "reading"))
             if (f.Below(n.Id) is var hit && commands.Exists(c => hit.Contains(c.Id)) && !(Filled(n["least"]) && Filled(n["most"]))) Add(false, n.Id, n.Title + " has no lowest and highest that you'd believe, so a broken wire could pass as a reading.");
         foreach (var n in f.Order)
@@ -93,6 +103,7 @@ public static class Safety
                 case "number": o[n.Id] = [2]; break;
                 case "toggle": o[n.Id] = [p[0]]; break;
                 case "entry": { var fresh = n.Id == lost ? 0 : again != null && n.Id == cause ? 1 : p[0]; o[n.Id] = [2, fresh, 1 - fresh]; break; }
+                case "alarms": o[n.Id] = lost != null && f.All[lost].Kind != "entry" && Engine.LevelOf(n) >= 2 ? [1, 1] : [p[0], p[1]]; break;
                 case "range": if (v == null) o[n.Id] = [null, null]; else { var r = R(); o[n.Id] = [r, 1 - r]; } break;
                 case "switch": { var way = n.Num("lost"); o[n.Id] = [v != null ? way == 2 ? p[0] : R() : way == 1 ? 1 : way == 2 ? p[0] : null]; break; }
                 case "dose": o[n.Id] = [v != null && (from[1] == null || i[1] == 1) ? R() : 0, p[1]]; break;

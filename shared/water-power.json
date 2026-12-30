@@ -24,6 +24,7 @@
     { "id": "noh", "kind": "not", "x": 500, "y": 560, "title": "Homes have no power", "set": {} },
     { "id": "low", "kind": "switch", "x": 250, "y": 930, "title": "Clean tank is nearly empty", "set": { "on": 20, "off": 30 } },
     { "id": "al2", "kind": "alarm", "x": 750, "y": 940, "title": "Supply alarm", "set": { "after": 5, "level": 1 } },
+    { "id": "als", "kind": "alarms", "x": 750, "y": 1090, "title": "Alarm list", "set": { "level": 2 } },
     { "id": "ring", "kind": "any", "x": 990, "y": 930, "title": "Any alarm", "set": {} },
     { "id": "cbeac", "kind": "command", "x": 1210, "y": 930, "title": "Plant beacon", "set": { "channel": 305, "doubt": 1 } },
     { "id": "tank", "kind": "tank", "x": 990, "y": 690, "title": "Clean tank", "set": {} },
@@ -37,7 +38,7 @@
     ["ntu.0", "rsen.0"], ["tntu.0", "rntu.0"], ["tcl.0", "rcl.0"],
     ["run.0", "fill.0"], ["rsen.0", "fill.1"], ["rntu.0", "fill.2"], ["tntu.1", "fill.3"], ["rcl.0", "fill.4"], ["tcl.1", "fill.5"],
     ["fill.0", "cfill.0"], ["rsen.1", "alm.0"], ["rntu.1", "alm.1"], ["rcl.1", "alm.2"],
-    ["shed.2", "noh.0"], ["noh.0", "al2.0"], ["lvl.0", "low.0"], ["low.0", "al2.1"], ["alm.0", "ring.0"], ["al2.0", "ring.1"], ["ring.0", "cbeac.0"],
+    ["shed.2", "noh.0"], ["noh.0", "al2.0"], ["lvl.0", "low.0"], ["low.0", "al2.1"], ["alm.0", "ring.0"], ["al2.0", "ring.1"], ["als.0", "ring.2"], ["ring.0", "cbeac.0"],
     ["lvl.0", "tank.0"], ["fill.0", "tank.1"],
     ["sun.0", "pkw.0"], ["use.0", "pkw.1"], ["bat.0", "ppc.0"], ["lvl.0", "ppc.1"],
     ["bat.0", "scr.0"], ["sun.0", "scr.1"], ["use.0", "scr.2"], ["lvl.0", "scr.3"], ["ntu.0", "scr.4"], ["run.0", "scr.5"], ["fill.0", "scr.6"], ["alm.0", "scr.7"]

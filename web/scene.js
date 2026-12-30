@@ -95,6 +95,7 @@ class Scene {
         small(late ? (shift ? "Test is late" : "Off shift, no test in date") : "Next test in " + this.span(s.due), y + 92, late && shift ? C.bad : C.mute); break;
       }
       case "number": { p.text(x + 12, y + 48, fmt(num(g.value), g.digits) + " " + (g.unit || ""), 16, 600, C.ink); const t = this.track(n), u = clamp((num(g.value) - num(g.min)) / (num(g.max) - num(g.min) || 1), 0, 1); p.rect(t.x, t.y, t.w, 4, 2, C.off, "none", 0); p.dot(t.x + t.w * u, t.y + 2, 7, C.pick, C.face); break; }
+      case "alarms": { const k = e.standing(n).length; small(k ? k + (k === 1 ? " alarm stands" : " alarms stand") : "Quiet", y + 86, k ? C.bad : C.mute); break; }
       case "range": small("From " + g.lo + " to " + g.hi, y + 86); break;
       case "switch": small(num(g.on) <= num(g.off) ? "On below " + g.on + ", off above " + g.off : "On above " + g.on + ", off below " + g.off, y + 74); break;
       case "dose": small(s.say || "", y + (s.fault ? 88 : 98), s.fault ? C.bad : C.mute); break;

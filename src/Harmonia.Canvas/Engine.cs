@@ -267,6 +267,7 @@ public partial class Engine
             }
             case "number": return [s.Manual ?? n.Num("value")];
             case "toggle": return [Bit((s.Manual ?? n.Num("on")) != 0)];
+            case "alarms": { var known = Standing(n); return [Bit(known.Count > 0), Bit(known.Exists(a => !a.Seen && a.AsideUntil <= t))]; }
             case "entry":
             {
                 double gap = n.Num("every") * 3600, h = t / 3600 % 24; var shift = h >= n.Num("from") && h < n.Num("to");
@@ -310,6 +311,9 @@ public partial class Engine
             default: return [];
         }
     }
+
+    // The alarms that an alarm list counts. They were raised in the turn before, by rules, machines, sensors or the system itself.
+    internal List<AlarmLine> Standing(Node list) => Alarms.Where(a => a.Active && a.Level <= LevelOf(list)).ToList();
 
     double?[] Dose(Node n, double? v, bool may, bool pressed, PartState s, double t)
     {
@@ -362,6 +366,7 @@ public partial class Engine
             "entry" => e.Port == 0 ? Line(true, "entered by the operator") : Line(e.Port == 1 ? on : !on, o[1] == 1 ? "test in date" : "test is late"),
             "hold" => [.. Line(on, on ? "on" : "off"), .. on ? [] : Up()],
             "dose" => Line(e.Port == 0 ? !s.Fault : on, s.Say),
+            "alarms" => on ? Standing(n).Where(a => e.Port == 0 || !a.Seen && a.AsideUntil <= Time).Select(a => new Reason(false, a.Text)).ToList() : Line(true, "quiet"),
             "alarm" => on ? s.Why.Select(t => new Reason(false, t)).ToList() : o.Count > 0 && o[0] == null ? Line(false, "can't tell") : Line(true, "quiet"),
             _ => Line(on, on ? "on" : "off")
         };

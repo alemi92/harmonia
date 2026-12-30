@@ -21,6 +21,9 @@ function inspect(doc, basic) {
   // A dead sensor or a late hand test must never move a machine to its unsafe side. Every such loss is tried against many mixes of everything else.
   const rnd = new Noise(5), flip = () => rnd.next() < 0; const causes = f.order.filter(n => n.kind === "reading" || n.kind === "entry" || cat[n.kind].own?.reads.length);
   const below = id => { const hit = { [id]: 1 }; for (const n of f.order) if (f.feeds[n.id].some(s => s && hit[s[0]])) hit[n.id] = 1; return hit; };
+  // An alarm that rings because of the list that it stands in would never end.
+  const lists = f.order.filter(n => n.kind === "alarms"), levelOf = n => clamp(Math.round(num(n.set.level)) || 2, 1, 3);
+  for (const l of lists) { const fed = below(l.id), self = f.order.find(n => n.kind === "alarm" && fed[n.id] && levelOf(n) <= levelOf(l)); if (self) add("refuse", self.id, self.title + " hangs on " + l.title + ", and it stands in that list itself, so it would never end. Wire " + l.title + " to a beacon or a horn instead."); }
   const settle = (lost, pick, again) => {
     const o = {}, sent = {}; for (const n of f.order) {
       const id = n.id, i = f.feeds[id].map(s => (s ? o[s[0]]?.[s[1]] ?? null : null)), wired = i.filter((_, j) => f.feeds[id][j]), v = i[0], r = (k = 0) => (again && k === 0 && again[id] !== undefined ? again[id] : pick[id][k]), own = cat[n.kind].own;
@@ -28,6 +31,7 @@ function inspect(doc, basic) {
       switch (n.kind) {
         case "reading": o[id] = [id === lost ? null : 2]; break; case "number": o[id] = [2]; break; case "toggle": o[id] = [pick[id][0]]; break;
         case "entry": { const fresh = id === lost ? 0 : again && lost === undefined && again.for === id ? 1 : pick[id][0]; o[id] = [2, fresh, 1 - fresh]; break; }
+        case "alarms": o[id] = lost !== undefined && f.all[lost].kind !== "entry" && levelOf(n) >= 2 ? [1, 1] : [pick[id][0], pick[id][1]]; break;
         case "range": o[id] = has(v) ? [r(), 1 - r()] : [null, null]; break;
         case "switch": o[id] = [has(v) ? (num(n.set.lost) === 2 ? pick[id][0] : r()) : num(n.set.lost) === 1 ? 1 : num(n.set.lost) === 2 ? pick[id][0] : null]; break;
         case "dose": o[id] = [has(v) && (!f.feeds[id][1] || i[1] === 1) ? r() : 0, pick[id][1]]; break;
@@ -39,7 +43,8 @@ function inspect(doc, basic) {
     return sent;
   };
   for (const c of causes) {
-    const hit = below(c.id), mine = commands.filter(n => hit[n.id]); if (!mine.length) continue; const told = {};
+    const hit = below(c.id); if (c.kind !== "entry") for (const l of lists) if (levelOf(l) >= 2) Object.assign(hit, below(l.id)); // a dead sensor raises an alarm by itself
+    const mine = commands.filter(n => hit[n.id]); if (!mine.length) continue; const told = {};
     for (let k = 0; k < 96; k++) {
       const pick = {}; for (const n of f.order) pick[n.id] = [bit(flip()), bit(flip())]; const dead = settle(c.id, pick);
       for (let a = 0; a < 6; a++) {
@@ -50,6 +55,10 @@ function inspect(doc, basic) {
   }
   // Things a person should know.
   for (const n of commands) { if (!f.feeds[n.id][0]) add("warn", n.id, n.title + " has nothing wired to it, so nothing switches it."); else if (!items.some(i => i.cmd === n.id && i.run)) add("warn", n.id, "Nothing tells us whether " + n.title + " really runs. Give it a running signal on the plant screen."); }
+  // An urgent alarm that only lights up a screen helps nobody who stands at the plant.
+  const rings = id => { const hit = below(id); return commands.some(c => hit[c.id]); }, heard = lists.some(l => rings(l.id)), mute = heard ? [] : items.filter(i => i.run && commands.some(c => c.id === i.cmd));
+  if (mute.length) add("warn", mute[0].cmd, "If " + mute[0].label + (mute.length === 1 ? "" : mute.length === 2 ? " or " + mute[1].label : " or one of " + (mute.length - 1) + " other machines") + " doesn't obey, only the screens say so. Wire an Alarm list to a beacon or a horn, so that people at the plant know too.");
+  for (const n of f.order) if (n.kind === "alarm" && levelOf(n) === 1 && f.feeds[n.id].some(Boolean) && !heard && !rings(n.id)) add("warn", n.id, n.title + " is most urgent, and only the screens say so. Wire it to a beacon or a horn, so that people at the plant know too.");
   const feeds = {}; for (const n of f.order) if (n.kind === "reading") { const hit = below(n.id); feeds[n.id] = commands.some(c => hit[c.id]); if (feeds[n.id] && !(filled(n.set.least) && filled(n.set.most))) add("warn", n.id, n.title + " has no lowest and highest that you'd believe, so a broken wire could pass as a reading."); }
   for (const n of f.order) {
     if (n.kind === "alarm" && !f.feeds[n.id].some(Boolean)) add("warn", n.id, n.title + " has nothing wired to it, so it never rings.");

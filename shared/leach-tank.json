@@ -13,16 +13,18 @@
     { "id": "cl", "kind": "command", "x": 700, "y": 0, "title": "Lime pump", "set": { "channel": 201 } },
     { "id": "cb", "kind": "command", "x": 940, "y": 200, "title": "Air blower", "set": { "channel": 202 } },
     { "id": "alm", "kind": "alarm", "x": 700, "y": 420, "title": "Tank alarm", "set": { "after": 1 } },
-    { "id": "ca", "kind": "command", "x": 940, "y": 420, "title": "Beacon and buzzer", "set": { "channel": 203, "doubt": 1 } },
+    { "id": "als", "kind": "alarms", "x": 700, "y": 590, "title": "Alarm list", "set": { "level": 2 } },
+    { "id": "ring", "kind": "any", "x": 930, "y": 420, "title": "Any alarm", "set": {} },
+    { "id": "ca", "kind": "command", "x": 1130, "y": 420, "title": "Beacon and buzzer", "set": { "channel": 203, "doubt": 1 } },
     { "id": "tank", "kind": "tank", "x": 480, "y": 420, "title": "Leach tank 1", "set": {} },
-    { "id": "pph", "kind": "plot", "x": 1170, "y": -60, "title": "pH and lime pump", "set": { "hours": 1.5, "min": 10, "max": 11.2 } },
-    { "id": "pdo", "kind": "plot", "x": 1170, "y": 176, "title": "Oxygen and air blower", "set": { "hours": 1.5, "min": 4, "max": 7.5 } },
-    { "id": "scr", "kind": "screen", "x": 1170, "y": 412, "title": "Operator screen", "set": { "hours": 1.5 } }
+    { "id": "pph", "kind": "plot", "x": 1360, "y": -60, "title": "pH and lime pump", "set": { "hours": 1.5, "min": 10, "max": 11.2 } },
+    { "id": "pdo", "kind": "plot", "x": 1360, "y": 176, "title": "Oxygen and air blower", "set": { "hours": 1.5, "min": 4, "max": 7.5 } },
+    { "id": "scr", "kind": "screen", "x": 1360, "y": 412, "title": "Operator screen", "set": { "hours": 1.5 } }
   ],
   "wires": [
     ["ph.0", "lime.0"], ["ph.0", "safe.0"], ["lime.0", "cl.0"], ["do.0", "low.0"], ["low.0", "hold.0"],
     ["safe.0", "air.0"], ["hold.0", "air.1"], ["air.0", "cb.0"], ["cn.0", "rcn.0"],
-    ["safe.1", "alm.0"], ["lime.1", "alm.1"], ["rcn.1", "alm.2"], ["alm.0", "ca.0"],
+    ["safe.1", "alm.0"], ["lime.1", "alm.1"], ["rcn.1", "alm.2"], ["alm.0", "ring.0"], ["als.0", "ring.1"], ["ring.0", "ca.0"],
     ["lvl.0", "tank.0"],
     ["ph.0", "pph.0"], ["lime.0", "pph.1"], ["do.0", "pdo.0"], ["air.0", "pdo.1"],
     ["ph.0", "scr.0"], ["do.0", "scr.1"], ["cn.0", "scr.2"], ["lvl.0", "scr.3"], ["lime.0", "scr.4"], ["air.0", "scr.5"], ["alm.0", "scr.6"]

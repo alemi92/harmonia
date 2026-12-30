@@ -177,6 +177,26 @@ string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDir
 // 10. The rules as they run in the server, with everything around them breaking.
 HostChecks.Run(cat, Ok);
 
+// Trouble must reach the people who stand at the plant, and not only the screens. Every machine in turn doesn't do as it's told, and every sensor in turn dies. The beacon once stayed quiet when the river pump wouldn't start.
+foreach (var file in new[] { "water-power.json", "leach-tank.json" })
+{
+    var d = Load(file); var bell = d.View.Items.Find(i => i.Type == "beacon")!; var machines = d.View.Items.Where(i => i.Run is > 0 && i.Command != null && i != bell).ToList(); var sensors = d.Nodes.Where(n => n.Kind == "reading").ToList(); string? deaf = null; var worst = 0.0;
+    foreach (var (what, run, sensor) in machines.Select(i => (i.Label, (int?)(int)i.Run!.Value, (int?)null)).Concat(sensors.Select(n => (n.Title, (int?)null, (int?)(int)n.Num("channel")))))
+    {
+        var stub = new Stubborn(Simulations.For(d.Plant), d.View.Items.Where(i => i.Run is > 0 && i.Command != null).ToDictionary(i => (int)i.Run!.Value, i => (int)d.Find(i.Command!)!.Num("channel"))); var e = new Engine(d, cat, stub, 9 * 3600) { SimulateOperator = true }; bool Rings() => e.State(bell.Command!).Sent == true;
+        if (file.StartsWith("water")) { e.Step(20); e.EnterTest("tntu", 0.5); e.EnterTest("tcl", 0.35); e.Step(20); e.Operate(new(Do.Start, "go")); } bool Quiet() { for (var k = 0; k < 8000; k++) { e.Step(d.Step); if (!Rings()) return true; } return false; }
+        if (!Quiet()) { deaf ??= $"{what}: the beacon was never quiet to begin with"; continue; } stub.Wrong = run; stub.Dead = sensor; var t0 = e.Time; while (!Rings() && e.Time - t0 < 600) e.Step(d.Step); worst = Math.Max(worst, e.Time - t0);
+        bool Says() => e.WhyOf(bell).Any(q => q.Text.StartsWith(what)); while (Rings() && !Says() && e.Time - t0 < 600) e.Step(d.Step); // unknown rings at once, and is named when it has lasted a minute
+        if (!Rings()) deaf ??= $"{what}: the beacon stayed quiet"; else if (!Says()) deaf ??= $"{what}: the beacon doesn't say why, only {string.Join(", ", e.WhyOf(bell).Select(q => q.Text))}"; stub.Wrong = stub.Dead = null; if (!Quiet()) deaf ??= $"{what}: the beacon never stopped";
+    }
+    Ok($"whichever of its {machines.Count} machines doesn't obey and whichever of its {sensors.Count} sensors dies, the beacon rings at the plant within {worst:0} s, says why, and stops when it's over: {file}", deaf == null, deaf ?? "");
+    var cut = Load(file); Ok("  and the check on wiring finds nothing to say about that", !Safety.Inspect(cut, cat).Exists(f => f.Text.Contains("only the screens"))); cut.Wires.RemoveAll(w => w.From.Node == "als"); Ok("  but it does once the alarm list is unplugged", Safety.Inspect(cut, cat).Exists(f => !f.Refuse && f.Text.Contains("doesn't obey, only the screens say so")));
+}
+{
+    var d = Load("water-power.json"); var e = new Engine(d, cat) { SimulateOperator = true }; ((ISimulated)e.Plant).Fault = "pump"; for (var k = 0; k < 8640 && !e.Alarms.Exists(a => a.Key == "eq.pump" && a.Active); k++) e.Step(20); e.Step(20); var fresh = (e.Out("als")[0], e.Out("als")[1]); foreach (var a in e.Alarms.ToList()) e.Accept(a.Key); e.Step(20);
+    Ok("an alarm list tells what stands from what nobody has accepted yet", fresh == (1, 1) && (e.Out("als")[0], e.Out("als")[1]) == (1, 0), $"{fresh} {e.Out("als")[0]} {e.Out("als")[1]}");
+    var loop = Load("water-power.json"); loop.Wires.Add(new(new("als", 0), new("alm", 3))); Ok("an alarm that would ring because of itself is refused", Safety.Inspect(loop, cat).Exists(f => f.Refuse && f.Text.Contains("it would never end")));
+}
 // Nothing on the example screens hides behind something else. The beacon once did, and nobody could see it ring.
 foreach (var file in new[] { "water-power.json", "leach-tank.json" })
 {
@@ -226,5 +246,11 @@ sealed class Store : IPlant, IHistorian
     public bool Here; public static double At(double ago) => 50 + 20 * Math.Sin(ago / 9000);
     public IReadOnlyList<PastPoint>? Past(int channel, double hours) => !Here ? null : Enumerable.Range(0, (int)(hours * 60) + 1).Reverse().Where(m => m is < 285 or > 315).Select(m => new PastPoint(m * 60, At(m * 60), 120)).ToList();
     public double? Read(int channel) => At(0); public double? HandTest(int channel) => null; public void Command(int channel, bool on) { } public void Step(double seconds, double time) { }
+}
+/// <summary>A simulated plant where one machine reports the opposite of what it was told, or one sensor is dead.</summary>
+sealed class Stubborn(IPlant real, Dictionary<int, int> runs) : IPlant
+{
+    readonly Dictionary<int, bool> told = []; public int? Wrong, Dead; public double? Read(int channel) => channel == Dead ? null : runs.TryGetValue(channel, out var c) ? told.GetValueOrDefault(c) != (channel == Wrong) ? 1 : 0 : real.Read(channel); public double? HandTest(int channel) => real.HandTest(channel);
+    public void Command(int channel, bool on) { told[channel] = on; real.Command(channel, on); } public void Step(double seconds, double time) => real.Step(seconds, time);
 }
 sealed class Silent : IPlant { public double? Read(int channel) => null; public double? HandTest(int channel) => null; public void Command(int channel, bool on) { } public void Step(double seconds, double time) { } }

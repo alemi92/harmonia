@@ -205,6 +205,7 @@ class Engine {
       }
       case "number": return [s.manual ?? num(g.value)];
       case "toggle": return [bit(s.manual ?? num(g.on))];
+      case "alarms": { const known = this.standing(n); return [bit(known.length > 0), bit(known.some(a => !a.seen && a.aside <= t))]; }
       case "entry": {
         const gap = num(g.every) * 3600, h = t / 3600 % 24, shift = h >= num(g.from) && h < num(g.to);
         if (order > 0 || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
@@ -271,6 +272,8 @@ class Engine {
     }
     return [];
   }
+  // The alarms that an alarm list counts. They were raised in the turn before, by rules, machines or sensors.
+  standing(n) { const level = clamp(Math.round(num(n.set.level)) || 2, 1, 3); return this.alarms.filter(a => a.active && a.level <= level); }
   // Why is this output on or off? Follows the wires back to the readings that decide it.
   why(id, port, depth = 0) {
     [id, port] = this.real([id, port]); const n = this.all[id]; if (!n || depth > 12) return [];
@@ -285,6 +288,7 @@ class Engine {
       case "entry": return port === 0 ? line(true, "entered by the operator") : line(port === 1 ? on : !on, this.out[id][1] === 1 ? "test in date" : "test is late");
       case "hold": return line(on, on ? "on" : "off").concat(up && !on ? this.why(up[0], up[1], depth + 1) : []);
       case "dose": return line(port === 0 ? !s.fault : on, s.say || "");
+      case "alarms": return on ? this.standing(n).filter(a => port === 0 || !a.seen && a.aside <= this.t).map(a => ({ ok: false, text: a.text })) : line(true, "quiet");
       case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : has(this.out[id]?.[0]) ? line(true, "quiet") : line(false, "can't tell");
       default: return line(on, on ? "on" : "off");
     }

@@ -52,7 +52,7 @@ Any part can fail. What it must never do is fail without a word, or leave a mach
 
 - **A sensor dies:** its reading becomes "no signal", never the last good value. Every rule that needs it goes to its safe side, and an alarm says which one.
 - **The link, the server or its computer stops:** the controller hears no heartbeat, and takes every machine to its safe side within about 15 seconds. You choose that side for each machine. The homes' power stays on, for example, and the river pump stops.
-- **A machine doesn't do as it was told:** an alarm says so. If it stays on its unsafe side, the rules hold back the heartbeat, so that the controller stops it.
+- **A machine doesn't do as it was told:** an alarm says so, and the beacon at the plant rings. If it stays on its unsafe side, the rules hold back the heartbeat, so that the controller stops it.
 - **Everything comes back:** what a person held off stays off. Nothing that a person has to start starts by itself.
 - **The window loses the server:** it shows no value at all and says NO CONTACT. It never shows an old value as if it were live.
 
@@ -70,7 +70,7 @@ Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` 
 
 **Plant** shows the equipment. **Rules** shows what makes it run, as boxes and wires, the way Grasshopper does it.
 
-- A **reading** is a sensor, or a test that a person does by hand.
+- A **reading** is a sensor, or a test that a person does by hand. The **alarm list** is one too: it's on while any alarm stands. Wire it to a beacon or a horn, so that people at the plant know, and not only the screens.
 - A **rule** turns readings into on or off: limits, on and off levels, dosing in pulses, "all of these", and so on.
 - A **screen** shows things: plots, a tank, or an operator screen that opens in a window of its own.
 - An **action** switches a machine or raises an alarm.
@@ -79,7 +79,7 @@ Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` 
 
 **New equipment:** press **Define new equipment**. Give it a name, a look, up to five readings and up to three switches. It appears in both views.
 
-**It checks the wiring before it runs.** With nothing picked, the panel lists what must change ("Fix before it can run a real plant") and what's worth knowing. A diagram where a dead sensor or a late test could switch a machine to its unsafe side is refused, with the reason in words.
+**It checks the wiring before it runs.** With nothing picked, the panel lists what must change ("Fix before it can run a real plant") and what's worth knowing. A diagram where a dead sensor or a late test could switch a machine to its unsafe side is refused, with the reason in words. It also tells you when an urgent alarm has no way to reach anyone at the plant.
 
 **To put a changed diagram to work,** sign in on the site's own computer as `admin` and press **Put it to work**. The machines go to their safe side for some seconds while it changes over. If the new diagram can't run, the one before it comes back. Earlier ones are kept in the site's folder under `earlier`.
 

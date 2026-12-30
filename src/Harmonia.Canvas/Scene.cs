@@ -194,6 +194,7 @@ public class Scene(Engine engine)
             case "number":
                 double? set = Engine.Following && Sliding != n.Id ? O(0) : n.Num("value"); var now = set ?? n.Num("min"); p.Text(x + 12, y + 48, Fmt(set, n.Num("digits")) + " " + n["unit"], 16, true, C.Ink); var tr = Track(n); var width = n.Num("max") - n.Num("min"); var part = Math.Clamp((now - n.Num("min")) / (width == 0 ? 1 : width), 0, 1);
                 p.Rect(tr.X, tr.Y, tr.W, 4, 2, C.Off); p.Dot(tr.X + tr.W * part, tr.Y + 2, 7, C.Pick, C.Face); break;
+            case "alarms": var stand = Engine.Standing(n).Count; Small(O(0) == null ? "Not known" : stand == 0 ? "Quiet" : stand == 1 ? "1 alarm stands" : $"{stand} alarms stand", y + 86, stand > 0); break;
             case "range": Small($"From {n["lo"]} to {n["hi"]}", y + 86); break;
             case "switch": Small(n.Num("on") <= n.Num("off") ? $"On below {n["on"]}, off above {n["off"]}" : $"On above {n["on"]}, off below {n["off"]}", y + 74); break;
             case "dose": Small(s.Say, y + (s.Fault ? 88 : 98), s.Fault); break;

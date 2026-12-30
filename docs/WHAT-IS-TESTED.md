@@ -39,7 +39,8 @@ Rapid SCADA's Administrator can work with the project that Harmonia makes: its o
 
 - **Trouble at random:** 67 hours of a simulated plant, twelve runs, 3,141 failures of the line, the orders, the server, its memory and the program. No machine stayed on its unsafe side for more than 25 s, and nothing failed without a sign.
 - **The rules of the two examples:** 240,000 steps with failing sensors and machines held off. The water valve never opened without passing tests, and air never ran at a low pH.
-- **The check on wiring:** in 4,320 runs of random diagrams, a dying sensor moved a machine to its unsafe side 59 times. It had warned of every one.
+- **The check on wiring:** in 4,320 runs of random diagrams, a dying sensor moved a machine to its unsafe side 395 times. It had warned of every one.
+- **Trouble reaches the people at the plant:** in both examples, each of the 6 machines in turn didn't do as it was told, and each of the 9 sensors in turn died. The beacon rang every time, within 100 s, and stopped when it was over. Until 30 December it stayed quiet when a machine failed, and only the screens said so.
 - **A node made of others** does what the old wires did: four parts, 12,000 steps each, with faults.
 - **What a screen shows** is what the rules in the server say: 300 looks at each example, both views, alarms and reasons included.
 - **C# and the web preview** give the same answers on eight runs, and find the same faults in 120 random diagrams.
