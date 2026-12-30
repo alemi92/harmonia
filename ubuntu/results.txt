@@ -52,7 +52,7 @@ ok	One Undo takes it away again
 ok	Alt+F4 closes that window alone	
 ok	The most urgent alarm comes up	1 River pump failed to start
 ok	No words are cut off: alarm list	
-ok	Clicking the pump says what's wrong	Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Rapid SCADA / Day 2, 10:40. Simulated readings, no plant is connected. / 10:39  Alarm: River pump failed to start / River pump / Failed to start / The rules ask for on. It reports off. / 1  River pump failed to start / 10:39 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 80 %, on below 85, off above 98 / Stop the plant / Hold it off / Show its rules / Back to alarms
+ok	Clicking the pump says what's wrong	Plant / Rules / Water and power / Leach tank / Open / Save as / Pause / Speed / Real time / Try a fault / River pump won't start / Undo / Fit / Arrange / Calm grey look / Rapid SCADA / Day 2, 10:39. Simulated readings, no plant is connected. / 10:38  Alarm: River pump failed to start / River pump / Failed to start / The rules ask for on. It reports off. / 1  River pump failed to start / 10:38 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 80 %, on below 85, off above 98 / Stop the plant / Hold it off / Show its rules / Back to alarms
 ok	No words are cut off: panel for the failed pump	
 ok	Accept marks the alarm as seen	
 ok	An alarm can be set aside	
@@ -63,7 +63,7 @@ ok	A press counts, even when the plant changes while the button is down
 ok	The panel is made afresh after that	
 ok	Equipment moves	
 ok	No words are cut off: setting up a symbol	
-ok	A pipe can be pulled between two blue dots	10:41  Let go of Homes line     10:41  Held off by hand: Homes line     10:41  Let go of Homes line
+ok	A pipe can be pulled between two blue dots	10:40  Held off by hand: Homes line     10:40  Let go of Homes line     10:40  Held off by hand: Homes line
 ok	No words are cut off: setting up a pipe	
 ok	Undo twice puts it all back	
 ok	No words are cut off: plant view, Leach tank	
@@ -85,16 +85,16 @@ ok	The right one opens the site	Rapid SCADA
 ok	Readings come from the server	
 ok	No words are cut off: a live site	
 ok	A beacon that rings with nothing in the list is spoken of	
-ok	The first hand test is taken by the server	Sent. Waiting for the plant's answer.
-ok	And the second	Done. Chlorine by hand.
+ok	The first hand test is taken by the server	Done. Cloudiness by hand.
+ok	And the second	Sent. Waiting for the plant's answer.
 ok	Start reaches the pump, and it reports that it runs	Done. Operator start.
 ok	No words are cut off: the panel of a live pump	
 ok	Holding it off stops it	Done. River pump.
 ok	Letting go starts it again	Done. River pump.
 ok	An operator can't decide whether the rules switch machines	
 ok	Leaving goes back to the simulation	
-ok	The pump's alarm comes from the server	09:45  River pump failed to start     09:41  admin: tries a fault on the pretend plant     09:41  Shops line: asked to go on
-ok	The alarm says in the same words as the plant view what is wrong	09:45  River pump failed to start     09:41  admin: tries a fault on the pretend plant     09:41  Shops line: asked to go on
+ok	The pump's alarm comes from the server	09:42  admin: tries a fault on the pretend plant     09:42  Shops line: asked to go on     09:40  Homes line: asked to go on
+ok	The alarm says in the same words as the plant view what is wrong	09:42  admin: tries a fault on the pretend plant     09:42  Shops line: asked to go on     09:40  Homes line: asked to go on
 ok	No words are cut off: a live alarm	
 ok	Accepting it is taken by the server	Done. River pump failed to start.
 ok	A new node is wired to the tank	The pretend plant has no fault now.
@@ -102,7 +102,7 @@ ok	It says that the plant doesn't run this yet
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
 ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 09:49. Live from Rapid SCADA, signed in as admin.
-WRONG	No old value stays on the screen, and it says that there is no contact	Day 1, 09:56. Live from Rapid SCADA, signed in as admin.
+ok	No old value stays on the screen, and it says that there is no contact	Day 1, 09:50. NO CONTACT since 01:30:07. Client is not logged in. Try again later.
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	
 ok	No words are cut off: plant view on a small screen	
