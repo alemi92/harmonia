@@ -29,7 +29,7 @@ public class PlantView(Engine engine)
     public bool Arranging { get; set; }
     public (string From, double X, double Y)? Pull { get; set; }
 
-    public (Node Node, OwnKind Kind)? OwnOf(PlantItem it) => it.Type == "own" && Doc.Find(it.Node) is { } n && Engine.KindOf(n).Own is { } k ? (n, k) : null;
+    public (Node Node, OwnKind Kind)? OwnOf(PlantItem it) => it.Type == "own" && Engine.Find(it.Node) is { } n && Engine.KindOf(n).Own is { } k ? (n, k) : null;
     public string Shape(PlantItem it) => it.Type == "own" ? OwnOf(it)?.Kind.Shape ?? "box" : it.Type;
     public (double W, double H) Size(PlantItem it) => Sizes.GetValueOrDefault(Shape(it), Sizes["box"]);
     public static bool IsMachine(string shape) => shape is "pump" or "blower" or "valve" or "homes" or "shops" or "beacon";
@@ -51,7 +51,7 @@ public class PlantView(Engine engine)
         }
         if (it.Run is not > 0 && it.Command == null) return new(true, "none", "");
         if (it.Run is > 0 && w.Ran == null) return new(false, "lost", "No signal"); var on = it.Run is > 0 ? w.Ran == 1 : w.Asked == true;
-        if (w.Bad != "") return new(on, "bad", char.ToUpperInvariant(w.Bad[0]) + w.Bad[1..]); var held = it.Command != null && Doc.Find(it.Command)?.Num("held") is not (null or 0);
+        if (w.Bad != "") return new(on, "bad", char.ToUpperInvariant(w.Bad[0]) + w.Bad[1..]); var held = it.Command != null && Engine.Find(it.Command) != null && Engine.State(it.Command).Held;
         return new(on, on ? "on" : "off", held ? "Held off by hand" : t switch { "valve" => on ? "Open" : "Closed", "homes" or "shops" => on ? "Power on" : "Power off", "beacon" => on ? "Ringing" : "Quiet", _ => on ? "Running" : "Stopped" }, held);
     }
     public bool Flows(PlantPipe p) => p.Flow.All(f => { var no = f.StartsWith('!'); if (Screen.Find(no ? f[1..] : f) is not { } it) return false; var on = it.Value != null && it.Run is not > 0 ? ValueOf(it) > 0.05 : StateOf(it).On; return on != no; });
@@ -84,11 +84,11 @@ public class PlantView(Engine engine)
     /// <summary>The button on an operator or hand test card. It can be pressed only when Ready is true.</summary>
     public PartButton? ButtonOf(PlantItem it)
     {
-        if (Doc.Find(it.Node) is not { } n) return null;
+        if (Engine.Find(it.Node) is not { } n) return null;
         return it.Type switch { "start" => new(it.X + 12, it.Y + 56, 74, 26, Engine.State(n.Id).Running ? "Stop" : "Start"), "test" => new(it.X + 12, it.Y + 70, 108, 26, !Engine.SimulateOperator ? "Enter test" : n.Num("auto") != 0 ? "Miss the tests" : "Test now"), _ => null };
     }
-    public bool Ready(PlantItem it) => it.Type != "start" || it.Node != null && Doc.Find(it.Node) != null && (Engine.State(it.Node).Running || Engine.In(it.Node).ElementAtOrDefault(0) == 1);
-    (double Lo, double Hi) Band(PlantItem it) => Doc.Find(it.Band) is { } n ? (n.Num("lo"), n.Num("hi")) : (it.Low ?? double.NegativeInfinity, it.High ?? double.PositiveInfinity);
+    public bool Ready(PlantItem it) => it.Type != "start" || it.Node != null && Engine.Find(it.Node) != null && (Engine.State(it.Node).Running || Engine.In(it.Node).ElementAtOrDefault(0) == 1);
+    (double Lo, double Hi) Band(PlantItem it) => Engine.Find(it.Band) is { } n ? (n.Num("lo"), n.Num("hi")) : (it.Low ?? double.NegativeInfinity, it.High ?? double.PositiveInfinity);
 
     /// <summary>Draws the plant. Now is a running count of milliseconds that moves fans, bubbles and unaccepted alarms.</summary>
     public void Draw(IPainter p, Palette C, double now = 0)
@@ -149,10 +149,10 @@ public class PlantView(Engine engine)
                 var text = Scene.Fmt(v, digits); p.Text(x + 12, y + 46, text, 20, true, ok ? C.Ink : C.Bad); if (v != null) p.Text(x + 18 + Scene.Wide(text, 20), y + 46, unit, 13, false, C.Mute);
                 p.Rect(x + 12, y + 60, w - 24, 9, 2, M.Pipe); p.Rect(At(lo), y + 60, Math.Max(2, At(hi) - At(lo)), 9, 0, M.Good); if (v is { } z) p.Poly([(At(z), y + 62), (At(z) - 7, y + 76), (At(z) + 7, y + 76)], ok ? C.Ink : C.Bad, C.Face, 1); break;
             }
-            case "start": p.Text(x + 12, y + 44, Doc.Find(it.Node) is not { } go ? "Not set up" : Engine.State(go.Id).Running ? "Running the plant" : Ready(it) ? "Ready to start" : "Not ready yet", 14, false, C.Mute); break;
+            case "start": p.Text(x + 12, y + 44, Engine.Find(it.Node) is not { } go ? "Not set up" : Engine.State(go.Id).Running ? "Running the plant" : Ready(it) ? "Ready to start" : "Not ready yet", 14, false, C.Mute); break;
             case "test":
             {
-                if (Doc.Find(it.Node) is not { } n) break; var o = Engine.Out(n.Id); double? got = o.ElementAtOrDefault(0); var (lo, hi) = Band(it); var (unit, digits) = Engine.UnitOf(new End(n.Id, 0)); var ok = got >= lo && got <= hi; var due = o.ElementAtOrDefault(1) == 1;
+                if (Engine.Find(it.Node) is not { } n) break; var o = Engine.Out(n.Id); double? got = o.ElementAtOrDefault(0); var (lo, hi) = Band(it); var (unit, digits) = Engine.UnitOf(new End(n.Id, 0)); var ok = got >= lo && got <= hi; var due = o.ElementAtOrDefault(1) == 1;
                 p.Text(x + 12, y + 44, got == null ? "No test yet" : Scene.Fmt(got, digits) + " " + unit, 18, true, ok ? C.Ink : C.Bad); p.Text(x + 12, y + 61, due ? "Next in " + Scene.Span(Engine.State(n.Id).Due) : "No test in date", 12, false, due ? C.Mute : M.Warn); break;
             }
             case "trend": if (Doc.Find(it.Node) is { Kind: "plot" } plot) plotter.Plot(p, C, plot, Engine.State(plot.Id), x + 40, y + 34, w - 54, h - 72); break;

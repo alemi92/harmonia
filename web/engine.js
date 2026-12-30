@@ -33,6 +33,7 @@ class LeachPlant {
     v[103] = this.cn + 1.5 * n.next();
     v[105] = 81 + 1.4 * Math.sin(t / 1800);
   }
+  knows(ch) { return ch in this.val; }
   read(ch) { return ch in this.val ? this.val[ch] : null; }
   hand(ch) { return ch === 101 ? this.ph : ch === 102 ? this.ox : ch === 103 ? this.cn : this.read(ch); }
 }
@@ -63,8 +64,16 @@ class WaterPlant {
     v[114] = this.m3 / 25 * 100; v[115] = this.fault === "sensor" ? null : Math.max(0, this.ntu + 0.5 * n.next()); v[116] = this.cl;
     v[401] = bit(c[301] === 1); v[402] = bit(c[302] === 1); v[403] = bit(pump); v[404] = bit(open); // what the machines report back
   }
+  knows(ch) { return ch in this.val; }
   read(ch) { return ch in this.val ? this.val[ch] : null; }
   hand(ch) { return ch === 115 ? this.ntu : this.read(ch); }
+}
+
+// A plant for diagrams that have no simulation of their own. It knows no channel, so readings show their pretend value and machines do as they're told.
+class PretendPlant {
+  constructor() { this.fault = ""; }
+  static faults = [["", "Nothing wrong"], ["silent", "Every reading goes dead"], ["deaf", "Machines don't obey"]];
+  setFault(f) { this.fault = f; } write() {} step() {} knows() { return false; } read() { return null; } hand() { return null; }
 }
 
 // Equipment that a person defined in this diagram becomes a kind of part of its own. Its readings come out, its switches go in.
@@ -75,47 +84,79 @@ function ownKind(d) {
 }
 const HEAD0 = 26;
 
-const PLANTS = { leach: LeachPlant, water: WaterPlant };
+// A part that a person made by wiring other parts together. From outside it looks like any other part.
+function partKind(p) { return { part: p, group: "My parts", name: p.name, about: p.about || "Made of other parts", w: 216, h: Math.max(84, HEAD0 + 14 + Math.max(p.in.length, p.out.length) * 22 + 6), in: p.in.map(i => [i[0], i[1]]), out: p.out.map(o => [o[0], o[1]]), set: p.set.map(q => [q[0], q[1], q[2], q[4]]) }; }
+function kindsOf(basic, doc) { const cat = { ...basic }; for (const d of doc.types ?? []) cat[d.id] = ownKind(d); for (const p of doc.parts ?? []) cat[p.id] = partKind(p); return cat; }
+
+const PLANTS = { leach: LeachPlant, water: WaterPlant }, plantOf = id => PLANTS[id] ?? PretendPlant;
 const has = v => v !== null && v !== undefined;
 const num = v => { const x = parseFloat(v); return isNaN(x) ? 0 : x; };
 const bit = v => (v ? 1 : 0);
+const filled = v => v !== undefined && v !== null && String(v).trim() !== "";
+
+// Opens up every made part, so that only basic parts are left. What was inside "pump1" is called "pump1/name".
+// wired: what a person sees at each input. feeds: the basic output that really drives it.
+function flatten(doc, cat) {
+  const all = {}, basic = [], wires = [];
+  const open = (nodes, links, at) => {
+    for (const n of nodes) {
+      const id = at + n.id, part = cat[n.kind].part, m = at ? { ...n, id, set: { ...n.set } } : n; all[id] = m; if (!part) { basic.push(m); continue; }
+      const inner = part.nodes.map(q => ({ ...q, set: { ...q.set } })); for (const [key, , , to] of part.set) for (const t of to) { const [i, k] = t.split("."), q = inner.find(x => x.id === i); if (q) q.set[k] = m.set[key]; }
+      open(inner, part.wires, id + "/");
+    }
+    for (const [a, b] of links) wires.push([at + a, at + b]);
+  };
+  open(doc.nodes, doc.wires, "");
+  const cut = e => { const i = e.lastIndexOf("."); return [e.slice(0, i), +e.slice(i + 1)]; };
+  const real = ([id, p]) => { for (let q; (q = all[id] && cat[all[id].kind].part?.out[p]);) { const [i, k] = cut(q[2]); id = id + "/" + i; p = k; } return [id, p]; };
+  const wired = {}, feeds = {}; for (const id in all) { wired[id] = cat[all[id].kind].in.map(() => null); feeds[id] = cat[all[id].kind].in.map(() => null); }
+  const reach = (id, p, from) => { if (!wired[id] || !(p in wired[id])) return; wired[id][p] = from; feeds[id][p] = real(from); for (const t of cat[all[id].kind].part?.in[p][2] ?? []) { const [i, k] = cut(t); reach(id + "/" + i, k, from); } };
+  for (const [a, b] of wires) { const [j, q] = cut(b); reach(j, q, cut(a)); }
+  // Every part comes after the ones that feed it.
+  const seen = {}, order = [], visit = id => { if (seen[id]) return; seen[id] = 1; for (const s of feeds[id]) if (s && all[s[0]]) visit(s[0]); order.push(all[id]); }; for (const n of basic) visit(n.id);
+  return { all, order, wired, feeds, real };
+}
+
+// Signals are "yes" (1), "no" (0) or unknown (null). Unknown never turns into yes: it travels along the wires until it reaches a machine, which then goes to its safe side.
+const allOf = v => (v.some(x => x === 0) ? 0 : v.some(x => !has(x)) ? null : bit(v.length > 0));
+const anyOf = v => (v.some(x => x === 1) ? 1 : v.some(x => !has(x)) ? null : 0);
 
 class Engine {
   constructor(doc, catalog) {
-    this.cat = this.base = catalog.kinds; this.doc = doc; this.t = doc.start; this.plant = new PLANTS[doc.plant]();
+    this.cat = this.base = catalog.kinds; this.doc = doc; this.t = doc.start; this.plant = new (plantOf(doc.plant))(); this.patience = 15;
     this.st = {}; this.out = {}; this.inp = {}; this.log = []; this.alarms = []; this.watch = {}; this.simulated = true; this.compile();
   }
   // Which outputs feed each input, and an order in which every part comes after the parts that feed it.
   compile() {
-    this.cat = { ...this.base }; for (const d of this.doc.types ?? []) this.cat[d.id] = ownKind(d);
-    const { nodes, wires } = this.doc; this.src = {}; this.wired = {};
-    for (const n of nodes) { this.src[n.id] = this.cat[n.kind].in.map(() => null); this.st[n.id] ??= {}; this.out[n.id] ??= this.cat[n.kind].out.map(() => null); }
-    for (const [a, b] of wires) { const [i, p] = a.split("."), [j, q] = b.split("."); if (this.src[j]) this.src[j][+q] = [i, +p]; }
-    const seen = {}, order = [], visit = n => { if (seen[n.id]) return; seen[n.id] = 1; for (const s of this.src[n.id]) { const m = s && nodes.find(x => x.id === s[0]); if (m) visit(m); } order.push(n); };
-    nodes.forEach(visit); this.order = order;
-    for (const id in this.st) if (!this.src[id]) { delete this.st[id]; delete this.out[id]; delete this.inp[id]; }
+    this.cat = kindsOf(this.base, this.doc); const f = flatten(this.doc, this.cat); this.all = f.all; this.src = f.wired; this.feeds = f.feeds; this.order = f.order; this.real = f.real;
+    for (const id in this.all) { const k = this.cat[this.all[id].kind]; this.st[id] ??= {}; if (this.out[id]?.length !== k.out.length) this.out[id] = k.out.map(() => null); }
+    for (const id in this.st) if (!this.all[id]) { delete this.st[id]; delete this.out[id]; delete this.inp[id]; this.alarms = this.alarms.filter(a => a.from !== id && !a.key.startsWith(id + ".")); }
   }
   // Would a wire from a to b make a loop?
   loops(a, b) { const seen = {}, up = id => { if (id === b) return true; if (seen[id]) return false; seen[id] = 1; return (this.src[id] || []).some(s => s && up(s[0])); }; return up(a); }
+  value([id, p]) { return this.out[id]?.[p] ?? null; }
   step(dt) {
     this.t += dt; this.plant.step(dt, this.t);
-    for (const n of this.order) {
-      const src = this.src[n.id], ins = src.map(s => (s ? this.out[s[0]]?.[s[1]] ?? null : null));
-      this.inp[n.id] = ins; this.out[n.id] = this.eval(n, ins, src, this.st[n.id], dt);
-    }
+    for (const n of this.order) { const src = this.feeds[n.id], ins = src.map(s => (s ? this.value(s) : null)); this.inp[n.id] = ins; this.out[n.id] = this.eval(n, ins, src, this.st[n.id], dt); }
+    for (const id in this.all) { const part = this.cat[this.all[id].kind].part; if (part) { this.inp[id] = this.feeds[id].map(s => (s ? this.value(s) : null)); this.out[id] = part.out.map((_, p) => this.value(this.real([id, p]))); } }
     this.check(dt);
   }
-  // Is each machine doing what it was asked? One that isn't, for longer than it needs, is an alarm.
+  // Is each machine doing what it was asked, and is each reading alive? One that isn't, for longer than it needs, is an alarm.
   check(dt) {
     const own = this.doc.view?.items ?? []; for (const id in this.watch) if (!own.some(i => i.id === id)) { delete this.watch[id]; this.alarms = this.alarms.filter(a => a.key !== "eq." + id); }
     for (const it of own) {
-      const w = (this.watch[it.id] ??= { bad: "", trend: {} }), [vn, vp] = (it.value || ".").split("."); if (it.value) this.record(w.trend, [this.out[vn]?.[+vp] ?? null], [null], this.doc.plant === "leach" ? 1.5 : 24);
-      const c = it.cmd && this.st[it.cmd], ran = it.run ? this.plant.read(num(it.run)) : null, asked = c ? c.sent : undefined;
+      const w = (this.watch[it.id] ??= { bad: "", trend: {} }), [vn, vp] = (it.value || ".").split("."); if (it.value) this.record(w.trend, [this.out[vn]?.[+vp] ?? null], [null], this.doc.view.hours ?? 24);
+      const c = it.cmd && this.st[it.cmd], asked = c ? c.sent : undefined, ran = !it.run ? null : this.pretends(it.run) ? (this.plant.fault === "deaf" ? 0 : asked ?? null) : this.plant.read(num(it.run));
       w.ran = ran; w.asked = asked; const off = it.run && asked !== undefined && has(ran) && (ran === 1) !== (asked === 1);
       if (!off) { w.since = undefined; if (w.bad) { w.bad = ""; this.clear("eq." + it.id, it.label); } continue; }
-      w.since ??= this.t; if (this.t - w.since < Math.max(15, 2 * dt + 1)) continue;
+      w.since ??= this.t; if (this.t - w.since < Math.max(this.patience, 2 * dt + 1)) continue;
       const verb = it.type === "valve" ? (asked ? "failed to open" : "failed to close") : asked ? "failed to start" : "failed to stop";
       if (w.bad !== verb) { w.bad = verb; this.raise("eq." + it.id, it.label + " " + verb, 1, it.id); }
+    }
+    for (const n of this.order) {
+      if (n.kind !== "reading" && !this.cat[n.kind].own) continue; const s = this.st[n.id], o = this.out[n.id], dead = o.some(v => !has(v)), key = "rd." + n.id;
+      if (!dead) { s.lostAt = undefined; if (s.lost) { s.lost = 0; this.clear(key, n.title + " reads again"); } continue; }
+      s.lostAt ??= this.t; if (!s.lost && this.t - s.lostAt >= Math.max(60, this.patience)) { s.lost = 1; this.raise(key, n.title + ": " + (s.say || "no signal"), 2, n.id); }
     }
   }
   // The alarm list: each one is active or over, accepted or not, and can be set aside for a while.
@@ -124,7 +165,10 @@ class Engine {
   accept(key) { const a = this.alarms.find(x => x.key === key); if (!a) return; a.seen = true; this.say("Accepted: " + a.text, 0); if (!a.active) this.alarms = this.alarms.filter(x => x !== a); }
   setAside(key, hours) { const a = this.alarms.find(x => x.key === key); if (a) { a.aside = this.t + hours * 3600; this.say("Set aside for " + hours + " h: " + a.text, 0); } }
   live() { return this.alarms.filter(a => a.aside <= this.t).sort((a, b) => a.level - b.level || b.t - a.t); }
-  press(id) { this.st[id].press = 1; }
+  // What a person does: start or stop, try a dose again, take a hand test, hold a machine off.
+  order1(id, on) { if (on && this.all[id].kind === "start" && this.inp[id]?.[0] !== 1) return; this.st[id].order = on ? 1 : -1; }
+  press(id) { this.order1(id, !this.st[id].run); }
+  hold(id, on) { const s = this.st[id]; if (!!s.held === !!on) return; s.held = on ? 1 : 0; this.say((on ? "Held off by hand: " : "Let go of ") + this.all[id].title, 0); }
   say(text, bad) { this.log.unshift({ t: this.t, text, bad }); if (this.log.length > 60) this.log.pop(); }
   // Keeps 240 points for a plot. A short pulse between two points still shows, because "on" is remembered until the next one.
   record(s, ins, src, hours) {
@@ -135,35 +179,46 @@ class Engine {
       s.last = this.t; s.h.push([this.t, ...ins.map((v, j) => (src[j] && this.type(src[j]) === "bit" && has(v) ? s.seen[j] : v))]); s.seen = ins.map(() => 0); if (s.h.length > 241) s.h.shift();
     }
   }
-  type([id, p]) { return this.cat[this.doc.nodes.find(x => x.id === id).kind].out[p][1]; }
+  type([id, p]) { return this.cat[this.all[id].kind].out[p][1]; }
   // Unit and decimals of an output.
-  unit(id, p) { const m = this.doc.nodes.find(x => x.id === id), d = this.cat[m.kind].own?.reads[p]; return d ? { unit: d.unit || "", digits: d.digits ?? 1 } : { unit: m.set.unit || "", digits: num(m.set.digits ?? 1) }; }
+  unit(id, p) { [id, p] = this.real([id, p]); const m = this.all[id], d = this.cat[m.kind].own?.reads[p]; return d ? { unit: d.unit || "", digits: d.digits ?? 1 } : { unit: m.set.unit || "", digits: num(m.set.digits ?? 1) }; }
+  // In a practice run, a channel that the simulation doesn't know shows its pretend value.
+  pretends(ch) { return this.simulated && !this.plant.knows(num(ch)); }
+  take(ch, pretend) { return !this.pretends(ch) ? this.plant.read(num(ch)) : this.plant.fault === "silent" ? null : num(pretend); }
   eval(n, i, src, s, dt) {
-    const g = n.set, t = this.t, v = i[0], pressed = s.press === 1, own = this.cat[n.kind].own; s.press = 0;
+    const g = n.set, t = this.t, v = i[0], own = this.cat[n.kind].own, order = s.order ?? 0; s.order = 0;
     if (own) {
       own.cmds.forEach((c, j) => { if (src[j]) this.plant.write(num(g["w" + j]), i[j] === 1 ? 1 : 0); });
-      return own.reads.map((r, j) => { const x = this.simulated ? num(g["p" + j]) : this.plant.read(num(g["c" + j])); return r.type === "bit" && has(x) ? bit(x !== 0) : x; }); // a simulated plant doesn't know this equipment
+      return own.reads.map((r, j) => { const x = this.take(g["c" + j], g["p" + j]); return r.type === "bit" && has(x) ? bit(x !== 0) : x; });
     }
     switch (n.kind) {
-      case "reading": return [this.plant.read(num(g.channel))];
-      case "number": return [num(g.value)];
-      case "toggle": return [bit(num(g.on))];
+      // A dead, impossible or frozen reading is no reading.
+      case "reading": {
+        const x = this.take(g.channel, g.pretend); if (!has(x)) { s.say = "no signal"; s.prev = undefined; return [null]; }
+        if (x !== s.prev || s.movedAt === undefined) { s.prev = x; s.movedAt = t; }
+        if (filled(g.least) && x < num(g.least) || filled(g.most) && x > num(g.most)) { s.say = "reads " + x.toFixed(clamp(num(g.digits), 0, 4)) + ", which can't be right"; return [null]; }
+        if (num(g.stuck) > 0 && !this.pretends(g.channel) && t - s.movedAt > num(g.stuck) * 60) { s.say = "hasn't moved for " + g.stuck + " minutes"; return [null]; }
+        s.say = ""; return [x];
+      }
+      case "number": return [s.manual ?? num(g.value)];
+      case "toggle": return [bit(s.manual ?? num(g.on))];
       case "entry": {
         const gap = num(g.every) * 3600, h = t / 3600 % 24, shift = h >= num(g.from) && h < num(g.to);
-        if (pressed || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
+        if (order > 0 || (num(g.auto) === 1 && shift && (s.at === undefined || t - s.at >= gap))) { const r = this.plant.hand(num(g.channel)); if (has(r)) { s.val = r; s.at = t; } }
         const fresh = s.at !== undefined && t - s.at <= gap + 600;
         s.due = s.at === undefined ? 0 : gap - (t - s.at);
         return [s.val ?? null, bit(fresh), bit(!fresh)];
       }
-      case "range": { const ok = has(v) && v >= num(g.lo) && v <= num(g.hi); return [bit(ok), bit(!ok && src[0])]; }
-      case "switch":
-        if (!has(v)) s.on = 0;
-        else if (num(g.on) <= num(g.off)) { if (v < num(g.on)) s.on = 1; else if (v > num(g.off)) s.on = 0; }
-        else if (v > num(g.on)) s.on = 1; else if (v < num(g.off)) s.on = 0;
+      case "range": { if (!has(v)) return [null, null]; const ok = v >= num(g.lo) && v <= num(g.hi); return [bit(ok), bit(!ok)]; }
+      case "switch": {
+        const on = num(g.on), off = num(g.off), lost = num(g.lost);
+        if (!has(v)) { if (lost === 1) s.on = 1; else if (lost !== 2) { s.on = 0; return [null]; } }
+        else if (on <= off) { if (v < on) s.on = 1; else if (v > off) s.on = 0; } else if (v > on) s.on = 1; else if (v < off) s.on = 0;
         return [s.on ?? 0];
+      }
       case "dose": {
         s.ph ??= 0; s.n ??= 0; s.since ??= t; s.fault ??= 0;
-        if (pressed) { s.fault = 0; s.n = 0; s.ph = 0; }
+        if (order > 0) { s.fault = 0; s.n = 0; s.ph = 0; }
         const may = !src[1] || i[1] === 1;
         if (!has(v) || !may || s.fault || v > num(g.max)) { if (!s.fault) s.n = 0; s.ph = 0; s.say = s.fault ? "Gave up. Check the pump" : !has(v) ? "No reading, so no dosing" : may ? "Too high, so no dosing" : "Not allowed now"; return [0, s.fault]; }
         if (s.ph === 0) { if (v < num(g.below)) { s.ph = 1; s.since = t; s.n = 1; } }
@@ -181,8 +236,8 @@ class Engine {
         if (w !== s.o && t - s.since >= num(g.min) * 60) { s.o = w; s.since = t; }
         s.left = Math.max(0, num(g.min) * 60 - (t - s.since)); return [s.o];
       }
-      case "all": { let k = 0, ok = true; src.forEach((w, j) => { if (w) { k++; if (i[j] !== 1) ok = false; } }); return [bit(k > 0 && ok)]; }
-      case "any": return [bit(i.some(x => x === 1))];
+      case "all": return [allOf(i.filter((_, j) => src[j]))];
+      case "any": return [anyOf(i.filter((_, j) => src[j]))];
       case "not": return [has(v) ? bit(v !== 1) : null];
       case "maths": {
         if (!has(v) || !has(i[1])) return [null];
@@ -193,52 +248,44 @@ class Engine {
         if (!ok && s.run) { s.run = 0; this.say(n.title + ": stopped, and waits for a person", 0); }
         if (day > s.day) { s.day = day; s.want = bit(num(g.auto) === 1); }
         if (s.want && (t / 3600 - num(g.at)) % 24 > 8) s.want = 0;
-        if (pressed) { s.want = 0; s.run = s.run ? 0 : bit(ok); } else if (s.want && ok) { s.run = 1; s.want = 0; }
+        if (order) { s.want = 0; s.run = bit(order > 0 && ok); } else if (s.want && ok) { s.run = 1; s.want = 0; }
         return [s.run];
       }
-      case "shed": {
-        s.on ??= [1, 1, 1]; const b = num(g.back), lim = [num(g.pumps), num(g.shops), num(g.homes)];
-        // With no battery reading the pumps and shops go off, and the homes stay as they were.
-        lim.forEach((l, j) => {
-          const was = s.on[j]; if (!has(v)) { if (j < 2) s.on[j] = 0; } else if (v < l) s.on[j] = 0; else if (v >= l + b) s.on[j] = 1;
-          if (was !== s.on[j]) this.say(["Pumps", "Shops", "Homes"][j] + (s.on[j] ? " have power again" : " lose power, battery is low"), s.on[j] ? 0 : 1);
-        });
-        return s.on.slice();
-      }
       case "plot": case "screen": this.record(s, i, src, g.hours); return [];
-      case "command": if (src[0]) { const w = v === 1 && !num(g.held) ? 1 : 0; if (s.sent !== w) { s.sent = w; s.n = (s.n ?? -1) + 1; } this.plant.write(num(g.channel), w); } return [];
+      // With nothing certain to go on, the machine goes to its safe side.
+      case "command": if (src[0]) { const w = s.held ? 0 : has(v) ? bit(v === 1) : bit(num(g.doubt) === 1); if (s.sent !== w) { s.sent = w; s.n = (s.n ?? -1) + 1; } this.plant.write(num(g.channel), w); } return [];
       case "alarm": {
-        s.since ??= {}; s.up ??= {}; let ring = 0; s.why = [];
+        s.since ??= {}; s.up ??= {}; let ring = 0, unsure = false; s.why = [];
         src.forEach((w, j) => {
-          if (!w) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.alarms = this.alarms.filter(a => a.key !== n.id + "." + j); } return; } const on = i[j] !== 0; // a lost signal counts too
-          if (!on) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.clear(n.id + "." + j, this.name(w)); } return; }
-          s.since[j] ??= t;
-          if (t - s.since[j] >= num(g.after) * 60) { if (!s.up[j]) { s.up[j] = 1; this.raise(n.id + "." + j, this.name(w), clamp(Math.round(num(g.level)) || 2, 1, 3), w[0]); } ring = 1; s.why.push(this.name(w)); }
+          const key = n.id + "." + j, name = this.src[n.id][j]; if (!w) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.alarms = this.alarms.filter(a => a.key !== key); } return; }
+          if (i[j] === 0) { s.since[j] = null; if (s.up[j]) { s.up[j] = 0; this.clear(key, this.name(name)); } return; }
+          s.since[j] ??= t; if (t - s.since[j] < num(g.after) * 60) return;
+          if (!has(i[j])) { unsure = true; return; } // unknown starts no alarm here, because the dead reading behind it has its own. It ends none either.
+          if (!s.up[j]) { s.up[j] = 1; this.raise(key, this.name(name), clamp(Math.round(num(g.level)) || 2, 1, 3), this.real(name)[0]); } ring = 1; s.why.push(this.name(name));
         });
-        return [ring];
+        return [ring ? 1 : unsure ? null : 0];
       }
     }
     return [];
   }
   // Why is this output on or off? Follows the wires back to the readings that decide it.
   why(id, port, depth = 0) {
-    const n = this.doc.nodes.find(x => x.id === id); if (!n || depth > 8) return [];
-    const g = n.set, s = this.st[id], i = this.inp[id] || [], src = this.src[id], v = i[0], on = this.out[id]?.[port] === 1, up = src[0], { unit, digits: dg } = up ? this.unit(up[0], up[1]) : { unit: "", digits: 1 };
+    [id, port] = this.real([id, port]); const n = this.all[id]; if (!n || depth > 12) return [];
+    const g = n.set, s = this.st[id], i = this.inp[id] || [], src = this.feeds[id], v = i[0], on = this.out[id]?.[port] === 1, up = src[0], { unit, digits: dg } = up ? this.unit(up[0], up[1]) : { unit: "", digits: 1 };
     const val = has(v) ? (v.toFixed(clamp(dg, 0, 4)) + " " + unit).trim() : "no reading", line = (ok, text) => [{ ok, text: n.title + ": " + text }];
     switch (n.kind) {
       case "all": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w : w.filter(q => !q[1])).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
       case "any": { const w = src.map((q, j) => [q, i[j] === 1]).filter(q => q[0]); return (on ? w.filter(q => q[1]) : w).flatMap(q => this.why(q[0][0], q[0][1], depth + 1)); }
       case "start": return on ? line(true, "running") : i[0] === 1 ? line(false, "waits for a person to press Start") : line(false, "can't start yet").concat(up ? this.why(up[0], up[1], depth + 1) : []);
-      case "range": return line((port === 0) === on, val + ", allowed " + g.lo + " to " + g.hi);
-      case "switch": return line(on, val + ", on below " + g.on + ", off above " + g.off);
+      case "range": return line(has(v) && (port === 0) === on, val + ", allowed " + g.lo + " to " + g.hi);
+      case "switch": return line(on, val + (num(g.on) <= num(g.off) ? ", on below " + g.on + ", off above " + g.off : ", on above " + g.on + ", off below " + g.off));
       case "entry": return port === 0 ? line(true, "entered by the operator") : line(port === 1 ? on : !on, this.out[id][1] === 1 ? "test in date" : "test is late");
-      case "shed": return line(on, "battery " + val + ", " + ["pumps", "shops", "homes"][port] + " off below " + num([g.pumps, g.shops, g.homes][port]) + " %");
       case "hold": return line(on, on ? "on" : "off").concat(up && !on ? this.why(up[0], up[1], depth + 1) : []);
       case "dose": return line(port === 0 ? !s.fault : on, s.say || "");
-      case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : line(true, "quiet");
+      case "alarm": return on ? (s.why || []).map(t => ({ ok: false, text: t })) : has(this.out[id]?.[0]) ? line(true, "quiet") : line(false, "can't tell");
       default: return line(on, on ? "on" : "off");
     }
   }
-  name([id, p]) { const m = this.doc.nodes.find(x => x.id === id), o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
+  name([id, p]) { const m = this.all[id], o = this.cat[m.kind].out; return m.title + (o.length > 1 ? " (" + o[p][0] + ")" : ""); }
 }
-if (typeof module !== "undefined") module.exports = { Engine, PLANTS, SHAPES, ownKind, clamp, has, num, bit };
+if (typeof module !== "undefined") module.exports = { Engine, Noise, allOf, anyOf, PLANTS, plantOf, SHAPES, ownKind, partKind, kindsOf, flatten, clamp, has, num, bit, filled };

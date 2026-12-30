@@ -20,7 +20,7 @@ class PlantView {
     if (!it.run && !it.cmd) return { on: true, key: "none", text: "" };
     const on = it.run ? w.ran === 1 : w.asked === 1; if (it.run && !has(w.ran)) return { on: false, key: "lost", text: "No signal" };
     if (w.bad) return { on, key: "bad", text: w.bad[0].toUpperCase() + w.bad.slice(1) };
-    const held = it.cmd && num(this.e.doc.nodes.find(n => n.id === it.cmd)?.set.held);
+    const held = it.cmd && !!this.e.st[it.cmd]?.held;
     return { on, key: on ? "on" : "off", held, text: held ? "Held off by hand" : t === "valve" ? (on ? "Open" : "Closed") : line ? (on ? "Power on" : "Power off") : t === "beacon" ? (on ? "Ringing" : "Quiet") : on ? "Running" : "Stopped" };
   }
   flows(p) { return p.flow.every(f => { const no = f[0] === "!", it = this.item(no ? f.slice(1) : f); if (!it) return false; const v = it.value && !it.run ? (this.val(it.value) ?? 0) > 0.05 : this.state(it).on; return no ? !v : v; }); }
@@ -42,7 +42,7 @@ class PlantView {
   }
   pipes(it) { return !["gauge", "start", "test", "trend"].includes(it.type); }
   button(it) {
-    const s = this.e.st[it.node] ?? {}, n = this.e.doc.nodes.find(q => q.id === it.node); if (!n) return null;
+    const s = this.e.st[it.node] ?? {}, n = this.e.all[it.node]; if (!n) return null;
     if (it.type === "start") return { x: it.x + 12, y: it.y + 56, w: 74, h: 26, label: s.run ? "Stop" : "Start", dim: !s.run && this.e.inp[it.node]?.[0] !== 1 };
     if (it.type === "test") return { x: it.x + 12, y: it.y + 70, w: 108, h: 26, label: this.e.simulated && num(n.set.auto) ? "Miss the tests" : "Test now" }; return null;
   }
@@ -97,7 +97,7 @@ class PlantView {
       }
       case "start": { const s = this.e.st[it.node] ?? {}; p.text(x + 12, y + 44, s.run ? "Running the plant" : this.e.inp[it.node]?.[0] === 1 ? "Ready to start" : "Not ready yet", 14, 400, C.mute); break; }
       case "test": { const o = this.e.out[it.node] ?? [], s = this.e.st[it.node] ?? {}, [lo, hi] = this.band(it), u = this.unit(it.node + ".0"), ok = has(o[0]) && o[0] >= lo && o[0] <= hi; p.text(x + 12, y + 44, has(o[0]) ? (fmt(o[0], u.digits) + " " + u.unit) : "No test yet", 18, 600, ok ? C.ink : C.bad); p.text(x + 12, y + 61, o[1] === 1 ? "Next in " + Scene.span(s.due) : "No test in date", 12, 400, o[1] === 1 ? C.mute : C.warn); break; }
-      case "trend": { const n = this.e.doc.nodes.find(q => q.id === it.node); if (n) this.plotter.plot(p, C, n, this.e.st[n.id] ?? {}, x + 40, y + 34, w - 54, h - 72); break; }
+      case "trend": { const n = this.e.all[it.node]; if (n) this.plotter.plot(p, C, n, this.e.st[n.id] ?? {}, x + 40, y + 34, w - 54, h - 72); break; }
     }
     const b = this.button(it); if (b) { p.rect(b.x, b.y, b.w, b.h, 4, b.dim ? C.ground : C.btn, C.edge, 1); p.text(b.x + b.w / 2, b.y + 17, b.label, 13, 600, b.dim ? C.mute : C.ink, "middle"); }
     if (!card && t !== "end") {

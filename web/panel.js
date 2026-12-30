@@ -4,7 +4,7 @@ const machines = () => doc.view.items.filter(i => MACHINES.includes(plant.shape(
 function plantDown(ev) {
   const [x, y] = spot(ev), h = ev.button === 1 ? null : plant.hit(x, y); plant.pipe = null;
   if (!h) { plant.sel = null; drag = { what: "pan", x: ev.clientX - view.x, y: ev.clientY - view.y }; }
-  else if (h.what === "button") { const n = scene.node(h.it.node); if (!plant.button(h.it).dim) push(n); drag = null; }
+  else if (h.what === "button") { const n = engine.all[h.it.node]; if (!plant.button(h.it).dim) push(n); drag = null; }
   else if (h.what === "pipe") { plant.sel = null; plant.pipe = h.p; drag = null; }
   else if (h.what === "side") { drag = { what: "pipe", from: h.it.id + "." + h.s }; plant.pull = { a: plant.side(h.it, h.s), b: [x, y] }; }
   else { plant.sel = h.it.id; drag = plant.arrange ? { what: "equip", it: h.it, x: x - h.it.x, y: y - h.it.y, moved: false } : null; }
@@ -33,7 +33,7 @@ const shown = it => { const v = plant.val(it.value), u = plant.unit(it.value); r
 const ownText = (own, j) => { const r = own.d.reads[j], z = engine.out[own.n.id]?.[j]; return r.label + ": " + (!has(z) ? "no data" : r.type === "bit" ? (z ? "on" : "off") : (fmt(z, r.digits) + " " + r.unit).trim()); };
 function freshen(it) { trendIn(it); if (it.value && $("nowv")) $("nowv").textContent = shown(it); const own = plant.own(it); if (own) own.d.reads.forEach((_, j) => { if ($("own" + j)) $("own" + j).textContent = ownText(own, j); }); reasons(it).forEach((r, j) => { if ($("why" + j) && $("why" + j).textContent !== r.text) $("why" + j).textContent = r.text; }); }
 function reasons(it) {
-  let from = it.cmd && engine.src[it.cmd]?.[0]; const list = []; if (it.cmd && num(scene.node(it.cmd)?.set.held)) return [{ ok: false, text: "Someone is holding it off by hand" }]; if (!from && it.band) from = [it.band, 0]; if (!from && it.type === "start") from = [it.node, 0]; if (!from) return list;
+  let from = it.cmd && engine.src[it.cmd]?.[0]; const list = []; if (it.cmd && engine.st[it.cmd]?.held) return [{ ok: false, text: "Someone is holding it off by hand" }]; if (!from && it.band) from = [it.band, 0]; if (!from && it.type === "start") from = [it.node, 0]; if (!from) return list;
   for (const r of engine.why(from[0], from[1])) if (!list.some(q => q.text === r.text)) list.push(r); return list;
 }
 function face(s, it) {
@@ -41,14 +41,14 @@ function face(s, it) {
   s.append(el("h2", it.label)); if (v !== undefined) { const b = el("p", shown(it), "big" + (has(v) ? "" : " bad2")); b.id = "nowv"; s.append(b); } else if (st.text) s.append(el("p", st.text, "big" + (st.key === "bad" || st.key === "lost" ? " bad2" : "")));
   if (own) own.d.reads.forEach((_, j) => { const q = el("p", ownText(own, j)); q.id = "own" + j; s.append(q); });
   if (it.cmd) s.append(el("p", "The rules ask for " + (w.asked ? "on" : "off") + (it.run ? ". It reports " + (has(w.ran) ? (w.ran ? "on" : "off") : "nothing") + "." : ".")));
-  if (it.cmd && num(scene.node(it.cmd)?.set.held)) s.append(el("p", "This isn't a safety lock. Cut the power at the machine before anyone works on it."));
+  if (it.cmd && engine.st[it.cmd]?.held) s.append(el("p", "This isn't a safety lock. Cut the power at the machine before anyone works on it."));
   if (it.value) { const g = document.createElementNS(NS, "svg"); g.id = "trend"; g.setAttribute("class", "tr"); g.setAttribute("viewBox", "0 0 260 60"); g.setAttribute("preserveAspectRatio", "none"); g.setAttribute("aria-hidden", "true"); s.append(g, el("p", "Last " + (doc.plant === "leach" ? "hour and a half" : "24 hours"))); trendIn(it); }
   if (a) { const live = engine.alarms.find(q => q.key === a.key); s.append(alarmCard(live)); }
   const why = reasons(it); if (why.length) { const on = it.cmd ? w.asked === 1 : why.every(r => r.ok); s.append(el("h3", it.cmd ? (on ? "Why the rules want it on" : "What's holding it off") : on ? "Within its limits" : "What's wrong")); const u = el("ul", "", "why"); why.forEach((r, j) => { const l = el("li", r.text, r.ok ? "" : "no"); l.id = "why" + j; u.append(l); }); s.append(u); }
-  const r = el("div", "", "row"), n = it.cmd && scene.node(it.cmd), go = it.acts ?? (it.type === "start" ? it.node : null);
-  if (go && scene.node(go)) { const run = engine.st[go].run; r.append(btn(run ? "Stop the plant" : "Start the plant", () => engine.press(go), !run && engine.inp[go]?.[0] !== 1)); }
-  if (n) r.append(btn(num(n.set.held) ? "Let the rules run it" : "Hold it off", () => { keep(); n.set.held = num(n.set.held) ? 0 : 1; save(); }));
-  const rule = it.cmd ?? it.node ?? it.value?.split(".")[0]; if (rule && scene.node(rule)) r.append(btn("Show its rules", () => { scene.sel = rule; show("rules"); centre(scene.node(rule)); }));
+  const r = el("div", "", "row"), n = it.cmd && engine.all[it.cmd], go = it.acts ?? (it.type === "start" ? it.node : null);
+  if (go && engine.all[go]) { const run = engine.st[go].run; r.append(btn(run ? "Stop the plant" : "Start the plant", () => engine.press(go), !run && engine.inp[go]?.[0] !== 1)); }
+  if (n) r.append(btn(engine.st[n.id].held ? "Let the rules run it" : "Hold it off", () => engine.hold(n.id, !engine.st[n.id].held)));
+  const rule = it.cmd ?? it.node ?? it.value?.split(".")[0]; const top = rule?.split("/")[0]; if (top && scene.node(top)) r.append(btn("Show its rules", () => { scene.sel = top; show("rules"); centre(scene.node(top)); }));
   r.append(btn("Back to alarms", () => { plant.sel = null; })); s.append(r); picker(s, "Other equipment");
 }
 function centre(n) { const k = scene.kind(n); view.z = Math.max(view.z, 0.8); view.x = svg.clientWidth / 2 - (n.x + k.w / 2) * view.z; view.y = svg.clientHeight / 2 - (n.y + k.h / 2) * view.z; }

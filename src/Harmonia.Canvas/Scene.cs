@@ -191,13 +191,12 @@ public class Scene(Engine engine)
                 p.Text(x + 12, y + 48, Fmt(n.Num("value"), n.Num("digits")) + " " + n["unit"], 16, true, C.Ink); var tr = Track(n); var width = n.Num("max") - n.Num("min"); var part = Math.Clamp((n.Num("value") - n.Num("min")) / (width == 0 ? 1 : width), 0, 1);
                 p.Rect(tr.X, tr.Y, tr.W, 4, 2, C.Off); p.Dot(tr.X + tr.W * part, tr.Y + 2, 7, C.Pick, C.Face); break;
             case "range": Small($"From {n["lo"]} to {n["hi"]}", y + 86); break;
-            case "switch": Small($"On below {n["on"]}, off above {n["off"]}", y + 74); break;
+            case "switch": Small(n.Num("on") <= n.Num("off") ? $"On below {n["on"]}, off above {n["off"]}" : $"On above {n["on"]}, off below {n["off"]}", y + 74); break;
             case "dose": Small(s.Say, y + (s.Fault ? 88 : 98), s.Fault); break;
             case "hold": Small($"At least {n["min"]} min each way", y + 71); break;
             case "maths": Small(O(0) == null ? "No data" : $"a {n["op"]} b = {Fmt(O(0), n.Num("digits"))} {n["unit"]}", y + 86, O(0) == null); break;
             case "start": Small(s.Running ? "Running" : I(0) == 1 ? "Ready, press Start" : "Can't start yet", y + 68); break;
-            case "shed": Small($"Off below {n["pumps"]}, {n["shops"]} and {n["homes"]} %", y + 111); break;
-            case "command": var held = n.Num("held") != 0; p.Text(x + 78, y + 47, held ? "Held off" : s.Sent switch { true => "On", false => "Off", _ => "Not wired" }, 18, true, held ? C.Bad : s.Sent == true ? C.On : C.Mute); Small($"Channel {n["channel"]} · {Math.Max(0, s.Changes)} {(s.Changes == 1 ? "change" : "changes")}", y + 81); break;
+            case "command": var held = s.Held; p.Text(x + 78, y + 47, held ? "Held off" : s.Sent switch { true => "On", false => "Off", _ => "Not wired" }, 18, true, held ? C.Bad : s.Sent == true ? C.On : C.Mute); Small($"Channel {n["channel"]} · {Math.Max(0, s.Changes)} {(s.Changes == 1 ? "change" : "changes")}", y + 81); break;
             case "alarm": Small(ring ? s.Why.FirstOrDefault() ?? "" : "Quiet", y + kh - 10, ring); break;
             case "lamp": p.Dot(x + k.Width - 34, y + 54, 13, I(0) == 1 ? C.On : C.Off, C.Edge); break;
             case "tank":

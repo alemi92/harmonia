@@ -10,8 +10,9 @@ namespace Harmonia.Canvas;
 public enum PortType { Number, OnOff, Any }
 
 public record Port(string Label, PortType Type);
-public record SettingInfo(string Key, string Label, string Default);
-public record Kind(string Id, string Group, string Name, string About, double Width, double Height, Port[] In, Port[] Out, SettingInfo[] Settings) { public OwnKind? Own { get; init; } }
+/// <param name="Tag">"in" for the channel of a reading, "out" for the channel of a machine. Those get a number by themselves.</param>
+public record SettingInfo(string Key, string Label, string Default, string Tag = "");
+public record Kind(string Id, string Group, string Name, string About, double Width, double Height, Port[] In, Port[] Out, SettingInfo[] Settings) { public OwnKind? Own { get; init; } public MadePart? Part { get; init; } }
 
 public record OwnReading(string Label, PortType Type, string Unit = "", double Digits = 1);
 /// <summary>A kind of equipment that a person defined in a diagram: what it measures, and what can be switched on it.</summary>
@@ -20,7 +21,7 @@ public record OwnKind(string Id, string Name, string Shape, OwnReading[] Reads, 
     public static readonly string[] Shapes = ["pump", "valve", "blower", "vessel", "tank", "meter", "box"];
     /// <summary>The same, as a part for the canvas. Its readings come out, its switches go in.</summary>
     public Kind AsKind() => new(Id, "Equipment", Name, "Your own equipment", 206, Math.Max(84, 26 + 14 + Math.Max(Reads.Length, Switches.Length) * 22 + 6), Switches.Select(s => new Port(s, PortType.OnOff)).ToArray(), Reads.Select(r => new Port(r.Label, r.Type)).ToArray(),
-        [.. Reads.SelectMany((r, j) => new SettingInfo[] { new("c" + j, "Channel for " + r.Label, "0"), new("p" + j, "Pretend value for " + r.Label, "0") }), .. Switches.Select((s, j) => new SettingInfo("w" + j, "Command channel for " + s, "0"))]) { Own = this };
+        [.. Reads.SelectMany((r, j) => new SettingInfo[] { new("c" + j, "Channel for " + r.Label, "0", "in"), new("p" + j, "Pretend value for " + r.Label, "0") }), .. Switches.Select((s, j) => new SettingInfo("w" + j, "Command channel for " + s, "0", "out"))]) { Own = this };
 }
 
 /// <summary>The parts a diagram can use, read from shared/catalog.json, which the web page uses too.</summary>
@@ -38,14 +39,23 @@ public class Catalog
         static Port[] Ports(JsonElement e) => e.EnumerateArray().Select(p => new Port(p[0].GetString()!, p[1].GetString() switch { "num" => PortType.Number, "bit" => PortType.OnOff, _ => PortType.Any })).ToArray();
         var kinds = root.GetProperty("kinds").EnumerateObject().ToDictionary(k => k.Name, k => new Kind(k.Name, k.Value.GetProperty("group").GetString()!, k.Value.GetProperty("name").GetString()!,
             k.Value.GetProperty("about").GetString()!, k.Value.GetProperty("w").GetDouble(), k.Value.GetProperty("h").GetDouble(), Ports(k.Value.GetProperty("in")), Ports(k.Value.GetProperty("out")),
-            k.Value.GetProperty("set").EnumerateArray().Select(s => new SettingInfo(s[0].GetString()!, s[1].GetString()!, s[2].ToString())).ToArray()));
+            k.Value.GetProperty("set").EnumerateArray().Select(s => new SettingInfo(s[0].GetString()!, s[1].GetString()!, s[2].ToString(), s.GetArrayLength() > 3 ? s[3].GetString()! : "")).ToArray()));
         return new Catalog(root.GetProperty("groups").EnumerateArray().Select(g => g.GetString()!).ToArray(), kinds);
     }
 
-    /// <summary>This catalog plus the equipment that a diagram defines for itself.</summary>
-    public Catalog With(IReadOnlyCollection<OwnKind> own) { if (own.Count == 0) return this; var all = new Dictionary<string, Kind>(Kinds); foreach (var o in own) all[o.Id] = o.AsKind(); return new Catalog([.. Groups, "Equipment"], all); }
+    /// <summary>This catalog plus the equipment and the parts that a diagram defines for itself.</summary>
+    public Catalog With(IReadOnlyCollection<OwnKind> own, IReadOnlyCollection<MadePart>? made = null)
+    {
+        if (own.Count == 0 && made is null or { Count: 0 }) return this;
+        var all = new Dictionary<string, Kind>(Kinds); foreach (var o in own) all[o.Id] = o.AsKind(); foreach (var p in made ?? []) all[p.Id] = p.AsKind();
+        return new Catalog([.. Groups, "Equipment", "My parts"], all);
+    }
+    public Catalog With(Diagram d) => With(d.Types, d.Parts);
 
-    /// <summary>One of the files built into this library: catalog.json, water-power.json or leach-tank.json.</summary>
+    /// <summary>The example diagrams built into this library.</summary>
+    public static IEnumerable<string> Examples => Assembly.GetExecutingAssembly().GetManifestResourceNames().Where(n => n.EndsWith(".json") && n != "catalog.json").Order();
+
+    /// <summary>One of the files built into this library: the catalog or an example.</summary>
     public static string Text(string file)
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(file) ?? throw new FileNotFoundException(file);
@@ -92,6 +102,8 @@ public class PlantPipe
 public class PlantScreen
 {
     public List<PlantItem> Items { get; } = []; public List<PlantPipe> Pipes { get; } = [];
+    /// <summary>How many hours the small trends beside the equipment go back.</summary>
+    public double Hours { get; set; } = 24;
     public PlantItem? Find(string? id) => Items.Find(i => i.Id == id);
     public void Remove(Predicate<PlantItem> which)
     {
@@ -117,6 +129,10 @@ public class Diagram
     public List<Node> Nodes { get; } = [];
     public List<Wire> Wires { get; } = [];
     public List<OwnKind> Types { get; } = [];
+    /// <summary>Parts that a person made by wiring other parts together.</summary>
+    public List<MadePart> Parts { get; } = [];
+    /// <summary>The channel number of everything the rules work out. Kept with the diagram, so that a number never changes its meaning.</summary>
+    public PointMap Points { get; } = new();
     public PlantScreen View { get; } = new();
 
     public Node? Find(string? id) => Nodes.Find(n => n.Id == id);
@@ -128,28 +144,36 @@ public class Diagram
     {
         JsonNode? o; try { o = JsonNode.Parse(json); } catch (JsonException e) { throw new FormatException("That file isn't a complete diagram.", e); }
         if (o is not JsonObject || Str(o["format"]) != Format) throw new FormatException("This isn't a Harmonia diagram.");
-        var plant = Str(o["plant"]); if (plant is not ("water" or "leach")) throw new FormatException("This diagram is for a plant that this version doesn't know.");
+        var plant = Cut(Str(o["plant"]), 40);
         double N(string k, double d) => o[k] is { } v ? Num(Str(v)) : d;
         var speed = N("speed", 20);
-        var d = new Diagram { Name = o["name"] is { } nm ? Str(nm) : "Diagram", Plant = plant, Step = plant == "water" ? 20 : 1, Speed = speed > 0 ? speed : 20, Start = N("start", 0), Warm = Math.Min(N("warm", 0), 400000) };
+        var d = new Diagram { Name = o["name"] is { } nm ? Str(nm) : "Diagram", Plant = plant, Step = Math.Clamp(N("step", 1) is var st && st > 0 ? st : 1, 0.1, 60), Speed = speed > 0 ? speed : 20, Start = N("start", 0), Warm = Math.Min(N("warm", 0), 400000) };
         foreach (var t in o["types"] as JsonArray ?? []) if (t is JsonObject && ReadType(t) is { } own && d.Types.Count < 40 && d.Types.All(q => q.Id != own.Id)) d.Types.Add(own);
-        cat = cat.With(d.Types);
+        foreach (var p in o["parts"] as JsonArray ?? []) if (p is JsonObject && MadePart.Read(p, cat.With(d.Types, d.Parts)) is { } made && d.Parts.Count < 200 && d.Parts.All(q => q.Id != made.Id)) d.Parts.Add(made);
+        cat = cat.With(d);
         foreach (var n in o["nodes"] as JsonArray ?? [])
         {
             if (n is null || !cat.Kinds.TryGetValue(Str(n["kind"]), out var kind)) continue;
-            var id = Str(n["id"]); if (id == "" || id.Contains('.') || d.Find(id) != null) continue;
-            var node = new Node { Id = id, Kind = kind.Id, X = Num(Str(n["x"])), Y = Num(Str(n["y"])), Title = n["title"] is { } t ? Str(t) : kind.Name };
-            foreach (var s in kind.Settings) node.Set[s.Key] = n["set"]?[s.Key] is { } v ? Str(v) : s.Default;
-            d.Nodes.Add(node);
+            if (ReadNode(n, kind) is { } node && d.Find(node.Id) == null) d.Nodes.Add(node);
         }
         foreach (var w in o["wires"] as JsonArray ?? [])
             if (w is JsonArray { Count: 2 } && Parse(Str(w[0])) is { } a && Parse(Str(w[1])) is { } b && d.WhyNot(a, b, cat) == null) d.Join(a, b);
         // A diagram saved before there was a plant view gets the one its plant came with.
-        d.ReadView(o["view"] ?? JsonNode.Parse(Catalog.Text(plant == "water" ? "water-power.json" : "leach-tank.json"))!["view"]);
+        d.ReadView(o["view"] ?? Catalog.Examples.Select(f => JsonNode.Parse(Catalog.Text(f))!).FirstOrDefault(e => Str(e["plant"]) == plant && plant != "")?["view"]);
+        d.Points.Read(o["points"]);
         return d;
     }
-    static string Cut(string s, int n) => s.Length > n ? s[..n] : s;
-    static bool Word(string s) => s != "" && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+    internal static Node? ReadNode(JsonNode n, Kind kind)
+    {
+        var id = Str(n["id"]); if (!Word(id)) return null;
+        var node = new Node { Id = id, Kind = kind.Id, X = Num(Str(n["x"])), Y = Num(Str(n["y"])), Title = n["title"] is { } t ? Str(t) : kind.Name };
+        foreach (var s in kind.Settings) node.Set[s.Key] = n["set"]?[s.Key] is { } v ? Str(v) : s.Default;
+        return node;
+    }
+    internal static JsonNode WriteNode(Node n) => new JsonObject { ["id"] = n.Id, ["kind"] = n.Kind, ["x"] = n.X, ["y"] = n.Y, ["title"] = n.Title, ["set"] = new JsonObject(n.Set.Select(s => KeyValuePair.Create(s.Key, (JsonNode?)Val(s.Value)))) };
+    internal static JsonNode Val(string s) => s != "" && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? JsonValue.Create(v) : JsonValue.Create(s)!;
+    internal static string Cut(string s, int n) => s.Length > n ? s[..n] : s;
+    internal static bool Word(string s) => s != "" && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
     static OwnKind? ReadType(JsonNode t)
     {
         var id = Str(t["id"]); if (!id.StartsWith("own-") || id.Length < 5 || !Word(id)) return null; static string Or(string s, string d) => s == "" ? d : s;
@@ -158,9 +182,10 @@ public class Diagram
     }
     void ReadView(JsonNode? v)
     {
+        if (Num(Str((v as JsonObject)?["hours"])) is > 0 and var hours) View.Hours = hours;
         foreach (var i in (v as JsonObject)?["items"] as JsonArray ?? [])
         {
-            if (i is not JsonObject) continue; string id = Str(i["id"]), type = Str(i["type"]); string? Ref(string k) => Str(i[k]) is var s && s.Length > 0 && s.All(c => c == '.' || Word(c.ToString())) ? s : null; double? Opt(string k) => i[k] is { } q && Str(q) != "" ? Num(Str(q)) : null;
+            if (i is not JsonObject) continue; string id = Str(i["id"]), type = Str(i["type"]); string? Ref(string k) => Str(i[k]) is var s && s.Length > 0 && s.All(c => c is '.' or '/' || Word(c.ToString())) ? s : null; double? Opt(string k) => i[k] is { } q && Str(q) != "" ? Num(Str(q)) : null;
             if (!Word(id) || View.Find(id) != null || !(type == "own" ? Find(Ref("node")) != null : PlantView.Sizes.ContainsKey(type))) continue;
             View.Items.Add(new PlantItem { Id = id, Type = type, X = Num(Str(i["x"])), Y = Num(Str(i["y"])), Label = Cut(Str(i["label"]), 60), Value = Ref("value") is { } r ? Parse(r) : null, Node = Ref("node"), Command = Ref("cmd"), Band = Ref("band"), Acts = Ref("acts"), At = Ref("at"), Bubbles = Ref("bubbles"),
                 Run = Opt("run"), Min = Opt("min"), Max = Opt("max"), Low = Opt("lo"), High = Opt("hi"), Stir = Opt("stir") is > 0, Slurry = Opt("slurry") is > 0, Alarms = (i["alarms"] as JsonArray ?? []).Select(Str).ToList() });
@@ -168,17 +193,17 @@ public class Diagram
         bool Ok(string end) => PlantPipe.Side(end) is { } s && View.Find(s.Item) != null;
         foreach (var p in (v as JsonObject)?["pipes"] as JsonArray ?? []) if (p is JsonObject && Str(p["a"]) is var a && Str(p["b"]) is var b && Ok(a) && Ok(b)) View.Pipes.Add(new PlantPipe { From = a, To = b, Kind = PlantPipe.Kinds.Contains(Str(p["kind"])) ? Str(p["kind"]) : "water", Flow = (p["flow"] as JsonArray ?? []).Select(Str).ToList() });
     }
-    static string Str(JsonNode? v) => v is JsonValue x ? x.TryGetValue<string>(out var s) ? s : x.ToString() : "";
-    static End? Parse(string s) { var i = s.LastIndexOf('.'); return i > 0 && int.TryParse(s[(i + 1)..], out var p) ? new End(s[..i], p) : null; }
+    internal static string Str(JsonNode? v) => v is JsonValue x ? x.TryGetValue<string>(out var s) ? s : x.ToString() : "";
+    internal static End? Parse(string s) { var i = s.LastIndexOf('.'); return i > 0 && int.TryParse(s[(i + 1)..], out var p) ? new End(s[..i], p) : null; }
 
     public string Write()
     {
-        static JsonNode Val(string s) => s != "" && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? JsonValue.Create(v) : JsonValue.Create(s)!;
         var o = new JsonObject { ["format"] = Format, ["name"] = Name, ["plant"] = Plant, ["step"] = Step, ["speed"] = Speed, ["start"] = Start, ["warm"] = Warm,
-            ["nodes"] = new JsonArray(Nodes.Select(n => (JsonNode)new JsonObject { ["id"] = n.Id, ["kind"] = n.Kind, ["x"] = n.X, ["y"] = n.Y, ["title"] = n.Title, ["set"] = new JsonObject(n.Set.Select(s => KeyValuePair.Create(s.Key, (JsonNode?)Val(s.Value)))) }).ToArray()),
+            ["nodes"] = new JsonArray(Nodes.Select(WriteNode).ToArray()),
             ["wires"] = new JsonArray(Wires.Select(w => (JsonNode)new JsonArray($"{w.From.Node}.{w.From.Port}", $"{w.To.Node}.{w.To.Port}")).ToArray()),
             ["types"] = new JsonArray(Types.Select(t => (JsonNode)new JsonObject { ["id"] = t.Id, ["name"] = t.Name, ["shape"] = t.Shape, ["reads"] = new JsonArray(t.Reads.Select(r => (JsonNode)new JsonObject { ["label"] = r.Label, ["type"] = r.Type == PortType.OnOff ? "bit" : "num", ["unit"] = r.Unit, ["digits"] = r.Digits }).ToArray()), ["cmds"] = Texts(t.Switches) }).ToArray()),
-            ["view"] = new JsonObject { ["items"] = new JsonArray(View.Items.Select(Item).ToArray()), ["pipes"] = new JsonArray(View.Pipes.Select(p => (JsonNode)new JsonObject { ["a"] = p.From, ["b"] = p.To, ["kind"] = p.Kind, ["flow"] = Texts(p.Flow) }).ToArray()) } };
+            ["parts"] = new JsonArray(Parts.Select(p => p.Write()).ToArray()), ["points"] = Points.Write(),
+            ["view"] = new JsonObject { ["hours"] = View.Hours, ["items"] = new JsonArray(View.Items.Select(Item).ToArray()), ["pipes"] = new JsonArray(View.Pipes.Select(p => (JsonNode)new JsonObject { ["a"] = p.From, ["b"] = p.To, ["kind"] = p.Kind, ["flow"] = Texts(p.Flow) }).ToArray()) } };
         static JsonArray Texts(IEnumerable<string> l) => new(l.Select(s => (JsonNode?)JsonValue.Create(s)).ToArray());
         static JsonNode Item(PlantItem i)
         {
@@ -194,7 +219,7 @@ public class Diagram
     public string? WhyNot(End from, End to, Catalog cat)
     {
         if (Find(from.Node) is not { } m || Find(to.Node) is not { } n) return "Those two don't join.";
-        cat = cat.With(Types); var outs = cat.Kinds[m.Kind].Out; var ins = cat.Kinds[n.Kind].In;
+        cat = cat.With(this); var outs = cat.Kinds[m.Kind].Out; var ins = cat.Kinds[n.Kind].In;
         if (from.Port < 0 || from.Port >= outs.Length || to.Port < 0 || to.Port >= ins.Length) return "Those two don't join.";
         var (o, i) = (outs[from.Port].Type, ins[to.Port].Type);
         if (i != PortType.Any && i != o) return i == PortType.OnOff ? "That input takes on or off, not a number." : "That input takes a number, not on or off.";
@@ -207,11 +232,19 @@ public class Diagram
 
     public Node Add(Kind kind, double x, double y)
     {
-        var i = 1; while (Find(kind.Id + i) != null) i++;
-        var n = new Node { Id = kind.Id + i, Kind = kind.Id, X = x, Y = y, Title = kind.Name }; foreach (var s in kind.Settings) n.Set[s.Key] = s.Default;
+        var i = 1; var stem = kind.Part != null ? kind.Id + "-" : kind.Id; while (Find(stem + i) != null) i++;
+        var n = new Node { Id = stem + i, Kind = kind.Id, X = x, Y = y, Title = kind.Name };
+        foreach (var s in kind.Settings) n.Set[s.Key] = s.Tag != "" ? NewChannel(n).ToString(CultureInfo.InvariantCulture) : s.Default;
         Nodes.Add(n); return n;
     }
-    public void Remove(string id) { Nodes.RemoveAll(n => n.Id == id); Wires.RemoveAll(w => w.From.Node == id || w.To.Node == id); View.Remove(i => i.Type == "own" && i.Node == id); }
+    /// <summary>The next free channel for a sensor or a machine. Nobody has to think of one.</summary>
+    public int NewChannel(Node? also = null)
+    {
+        var used = Nodes.Append(also).OfType<Node>().SelectMany(n => n.Set.Where(s => IsChannel(n, s.Key)).Select(s => (int)Num(s.Value))).Concat(View.Items.Select(i => (int)(i.Run ?? 0))).Concat(Points.Numbers.Values).ToHashSet();
+        var c = Math.Max(Points.LastField, used.Where(u => u < PointMap.First).DefaultIfEmpty(100).Max()); do c++; while (used.Contains(c) || c == PointMap.First); return Points.LastField = c;
+    }
+    bool IsChannel(Node n, string key) => key == "channel" || n.Kind.StartsWith("own-") && key[0] is 'c' or 'w' || Parts.Find(p => p.Id == n.Kind)?.Settings.FirstOrDefault(s => s.Key == key) is { Tag: "in" or "out" };
+    public void Remove(string id) { Points.Forget(id); Nodes.RemoveAll(n => n.Id == id); Wires.RemoveAll(w => w.From.Node == id || w.To.Node == id); View.Remove(i => i.Type == "own" && i.Node == id); }
     /// <summary>Adds a kind of equipment that this diagram didn't know, and answers it ready to place.</summary>
     public OwnKind Define(string name, string shape, OwnReading[] reads, string[] switches)
     {

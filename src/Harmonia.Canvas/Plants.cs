@@ -1,7 +1,7 @@
 namespace Harmonia.Canvas;
 
 /// <summary>Where readings come from and commands go. Rapid SCADA is one; the two simulated plants are others.
-/// Channels in the 100s are readings, in the 200s and 300s commands. A null reading means "no good value".</summary>
+/// A null reading means "no good value".</summary>
 public interface IPlant
 {
     double? Read(int channel);
@@ -21,7 +21,27 @@ public interface IHistorian
 public readonly record struct PastPoint(double SecondsAgo, double? Value, double Lasts);
 
 /// <summary>A plant with faults to try.</summary>
-public interface ISimulated : IPlant { IReadOnlyList<(string Id, string Label)> Faults { get; } string Fault { get; set; } }
+public interface ISimulated : IPlant
+{
+    /// <summary>Whether the simulation has this channel. One that it hasn't shows its pretend value.</summary>
+    bool Knows(int channel);
+    IReadOnlyList<(string Id, string Label)> Faults { get; } string Fault { get; set; }
+}
+
+/// <summary>The simulations that a diagram can name. A diagram for anything else runs with pretend values, so it needs no code of its own.</summary>
+public static class Simulations
+{
+    static readonly Dictionary<string, Func<ISimulated>> known = new() { ["leach"] = () => new LeachPlant(), ["water"] = () => new WaterPlant() };
+    public static ISimulated For(string plant) => known.TryGetValue(plant, out var make) ? make() : new PretendPlant();
+    public static void Add(string plant, Func<ISimulated> make) => known[plant] = make;
+}
+
+public sealed class PretendPlant : ISimulated
+{
+    public IReadOnlyList<(string, string)> Faults { get; } = [("", "Nothing wrong"), ("silent", "Every reading goes dead"), ("deaf", "Machines don't obey")];
+    public string Fault { get; set; } = "";
+    public bool Knows(int channel) => false; public double? Read(int channel) => null; public double? HandTest(int channel) => null; public void Command(int channel, bool on) { } public void Step(double seconds, double time) { }
+}
 
 /// <summary>The same small random numbers as the web page, so that both give the same run.</summary>
 sealed class Noise(long seed) { long s = seed; public double Next() { s = s * 16807 % 2147483647; return s / 2147483647.0 - 0.5; } }
@@ -49,6 +69,7 @@ public sealed class LeachPlant : ISimulated
         val[101] = fault == "probe" ? null : phSeen + 0.012 * n.Next();
         val[102] = oxSeen + 0.03 * n.Next(); val[103] = cn + 1.5 * n.Next(); val[105] = 81 + 1.4 * Math.Sin(t / 1800);
     }
+    public bool Knows(int channel) => val.ContainsKey(channel);
     public double? Read(int channel) => val.GetValueOrDefault(channel);
     public double? HandTest(int channel) => channel switch { 101 => ph, 102 => ox, 103 => cn, _ => Read(channel) };
 }
@@ -77,6 +98,7 @@ public sealed class WaterPlant : ISimulated
         val[114] = m3 / 25 * 100; val[115] = Fault == "sensor" ? null : Math.Max(0, ntu + 0.5 * n.Next()); val[116] = cl;
         val[401] = cmd.GetValueOrDefault(301) ? 1 : 0; val[402] = cmd.GetValueOrDefault(302) ? 1 : 0; val[403] = pump ? 1 : 0; val[404] = open ? 1 : 0; // what the machines report back
     }
+    public bool Knows(int channel) => val.ContainsKey(channel);
     public double? Read(int channel) => val.GetValueOrDefault(channel);
     public double? HandTest(int channel) => channel == 115 ? ntu : Read(channel);
 }

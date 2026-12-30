@@ -14,7 +14,7 @@ foreach (var path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "
     var faults = r.GetProperty("faults").EnumerateArray().ToDictionary(f => f[0].GetInt32(), f => f[1].GetString()!); var rows = r.GetProperty("rows"); var looks = r.GetProperty("looks"); var view = new PlantView(e); var look = 0; string? strange = null; var row = 0; var worst = 0.0; string? odd = null;
     for (var k = 1; k <= r.GetProperty("steps").GetInt32(); k++)
     {
-        if (faults.TryGetValue(k, out var f)) { if (f.Split(' ') is [var act, var id]) { if (act == "press") e.Press(id); else if (act == "accept") e.Accept(id); else if (act == "aside") e.SetAside(id, 1); else d.Find(id)!.Set["held"] = act == "hold" ? "1" : "0"; } else sim.Fault = f == "ok" ? "" : f; }
+        if (faults.TryGetValue(k, out var f)) { if (f.Split(' ') is [var act, var id]) { if (act == "press") e.Press(id); else if (act == "accept") e.Accept(id); else if (act == "aside") e.SetAside(id, 1); else e.Operate(new(act == "hold" ? Do.Hold : Do.Release, id)); } else sim.Fault = f == "ok" ? "" : f; }
         e.Step(d.Step); if (k % 60 != 0) continue;
         var want = rows[row++]; var c = 1;
         foreach (var n in d.Nodes) foreach (var got in e.Out(n.Id))
@@ -25,7 +25,7 @@ foreach (var path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "
         if (k % 600 != 0) continue; var l = looks[look++]; string Same(string what, IEnumerable<string> web, IEnumerable<string> ours) { var (a, b) = (web.ToList(), ours.ToList()); if (!a.SequenceEqual(b)) strange ??= $"{what} at step {k}: web {a.Except(b).FirstOrDefault()}, C# {b.Except(a).FirstOrDefault()}"; return ""; }
         static IEnumerable<string> Texts(JsonElement q) => q.EnumerateArray().Select(t => t.GetString()!);
         Same("alarms", Texts(l.GetProperty("alarms")), e.Live().Select(a => $"{a.Key}|{a.Text}|{a.Level}|{(a.Active ? "true" : "false")}|{(a.Seen ? "true" : "false")}")); Same("pipes", [l.GetProperty("flows").GetString()!], [string.Concat(d.View.Pipes.Select(q => view.Flows(q) ? 1 : 0))]);
-        Same("equipment", Texts(l.GetProperty("items")), d.View.Items.Select(i => string.Join("|", new[] { i.Id, view.StateOf(i).Text, view.AlarmOf(i)?.Key ?? "" }.Concat(view.StateOf(i).Held || i.Command != null && d.Find(i.Command)!.Num("held") != 0 ? [] : e.WhyOf(i).Select(q => (q.Ok ? "+" : "-") + q.Text)))));
+        Same("equipment", Texts(l.GetProperty("items")), d.View.Items.Select(i => string.Join("|", new[] { i.Id, view.StateOf(i).Text, view.AlarmOf(i)?.Key ?? "" }.Concat(view.StateOf(i).Held || i.Command != null && e.State(i.Command).Held ? [] : e.WhyOf(i).Select(q => (q.Ok ? "+" : "-") + q.Text)))));
     }
     Ok($"same as the web page: {Path.GetFileNameWithoutExtension(path)} ({row} snapshots, largest gap {worst:0.0e+0})", odd == null, odd ?? "");
     Ok($"  and the same equipment states, pipes, alarms and reasons ({look} looks at {d.View.Items.Count} items)", strange == null && look > 0, strange ?? "");
@@ -40,19 +40,19 @@ const int trials = 40, steps = 6000;
     var random = new Random(2026); int fills = 0, airs = 0, limes = 0, holds = 0; string? broke = null;
     for (var trial = 0; trial < trials; trial++)
     {
-        var water = trial % 2 == 0; var d = Load(water ? "water-power.json" : "leach-tank.json"); spoil?.Invoke(d); var sim = Engine.Simulated(d.Plant); var spy = new Spy(sim); var e = new Engine(d, cat, spy) { SimulateOperator = true };
+        var water = trial % 2 == 0; var d = Load(water ? "water-power.json" : "leach-tank.json"); spoil?.Invoke(d); var sim = Simulations.For(d.Plant); var spy = new Spy(sim); var e = new Engine(d, cat, spy) { SimulateOperator = true };
         for (var k = 0; k < steps; k++)
         {
             if (random.Next(400) == 0) sim.Fault = random.Next(10) switch { < 4 => "", < 7 when water => "mud", _ => sim.Faults[random.Next(sim.Faults.Count)].Id };
             if (random.Next(60) == 0) e.Press(water ? "go" : "lime"); if (water && random.Next(700) == 0) { var t = d.Find(random.Next(2) == 0 ? "tntu" : "tcl")!; t.Set["auto"] = t["auto"] == "1" ? "0" : "1"; }
             spy.Dark = spy.Dark ? random.Next(40) != 0 : random.Next(600) == 0; // every reading lost at once, for a while
-            if (random.Next(300) == 0) { var c = d.Find(water ? random.Next(2) == 0 ? "cpump" : "cfill" : random.Next(2) == 0 ? "cl" : "cb")!; c.Set["held"] = c["held"] == "1" ? "0" : "1"; } // a person holds a machine off, or lets go
+            if (random.Next(300) == 0) { var c = d.Find(water ? random.Next(2) == 0 ? "cpump" : "cfill" : random.Next(2) == 0 ? "cl" : "cb")!; e.Operate(new(e.State(c.Id).Held ? Do.Release : Do.Hold, c.Id)); } // a person holds a machine off, or lets go
             e.Step(d.Step);
-            foreach (var c in d.Nodes) if (c.Kind == "command" && c["held"] == "1") { holds++; if (spy.On((int)c.Num("channel"))) broke ??= $"a held machine ran, trial {trial} step {k}"; }
+            foreach (var c in d.Nodes) if (c.Kind == "command" && e.State(c.Id).Held) { holds++; if (spy.On((int)c.Num("channel"))) broke ??= $"a held machine ran, trial {trial} step {k}"; }
             if (water)
             {
                 var (ntu, cl) = (e.State("tntu"), e.State("tcl"));
-                if (spy.On(304)) { fills++; if (!((spy.On(303) || d.Find("cpump")!["held"] == "1") && Between(spy.Read(115), 0, 2) && Between(ntu.Tested, 0, 1) && Between(cl.Tested, 0.2, 0.5) && e.Time - ntu.TestedAt <= 7800 && e.Time - cl.TestedAt <= 7800)) broke ??= $"the tank filled wrongly, trial {trial} step {k}"; }
+                if (spy.On(304)) { fills++; if (!((spy.On(303) || e.State("cpump").Held) && Between(spy.Read(115), 0, 2) && Between(ntu.Tested, 0, 1) && Between(cl.Tested, 0.2, 0.5) && e.Time - ntu.TestedAt <= 7800 && e.Time - cl.TestedAt <= 7800)) broke ??= $"the tank filled wrongly, trial {trial} step {k}"; }
                 if (spy.On(303) && !(spy.On(302) && spy.On(301))) broke ??= $"the pump ran while homes or shops were off, trial {trial} step {k}";
                 if (spy.On(302) && !spy.On(301)) broke ??= $"shops had power while homes did not, trial {trial} step {k}";
             }
@@ -73,12 +73,12 @@ Ok("  and when the pH rule for air is unplugged", noPh.Result.Broke != null);
 // 3. Files, wiring and the pointer.
 var doc = Load("water-power.json"); var again = Diagram.Read(doc.Write(), cat); Ok("a saved diagram opens the same", again.Write() == doc.Write() && again.Nodes.Count == doc.Nodes.Count && again.Wires.Count == doc.Wires.Count);
 Ok("refuses a number into an on and off input", doc.WhyNot(new("sun", 0), new("run", 2), cat)?.Contains("on or off") == true); Ok("refuses a loop", doc.WhyNot(new("run", 0), new("go", 0), cat)?.Contains("loop") == true); Ok("allows a good wire", doc.WhyNot(new("need", 0), new("rdy", 4), cat) == null);
-foreach (var (name, text) in new[] { ("broken text", "{oops"), ("another kind of file", "{\"a\":1}"), ("a list", "[1]"), ("an unknown plant", "{\"format\":\"harmonia-canvas/1\",\"plant\":\"x\"}") }) { string? said = null; try { Diagram.Read(text, cat); } catch (FormatException f) { said = f.Message; } Ok($"says no to {name}", said != null); }
+foreach (var (name, text) in new[] { ("broken text", "{oops"), ("another kind of file", "{\"a\":1}"), ("a list", "[1]"), ("a made part that holds itself", """{"format":"harmonia-canvas/2"}""") }) { string? said = null; try { Diagram.Read(text, cat); } catch (FormatException f) { said = f.Message; } Ok($"says no to {name}", said != null); }
 var odd2 = Diagram.Read("""{"format":"harmonia-canvas/1","plant":"leach","speed":"x","nodes":[{"id":"a","kind":"not","x":"z"},{"id":"b","kind":"not"},{"id":"b","kind":"not"},{"id":"c","kind":"magic"},null],"wires":[["a.0","b.0"],["b.0","a.0"],["c.0","a.0"],["a.9","b.0"],5]}""", cat); Ok("drops loops, repeats and unknown parts", odd2.Nodes.Count == 2 && odd2.Wires.Count == 1);
 var eng = new Engine(doc, cat); eng.WarmUp(); var scene = new Scene(eng); var go = doc.Find("go")!; var b = scene.ButtonOf(go)!;
 Ok("finds a button under the pointer", scene.HitTest(b.X + 5, b.Y + 5) is { What: HitKind.Button, Node.Id: "go" }); Ok("finds an output", scene.HitTest(doc.Find("sun")!.X + 176, 43) is { What: HitKind.Output, Node.Id: "sun" }); Ok("finds empty canvas", scene.HitTest(-500, -500).What == HitKind.None);
 Ok("the pump runs mid-morning, and stops when the operator presses Stop", eng.State("go").Running && Press("go") && !eng.State("go").Running); bool Press(string id) { eng.Press(id); eng.Step(20); return true; }
-var live = Load("leach-tank.json"); var real = new Engine(live, cat, new Silent()); for (var k = 0; k < 600; k++) real.Step(1); Ok("with no readings at all, nothing is switched on and the alarm rings", real.State("cl").Sent == false && real.State("cb").Sent == false && real.Out("alm")[0] == 1);
+var live = Load("leach-tank.json"); var real = new Engine(live, cat, new Silent()); for (var k = 0; k < 600; k++) real.Step(1); Ok("with no readings at all, no lime and no air run, the beacon is on, and each dead sensor has its own alarm", real.State("cl").Sent == false && real.State("cb").Sent == false && real.State("ca").Sent == true && real.Live().Count(a => a.Key.StartsWith("rd.") && a.Text.EndsWith("no signal")) == 4);
 
 var hands = Load("water-power.json"); var site = new Engine(hands, cat, new Spy(new WaterPlant())); var ran = false; for (var k = 0; k < 8640; k++) { site.Step(20); ran |= site.State("go").Running || site.State("tntu").Tested != null; } Ok("on a real plant the diagram never plays the operator", !ran);
 site = new Engine(hands, cat, new Spy(new WaterPlant()), 9 * 3600); site.Step(20); site.EnterTest("tntu", 0.5); site.EnterTest("tcl", 0.3); site.Step(20); site.Press("go"); site.Step(20); site.Step(20); Ok("  and it runs once a person has typed both tests and pressed Start", site.State("cfill").Sent == true);
@@ -112,7 +112,68 @@ site = new Engine(hands, cat, new Spy(new WaterPlant()), 9 * 3600); site.Step(20
     var had = rows.Count; for (var k = 0; k < 900; k++) e.Step(1); Ok("  and goes on with live ones", rows[^1].T > e.Time - 400 && rows.Count <= 241 && had <= 241);
 }
 
-// 7. Pictures.
+// 7. Safety: what's wrong with a diagram, before it runs.
+string[] Lines(string file) => File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "expected", file));
+{
+    var random = Lines("safety.txt").Select(l => JsonDocument.Parse(l).RootElement).ToList(); string? odd = null; var said = 0; var pairs = 0; var hazards = 0; string? missed = null;
+    foreach (var m in random)
+    {
+        var d = Diagram.Read(m.GetProperty("doc").GetRawText(), cat); var ours = Safety.Inspect(d, cat).Select(f => $"{(f.Refuse ? "refuse" : "warn")}|{f.Node}|{f.Text}").ToList(); var web = m.GetProperty("says").EnumerateArray().Select(q => q.GetString()!).ToList(); said += web.Count;
+        if (!ours.SequenceEqual(web)) odd ??= $"{d.Name}: web says {web.Except(ours).FirstOrDefault()}, C# says {ours.Except(web).FirstOrDefault()}";
+        // The same diagram runs twice, once with a sensor that dies. Wherever only the dead one moves a machine to its unsafe side, the check must have said so beforehand.
+        foreach (var dead in new[] { 101, 102, 103 }) for (var level = 0; level < 100; level += 9)
+        {
+            var values = new Dictionary<int, double?> { [101] = level, [102] = (level * 7 + 13) % 100, [103] = (level * 3 + 50) % 100 }; var gone = new Dictionary<int, double?>(values); Dictionary<int, bool> one = [], two = [];
+            Engine Start(Dictionary<int, double?> v, Dictionary<int, bool> to) { var e = new Engine(Diagram.Read(d.Write(), cat), cat, new Table(v, to)); for (var k = 0; k < 6; k++) { e.Step(30); foreach (var n in e.Flat.Order) { if (n.Kind == "start") e.Operate(new(Do.Start, n.Id)); if (n.Kind == "entry") e.EnterTest(n.Id, 50); } } return e; }
+            var alive = Start(values, one); var broken = Start(gone, two); gone[dead] = null; for (var k = 0; k < 8; k++) { alive.Step(30); broken.Step(30); } pairs++;
+            foreach (var c in d.Nodes.Where(n => n.Kind == "command"))
+            {
+                var safe = c.Num("doubt") == 1; if (broken.State(c.Id).Sent != !safe || alive.State(c.Id).Sent != safe) continue; hazards++;
+                var sensor = d.Nodes.First(n => n.Kind == "reading" && n.Num("channel") == dead); if (!ours.Exists(t => t.Contains($"|{c.Id}|If {sensor.Title} stops reading"))) missed ??= $"{d.Name}: {sensor.Title} at {values[dead]} died, and {c.Title} went to its unsafe side";
+            }
+        }
+    }
+    Ok($"finds the same faults as the web page in {random.Count} diagrams made at random ({said} findings)", odd == null && said > 300, odd ?? "");
+    Ok($"  and every time a dying sensor really moved a machine to its unsafe side, it had said so ({hazards} times in {pairs:N0} runs)", missed == null && hazards > 20, missed ?? "too few cases");
+    foreach (var file in Catalog.Examples) Ok($"  and it finds nothing to refuse in {file}", Safety.Inspect(Load(file), cat).All(f => !f.Refuse), string.Join(" ", Safety.Inspect(Load(file), cat).Select(f => f.Text)));
+    var w = Load("water-power.json"); var before = w.Write(); var why = Safety.TryJoin(w, cat, new("tntu", 2), new("cpump", 0)); Ok("refuses a wire that lets a late test start the pump, says why, and leaves the diagram as it was", why?.Contains("Cloudiness by hand is late") == true && Diagram.Read(w.Write(), cat).Wires.Count == Diagram.Read(before, cat).Wires.Count && w.Wires.Exists(q => q == new Wire(new("run", 0), new("cpump", 0))), why ?? "it joined them");
+    Ok("  and joins a safe one", Safety.TryJoin(w, cat, new("shed", 0), new("cpump", 0)) == null && w.Wires.Exists(q => q == new Wire(new("shed", 0), new("cpump", 0))));
+}
+
+// 8. Parts made of other parts.
+{
+    string? odd = null; var made = 0;
+    foreach (var l in Lines("parts.txt"))
+    {
+        var m = JsonDocument.Parse(l).RootElement; var file = m.GetProperty("file").GetString()!; var d = Load(file); var (id, why) = Safety.MakePart(d, cat, m.GetProperty("ids").EnumerateArray().Select(q => q.GetString()!).ToList(), m.GetProperty("name").GetString()!);
+        if (id != m.GetProperty("id").GetString() || why != m.GetProperty("why").GetString()) { odd ??= $"{file}: web {m.GetProperty("id")} {m.GetProperty("why")}, C# {id} {why}"; continue; } if (id == null) continue; made++;
+        var web = Diagram.Read($$"""{"format":"harmonia-canvas/1","name":"{{d.Name}}","plant":"{{d.Plant}}","step":{{d.Step}},"speed":{{d.Speed}},"start":{{d.Start}},"warm":{{d.Warm}},"nodes":{{m.GetProperty("nodes")}},"wires":{{m.GetProperty("wires")}},"parts":{{m.GetProperty("parts")}},"view":{"hours":{{d.View.Hours}},"items":{{m.GetProperty("items")}},"pipes":[] } }""", cat);
+        string Shape(Diagram q) { var j = System.Text.Json.Nodes.JsonNode.Parse(q.Write())!.AsObject(); j.Remove("points"); j["view"]!.AsObject().Remove("pipes"); return j.ToJsonString(); }
+        if (Shape(web) != Shape(d)) odd ??= $"{file}: a different {id}, " + Shape(d)[Math.Max(0, Shape(web).Zip(Shape(d)).TakeWhile(z => z.First == z.Second).Count() - 120)..][..240] + " / web " + Shape(web)[Math.Max(0, Shape(web).Zip(Shape(d)).TakeWhile(z => z.First == z.Second).Count() - 20)..][..80]; if (Diagram.Read(d.Write(), cat).Write() != d.Write()) odd ??= $"{file}: {id} doesn't survive saving";
+        // The new diagram must ask for exactly what the old one did, faults and all.
+        var (old, now) = (new Engine(Load(file), cat), new Engine(d, cat)); var random = new Random(4); for (var k = 0; k < 12000 && odd == null; k++)
+        {
+            if (random.Next(500) == 0) { var fault = ((ISimulated)old.Plant).Faults[random.Next(((ISimulated)old.Plant).Faults.Count)].Id; ((ISimulated)old.Plant).Fault = fault; ((ISimulated)now.Plant).Fault = fault; } old.Step(d.Step); now.Step(d.Step);
+            Dictionary<int, bool?> Orders(Engine e) => e.Flat.Order.Where(n => n.Kind == "command").ToDictionary(n => (int)n.Num("channel"), n => e.State(n.Id).Sent); var (p, q) = (Orders(old), Orders(now)); if (p.Any(x => q[x.Key] != x.Value)) odd = $"{file}: {id} asked for something else at step {k}";
+        }
+        if (old.Alarms.Count != now.Alarms.Count) odd ??= $"{file}: {id} has other alarms";
+    }
+    Ok($"makes the same part from the same wires as the web page, and it does exactly what they did ({made} parts, 12,000 steps each, with faults)", odd == null && made >= 4, odd ?? "");
+    var outer = Load("water-power.json"); var (first, _) = Safety.MakePart(outer, cat, ["rntu", "rcl", "fill"], "Water passes"); var (second, no) = Safety.MakePart(outer, cat, [first!, "cfill"], "Filling"); var nest = new Engine(outer, cat); nest.WarmUp(); var inside = second + "/" + first + "/fill";
+    Ok("  and a made part can go inside another", second != null && nest.Find(inside) != null && nest.State(second + "/cfill").Sent == true && new PlantView(nest).StateOf(outer.View.Find("valve")!).Text == "Open" && nest.WhyOf(outer.View.Find("valve")!).Count > 3, no ?? "");
+    var twice = outer.Add(cat.With(outer).Kinds[outer.Parts[^1].Id], 0, 2000); Ok("  and a second one gets a machine channel of its own", twice.Set.Where(x => outer.Parts[^1].Settings.Find(q => q.Key == x.Key)!.Tag == "out").Select(x => x.Value).Single() is var own && own != "304" && Safety.Inspect(outer, cat).All(f => !f.Text.Contains("switch the same machine")), own);
+    var self = outer.Write().Replace("\"kind\": \"" + outer.Parts[0].Id + "\"", "\"kind\": \"" + outer.Parts[^1].Id + "\""); Ok("  and a file where a part holds itself opens without it", new Engine(Diagram.Read(self, cat), cat) != null);
+}
+
+// 9. Channel numbers.
+{
+    var d = Load("water-power.json"); var one = d.Points.Build(d, cat); var saved = Diagram.Read(d.Write(), cat); var two = saved.Points.Build(saved, cat); Ok($"gives every signal a channel by itself ({one.Count} points), and the same ones next time", one.SequenceEqual(two) && one.Select(p => p.Channel).Distinct().Count() == one.Count && one.Select(p => p.Key).Distinct().Count() == one.Count);
+    int Of(string key) => saved.Points.Numbers[key]; var (button, need) = (Of("o:go.0"), Of("o:need.0")); var most = saved.Points.Numbers.Values.Max(); saved.Remove("need"); var fresh = saved.Add(cat.Kinds["switch"], 0, 0); saved.Points.Build(saved, cat);
+    Ok("  a removed part takes its number with it, and a new one never gets it", Of($"o:{fresh.Id}.0") > most && !saved.Points.Numbers.ContainsValue(need) && Of("o:go.0") == button); var fill = Of("o:fill.0"); var (id, _) = Safety.MakePart(saved, cat, ["rntu", "rcl", "fill"], "x"); saved.Points.Build(saved, cat); Ok("  and a part that moves inside another keeps its history", Of($"o:{id}/fill.0") == fill);
+    var slots = one.Where(p => p.Slot >= 0).ToList(); Ok($"  and {slots.Count} of them have a place in the controller, each its own", slots.Select(p => p.Slot).Distinct().Count() == slots.Count && slots.All(p => p.Use is PointUse.Sensor or PointUse.Machine));
+}
+
+// 10. Pictures.
 if (args is ["pictures", var folder, ..])
 {
     Directory.CreateDirectory(folder);

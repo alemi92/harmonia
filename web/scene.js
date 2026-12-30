@@ -96,13 +96,12 @@ class Scene {
       }
       case "number": { p.text(x + 12, y + 48, fmt(num(g.value), g.digits) + " " + (g.unit || ""), 16, 600, C.ink); const t = this.track(n), u = clamp((num(g.value) - num(g.min)) / (num(g.max) - num(g.min) || 1), 0, 1); p.rect(t.x, t.y, t.w, 4, 2, C.off, "none", 0); p.dot(t.x + t.w * u, t.y + 2, 7, C.pick, C.face); break; }
       case "range": small("From " + g.lo + " to " + g.hi, y + 86); break;
-      case "switch": small("On below " + g.on + ", off above " + g.off, y + 74); break;
+      case "switch": small(num(g.on) <= num(g.off) ? "On below " + g.on + ", off above " + g.off : "On above " + g.on + ", off below " + g.off, y + 74); break;
       case "dose": small(s.say || "", y + (s.fault ? 88 : 98), s.fault ? C.bad : C.mute); break;
       case "hold": small("At least " + g.min + " min each way", y + 71); break;
       case "maths": p.text(x + 12, y + 86, has(out[0]) ? "a " + g.op + " b = " + fmt(out[0], g.digits) + " " + (g.unit || "") : "No data", 12, 400, has(out[0]) ? C.mute : C.bad); break;
       case "start": small(s.run ? "Running" : ins[0] === 1 ? "Ready, press Start" : "Can't start yet", y + 68); break;
-      case "shed": small("Off below " + g.pumps + ", " + g.shops + " and " + g.homes + " %", y + 111); break;
-      case "command": p.text(x + 78, y + 47, num(g.held) ? "Held off" : s.sent === 1 ? "On" : s.sent === 0 ? "Off" : "Not wired", 18, 600, num(g.held) ? C.bad : s.sent === 1 ? C.on : C.mute); small("Channel " + g.channel + " · " + (s.n || 0) + (s.n === 1 ? " change" : " changes"), y + 81); break;
+      case "command": p.text(x + 78, y + 47, s.held ? "Held off" : s.sent === 1 ? "On" : s.sent === 0 ? "Off" : "Not wired", 18, 600, s.held ? C.bad : s.sent === 1 ? C.on : C.mute); small("Channel " + g.channel + " · " + (s.n || 0) + (s.n === 1 ? " change" : " changes"), y + 81); break;
       case "alarm": small(ring ? s.why[0] || "" : "Quiet", y + kh - 10, ring ? C.bad : C.mute); break;
       case "lamp": p.dot(x + k.w - 34, y + 54, 13, ins[0] === 1 ? C.on : C.off, C.edge); break;
       case "tank": {
