@@ -94,11 +94,12 @@ static class Movement
             }
             ok($"older diagrams keep their {straight} straight pipes, and move only once", bent.Count == 0 && straight >= 5, string.Join(", ", bent));
         }
-        // 7. The governor makes fewer pictures when the computer is busy, and isn't talked back into a rate that was too much.
+        // 7. The rate of the pictures settles where the computer has room for it, whatever the computer is like.
         {
-            var g = new Governor(); var seen = new List<int> { g.Rate }; double t = 0; void Say(double load, int times) { for (var k = 0; k < times; k++) { t += 2; g.Heed(load, t); if (seen[^1] != g.Rate) seen.Add(g.Rate); } }
-            Say(0.02, 6); Say(0.5, 1); Say(0.02, 6); var once = g.Rate; Say(0.5, 2); Say(0.02, 60); Say(0.9, 5); Say(0.02, 100); ok("one hard moment doesn't slow the pictures", once == 60, once.ToString()); ok("but the picture rate gives way to a computer that stays busy: " + string.Join(", ", seen), seen.SequenceEqual([30, 60, 30, 20, 12]), "");
-            Say(0.02, 400); ok("and comes back when there is room again", g.Rate == 60, g.Rate.ToString());
+            (int Rate, int Changes, int Lowest) After(double seconds, Func<int, double, double> load) { var g = new Governor(); int changes = 0, low = 99; for (var t = 2.0; t <= seconds; t += 2) { var was = g.Rate; g.Heed(load(g.Rate, t), t); if (g.Rate != was) changes++; low = Math.Min(low, g.Rate); } return (g.Rate, changes, low); }
+            var fast = After(60, (r, _) => 0.02 + r * 0.001); var usual = After(3600, (r, _) => 0.02 + r * 0.006); var slow = After(3600, (r, _) => 0.02 + r * 0.02); var once = After(3600, (r, t) => 0.02 + r * 0.006 + (t < 3 ? 0.6 : 0)); var start = After(60, (r, t) => 0.02 + r * 0.006 + (t < 12 ? 0.6 : 0)); var tricky = After(3600, (r, _) => r == 60 ? 0.5 : 0.1);
+            ok($"the rate of the pictures suits the computer: {fast.Rate} on a fast one, {usual.Rate} on a usual one, {slow.Rate} on a slow one", fast.Rate == 60 && usual == (30, 0, 30) && slow == (12, 2, 12), $"{fast} {usual} {slow}");
+            ok("one hard moment changes nothing, and after a hard start it comes back within a minute", once == (30, 0, 30) && start is { Rate: 30, Lowest: < 30 }, $"{once} {start}"); ok($"and it doesn't go up and down all day: {tricky.Changes} changes in an hour at worst", tricky.Changes is > 1 and < 30 && tricky.Rate is 30 or 60, tricky.ToString());
         }
     }
     // Pipes between two symbols side by side that were straight in the old picture.

@@ -35,17 +35,22 @@ public sealed class Stage(PlantView view)
     }
 }
 
-/// <summary>Chooses how many pictures a second the plant view makes. It starts with 30. It makes fewer when Harmonia works the computer hard, so that there's always time left for readings, alarms and clicks, and more where that costs next to nothing.</summary>
+/// <summary>Chooses how many pictures a second the plant view makes. It starts with 30. It makes fewer when Harmonia works the computer hard, so that there's always time left for readings, alarms and clicks, and more where there's room for them.</summary>
 public sealed class Governor
 {
-    static readonly int[] steps = [60, 30, 20, 12]; const double Hard = 0.30, Easy = 0.07; int at = 1, calm, hard; double costly = double.NegativeInfinity;
+    static readonly int[] steps = [60, 30, 20, 12]; const double Hard = 0.30; int at = 1, calm, hard; double fell = double.NegativeInfinity, rose = double.NegativeInfinity, wait = 20;
     public int Rate => steps[at];
     /// <summary>Load is how much of one processor core the whole program used since the last time, and now a count of seconds. It's asked every other second.</summary>
     public void Heed(double load, double now)
     {
         // Opening a diagram is hard work once. Only when it stays hard does the rate go down.
-        if (load > Hard) { calm = 0; if (++hard >= 2 && at < steps.Length - 1) { at++; hard = 0; costly = now; } return; } hard = 0;
-        // A faster rate that was too much is tried again after ten minutes.
-        if (load < Easy && at > 0) { if (++calm >= 5 && now - costly > 600) { at--; calm = 0; } } else calm = 0;
+        if (load > Hard)
+        {
+            calm = 0; if (++hard < 2 || at == steps.Length - 1) return;
+            // A faster rate that was too much after all is left alone for longer each time, up to ten minutes.
+            if (now - rose < 60) wait = Math.Min(600, wait * 2); at++; hard = 0; fell = now; return;
+        }
+        hard = 0; if (at == 0 || load * steps[at - 1] / steps[at] > Hard * 0.85) { calm = 0; return; }
+        if (++calm >= 3 && now - fell > wait) { at--; calm = 0; rose = now; }
     }
 }

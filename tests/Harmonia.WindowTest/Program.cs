@@ -42,7 +42,7 @@ void UseIt()
         double Turned() => Ui(() => { var m = PlantSheet.Stage!.Motion; return TheEngine.Doc.View.Items.Sum(i => m.PoseOf(i).Spin) + TheEngine.Doc.View.Pipes.Sum(p => Math.Abs(m.FlowOf(p).Phase)); }); long Painted() => Ui(() => PlantSheet.Pictures);
         (double Moved, double Pictures, double Core) In(double seconds) { var (a, n, cpu, clock) = (Turned(), Painted(), Environment.CpuUsage.TotalTime, Stopwatch.StartNew()); Thread.Sleep((int)(seconds * 1000)); var gone = clock.Elapsed.TotalSeconds; return (Turned() - a, (Painted() - n) / gone, (Environment.CpuUsage.TotalTime - cpu).TotalSeconds / gone); }
         static string Said3((double Moved, double Pictures, double Core) q) => $"{q.Pictures:0} pictures a second, {q.Core * 100:0} % of a core"; var costs = new List<string>();
-        Thread.Sleep(8000); var full = In(5); me.Check("The running plant moves, and smoothly", full.Moved > 1 && full.Pictures > 24, Said3(full)); costs.Add("left to itself " + Said3(full)); me.Shot("moving");
+        Until(() => Ui(() => PlantSheet.Rate) >= 30, 60); Thread.Sleep(3000); var full = In(5); me.Check("The running plant moves, and smoothly", full.Moved > 1 && full.Pictures > 24, Said3(full)); costs.Add("left to itself " + Said3(full)); me.Shot("moving");
         try { foreach (var rate in new[] { 60, 30, 20, 12 }) { Ui(() => PlantSheet.Fixed = rate); Thread.Sleep(600); costs.Add($"at {rate} " + Said3(In(4))); } } finally { Ui(() => PlantSheet.Fixed = null); }
         me.Choose(Moves, "Less"); Thread.Sleep(1500); var less = In(4); me.Check("With less movement nothing turns or flows", less.Moved == 0 && less.Pictures < 10, Said3(less)); costs.Add("less movement " + Said3(less)); me.Shot("moving-less"); me.Choose(Moves, "As the computer is set");
         me.Press("Rules"); Thread.Sleep(1500); var rules = In(4); me.Check("Behind the rules view nothing is painted", rules.Pictures == 0, Said3(rules)); costs.Add("rules view " + Said3(rules)); me.Press("Plant"); Thread.Sleep(1000);
@@ -167,16 +167,15 @@ void FilmIt()
     PixelPoint Aside() => Ui(() => PlantSheet.PointToScreen(new Point(PlantSheet.Bounds.Width * 0.52, PlantSheet.Bounds.Height - 24)));
     me.Try("A plant starts up and runs", () =>
     {
-        me.Choose(Speeds, "60 times"); if (!Until(() => Runs("valve"), 20)) throw new Exception("The plant wasn't running."); me.Click(Symbol("pump")); me.Press("Stop the plant"); if (!Until(() => !Runs("pump"), 20)) throw new Exception("The pump didn't stop."); Thread.Sleep(2500);
-        me.Film("plant-starts", 20, () => { Thread.Sleep(1000); me.Press("Start the plant"); me.Point(Aside()); Thread.Sleep(6500); Closer(Symbol("treat"), 6); Thread.Sleep(4500); }); me.Check("Then the pump runs and the valve is open", Runs("pump") && Runs("valve"));
+        me.Choose(Speeds, "60 times"); if (!Until(() => Runs("valve"), 20)) throw new Exception("The plant wasn't running."); me.Check("It makes 30 pictures a second or more by itself", Until(() => Ui(() => PlantSheet.Rate) >= 30, 60)); me.Click(Symbol("pump")); me.Press("Stop the plant"); if (!Until(() => !Runs("pump"), 20)) throw new Exception("The pump didn't stop."); Thread.Sleep(2500);
+        me.Film("plant-starts", 20, () => { Thread.Sleep(1000); me.Press("Start the plant"); me.Point(Aside()); Thread.Sleep(6500); Closer(Symbol("valve"), 4); me.Point(Aside()); Thread.Sleep(4500); }); me.Check("Then the pump runs and the valve is open", Runs("pump") && Runs("valve"));
     });
     me.Try("A pump fails", () =>
     {
         me.Press("Fit"); me.Press("Back to alarms"); me.Choose(Speeds, "60 times"); Thread.Sleep(1000);
-        me.Film("pump-fails", 20, () => { Thread.Sleep(1200); me.Choose(Faults, "River pump won't start"); me.Point(Aside()); Until(() => Ui(() => TheEngine.Live().Any(a => a.Level == 1)), 8); Thread.Sleep(3500); Closer(Symbol("pump"), 5); Thread.Sleep(2500); me.Press("Accept"); me.Point(Aside()); }); me.Check("Then the pump stands still, and there is an alarm", !Runs("pump") && Ui(() => TheEngine.Live().Any(a => a.Level == 1)));
-        me.Choose(Faults, "Nothing wrong"); Thread.Sleep(500);
+        me.Film("pump-fails", 22, () => { Thread.Sleep(1200); me.Choose(Faults, "River pump won't start"); me.Point(Aside()); Until(() => Ui(() => TheEngine.Live().Any(a => a.Level == 1)), 8); Thread.Sleep(3500); Closer(Symbol("pump"), 5); Thread.Sleep(2000); me.Press("Accept"); Thread.Sleep(1500); me.Check("The pump stands still, and there is an alarm", !Runs("pump") && Ui(() => TheEngine.Live().Any(a => a.Level == 1))); me.Choose(Faults, "Nothing wrong"); me.Point(Aside()); }); me.Check("Then it runs again", Runs("pump"));
     });
-    me.Try("The leach tank", () => { me.Press(Ui(() => Diagram.Read(Catalog.Text("leach-tank.json"), Catalog.Load()).Name)); me.Press("Fit"); me.Choose(Speeds, "60 times"); Closer(Symbol("tank"), 4); me.Point(Aside()); Thread.Sleep(2000); me.Film("leach-tank", 12, () => { }); });
+    me.Try("The leach tank", () => { me.Press(Ui(() => Diagram.Read(Catalog.Text("leach-tank.json"), Catalog.Load()).Name)); me.Press("Fit"); me.Choose(Speeds, "60 times"); Closer(Symbol("tank"), 2); me.Point(Aside()); Thread.Sleep(2000); me.Film("leach-tank", 12, () => { }); });
 }
 
 void LiveSite(string site)
