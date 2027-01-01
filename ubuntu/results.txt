@@ -36,7 +36,7 @@ ok	A tick puts another one on it
 ok	Pointing at it shows one moment	
 ok	Export writes a table	Saved harmonia-history.csv.
 ok	With a column for each line	Time,Solar power (kW),Battery (%),Homes and shops (kW),Clean tank level (%),Homes line running,Shops line running,Ready to run
-ok	Every channel is listed with its value	Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Start server / Connect / Rapid SCADA / Machines / Register sheet / Controller / Day 2, 10:23. Simulated readings, no plant is connected. / Saved harmonia-history.csv. / No device is connected / The readings are simulated in this window. / Start server puts this plant to work in Rapid SCADA on this computer, with a pretend controller or a real one. Connect opens a site that runs already. / Register sheet saves a list for whoever programs the controller. / 17 channels between the rules and the controller, over Modbus TCP. / Channel / Name / Kind / Register / Now / 111 / Solar power / Reading / 10, 11 / 18.3 kW / 112 / Battery / Reading / 12, 13 / 66 % / 113 / Homes and shops / Reading / 14, 15 / 2.8 kW / 114 / Clean tank level / Reading / 16, 17 / 77 % / 115 / Cloudiness sensor / Reading / 18, 19 / 0.8 NTU / 117 / Battery power / Reading / 20, 21 / 11.2 kW / 118 / Water to the taps / Reading / 22, 23 / 0.4 m³/h / 301 / Homes line / Machine / Coil 1 / on / 302 / Shops line / Machine / Coil 0 / on / 303 / River pump / Machine / Coil 2 / on / 304 / Tank fill valve / Machine / Coil 3 / on / 305 / Plant beacon / Machine / Coil 4 / off / 401 / Homes line: running / Reading / 24, 25 / on / 402 / Shops line: running / Reading / 26, 27 / on / 403 / River pump: running / Reading / 28, 29 / on / 404 / Tank fill valve: running / Reading / 30, 31 / on / 405 / Plant beacon: running / Reading / 32, 33 / off
+ok	Every channel is listed with its value	Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Start server / Connect / Rapid SCADA / Register sheet / Controller / Day 2, 10:24. Simulated readings, no plant is connected. / Saved harmonia-history.csv. / No device is connected / The readings are simulated in this window. / Start server puts this plant to work in Rapid SCADA on this computer, with a pretend controller or a real one. Connect opens a site that runs already. / Register sheet saves a list for whoever programs the controller. / 17 channels between the rules and the controller, over Modbus TCP. / Channel / Name / Kind / Register / Now / 111 / Solar power / Reading / 10, 11 / 17.9 kW / 112 / Battery / Reading / 12, 13 / 66 % / 113 / Homes and shops / Reading / 14, 15 / 2.8 kW / 114 / Clean tank level / Reading / 16, 17 / 77 % / 115 / Cloudiness sensor / Reading / 18, 19 / 0.5 NTU / 117 / Battery power / Reading / 20, 21 / 11.3 kW / 118 / Water to the taps / Reading / 22, 23 / 0.4 m³/h / 301 / Homes line / Machine / Coil 1 / on / 302 / Shops line / Machine / Coil 0 / on / 303 / River pump / Machine / Coil 2 / on / 304 / Tank fill valve / Machine / Coil 3 / on / 305 / Plant beacon / Machine / Coil 4 / off / 401 / Homes line: running / Reading / 24, 25 / on / 402 / Shops line: running / Reading / 26, 27 / on / 403 / River pump: running / Reading / 28, 29 / on / 404 / Tank fill valve: running / Reading / 30, 31 / on / 405 / Plant beacon: running / Reading / 32, 33 / off
 ok	No words are cut off: the devices	
 ok	Speed is real time	
 ok	An example opens ready to run	
@@ -54,11 +54,11 @@ ok	No words are cut off: panel for treat
 ok	Clicking homes shows it in the panel	
 ok	No words are cut off: panel for homes	
 ok	Back to alarms clears the choice	
-ok	The running plant moves, and smoothly	31 pictures a second, 19 % of a core
+ok	The running plant moves, and smoothly	47 pictures a second, 23 % of a core
 ok	With less movement nothing turns or flows	1 pictures a second, 1 % of a core
-ok	Behind the rules view nothing is painted	0 pictures a second, 25 % of a core
+ok	Behind the rules view nothing is painted	0 pictures a second, 21 % of a core
 ok	On pause it stands still, to the last dot	0 pictures a second, 0 % of a core, 0 of 4800000 differ
-ok	On one processor core it still moves, and a click still counts at once	61 pictures a second, 34 % of a core, a click took 0.4 s with the mouse's own way there
+ok	On one processor core it still moves, and a click still counts at once	62 pictures a second, 29 % of a core, a click took 0.4 s with the mouse's own way there
 ok	The rules view opens	
 ok	No words are cut off: rules view	
 ok	The box moves with the mouse	0,0 to 68,-52
@@ -100,13 +100,15 @@ ok	The most urgent alarm comes up	1 River pump failed to start
 ok	No words are cut off: alarm list	
 ok	Clicking the pump says what's wrong	Undo / Fit / File / Operate / Design / Logic / Alarms (1) / Historian / Devices / Examples / Pause / Speed / Real time / Clock / Try a fault / River pump won't start / Practice / Movement / As the computer is set / Calm grey look / Look / Day 2, 10:37. Simulated readings, no plant is connected. / 10:37  Alarm: River pump failed to start / River pump / Failed to start / Stop the plant / Hold it off / Show its rules / Back to alarms / The rules ask for on. It reports off. / 1  River pump failed to start / 10:37 / Accept / Set aside 1 h / Why the rules want it on / ✓  Operator start: running / ✓  Tank needs water: 80 %, on below 85, off above 98
 ok	No words are cut off: panel for the failed pump	
-ok	The alarms tab tells what happened, and when	Undo / Fit / File / Operate / Design / Logic / Alarms (1) / Historian / Devices / Examples / Export / Take along / The list on the right is what's wrong now. Below is everything that happened, newest first. / Day 2, 10:38. Simulated readings, no plant is connected. / 10:37  Alarm: River pump failed to start / Alarms, most urgent first / 1  River pump failed to start / 10:37 / Accept / Set aside 1 h / Click any equipment to see what it's doing and why. / When / What happened / Day 2, 10:37 / Alarm: River pump failed to start
+ok	The alarms tab tells what happened, and when	Undo / Fit / File / Operate / Design / Logic / Alarms (1) / Historian / Devices / Examples / Export / List / The list on the right is what's wrong now. Below is everything that happened, newest first. / Day 2, 10:38. Simulated readings, no plant is connected. / 10:37  Alarm: River pump failed to start / Alarms, most urgent first / 1  River pump failed to start / 10:37 / Accept / Set aside 1 h / When / What happened / Day 2, 10:37 / Alarm: River pump failed to start
 ok	No words are cut off: the alarms tab	
 ok	Accept marks the alarm as seen	
 ok	An alarm can be set aside	
 ok	It can be brought back	
 ok	The alarm ends when the pump runs	
-WRONG	Hold a machine off	There is no Button "Hold it off" to be seen.
+ok	It says that it's held, and that this is no safety lock	
+ok	A press counts, even when the plant changes while the button is down	
+ok	The panel is made afresh after that	
 ok	A press never lands on what has just taken a button's place	noticed True, first False, newer False
 ok	And it says so	The panel changed just as you pressed, so nothing was done. Press again.
 ok	Pressed again, it takes the one that stands there now	
@@ -119,7 +121,7 @@ ok	No words are cut off: plant view, Leach tank
 ok	Save as writes the file, and says so	Saved harmonia-saved.json.
 ok	The file holds the diagram	
 ok	No half-written file is left behind	
-WRONG	Save writes it again without asking	Saved harmonia-saved.json.
+ok	Save writes it again without asking	Saved harmonia-saved.json.
 ok	After saving it leaves without asking	
 ok	Open brings it back	the dialog was "Open a diagram", and now "Leach tank - Harmonia" is in front
 ok	Where it may not write, it says that nothing was saved	The diagram wasn't saved: Access to the path '/usr/harmonia-saved.json.saving' is denied. "Leach tank - Harmonia" is in front
@@ -131,25 +133,32 @@ ok	Don't save lets it go
 ok	No words are cut off: the connect form	
 ok	A file that isn't there: it says so	
 ok	A wrong password: it says so, and stays	The site's file. Harmonia.Start puts it in the site's folder. Take a copy of it to another computer to look from there. / Choose the file / Name or address of the site's computer / This computer / Your name / Your password (not saved) / The first names and passwords are in passwords.txt, in the site's folder. / Invalid username or password / Connect
-ok	The right one opens the site	Rapid SCADA
+ok	The right one opens the site	Day 1, 00:00. Live from Rapid SCADA, signed in as operator.
 ok	Readings come from the server	
+ok	It shows the plant at once	
 ok	No words are cut off: a live site	
-WRONG	A beacon that rings with nothing in the list is spoken of	
-WRONG	A morning at a live site	There is no box for "Test result".
+ok	A beacon that rings with nothing in the list is spoken of	
+ok	The first hand test is taken by the server	Done. Cloudiness by hand.
+ok	And the second	Done. Chlorine by hand.
+ok	Start reaches the pump, and it reports that it runs	Done. Operator start.
+ok	No words are cut off: the panel of a live pump	
+ok	Holding it off stops it	Done. River pump.
+ok	Letting go starts it again	Done. River pump.
+ok	An operator can't decide whether the rules switch machines	
 ok	No words are cut off: the form that starts a server	
-ok	It runs in a real Rapid SCADA server, and the window shows it	It runs in Rapid SCADA now. You are signed in as admin. / Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Start server / Connect / Leave the site / Rapid SCADA / Rules may switch machines / Machines / Register sheet / Controller / Day 1, 09:00. Live from Rapid SCADA, signed in as admin. / It runs in Rapid SCADA now. You are signed in as admin. / No device is connected / The readings are simulated in this window. / Start server puts this plant to work in Rapid SCADA on this computer, with a pretend controller or a real one. Connect opens a site that runs already. / Register sheet saves a list for whoever programs the controller. / 12 channels between the rules and the controller, over Modbus TCP. / Channel / Name / Kind / Register / Now / 101 / pH / Reading / 10, 11 / 10.61 / 102 / Dissolved oxygen / Reading / 12, 13 / 5.49 mg/L / 103 / Free cyanide / Reading / 14, 15 / 187 mg/L / 105 / Tank level / Reading / 16, 17 / 80 % / 106 / Slurry feed / Reading / 18, 19 / 41 m³/h / 201 / Lime pump / Machine / Coil 0 / off / 202 / Air blower / Machine / Coil 1 / off / 203 / Beacon and buzzer / Machine / Coil 2 / on / 211 / Lime pump: running / Reading / 20, 21 / off / 212 / Air blower: running / Reading / 24, 25 / off / 213 / Beacon and buzzer: running / Reading / 26, 27 / on / 214 / Leach tank 1: running / Reading / 22, 23 / on
-WRONG	The devices tab shows the controller	
+ok	It runs in a real Rapid SCADA server, and the window shows it	It runs in Rapid SCADA now. You are signed in as admin. / Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Pause / Speed / 20 times / Clock / Try a fault / Nothing wrong / Practice / Movement / As the computer is set / Calm grey look / Look / Day 1, 09:00. Live from Rapid SCADA, signed in as admin. / It runs in Rapid SCADA now. You are signed in as admin. / No alarms / Beacon and buzzer is on all the same. Click it to see why. / Click any equipment to see what it's doing and why.
+ok	The devices tab shows the controller	
 ok	No words are cut off: the devices of a live site	
-WRONG	The pump's alarm comes from the server	10:42  Shops line: asked to go on     10:41  Plant beacon: asked to go on     10:40  Tank fill valve: asked to go off
-WRONG	The alarm says in the same words as the plant view what is wrong	10:42  Shops line: asked to go on     10:41  Plant beacon: asked to go on     10:40  Tank fill valve: asked to go off
+ok	The pump's alarm comes from the server	10:42  Shops line: asked to go on     10:40  Homes line: asked to go on     10:39  admin: tries a fault on the pretend plant
+ok	The alarm says in the same words as the plant view what is wrong	10:42  Shops line: asked to go on     10:40  Homes line: asked to go on     10:39  admin: tries a fault on the pretend plant
 ok	No words are cut off: a live alarm	
-WRONG	Trouble at a live site	There is no Button "Accept" to be seen.
-ok	A new node is wired to the tank	10:42  Shops line: asked to go on     10:41  Plant beacon: asked to go on     10:40  Tank fill valve: asked to go off
+ok	Accepting it is taken by the server	Sent. Waiting for the plant's answer.
+ok	A new node is wired to the tank	The pretend plant has no fault now.
 ok	It says that the plant doesn't run this yet	
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
-ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:59. Live from Rapid SCADA, signed in as admin.
-ok	No old value stays on the screen, and it says that there is no contact	NO CONTACT with Rapid SCADA since 21:33:29. Nothing on this screen is known now. The rules may still be running at the plant.
+ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:46. Live from Rapid SCADA, signed in as admin.
+ok	No old value stays on the screen, and it says that there is no contact	NO CONTACT with Rapid SCADA since 21:48:01. Nothing on this screen is known now. The rules may still be running at the plant.
 ok	And nothing on the plant view moves any more	
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	

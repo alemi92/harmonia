@@ -1,0 +1,15 @@
+ok	This computer has no .NET	
+ok	Nothing of Harmonia is here yet	
+ok	It says that it is getting ready	
+ok	The window opens	after 6 s
+ok	The opener is gone, without a fault	code 0
+ok	It opens on an empty plant	
+ok	A pump can be dragged onto it	
+ok	It asks before it lets go of a change	
+ok	The water and power plant opens	
+ok	The leach tank opens	
+ok	The form for a server opens	
+WRONG	The plant runs in Rapid SCADA on this computer	
+WRONG	The server, the link and the pretend controller all run with the .NET that came along	0
+WRONG	The window closes	
+ok	The plant goes on without the window	
