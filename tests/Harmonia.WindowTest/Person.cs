@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Harmonia.Canvas;
@@ -41,10 +42,20 @@ sealed class Person(string folder)
     public static PlantBoard PlantSheet => (PlantBoard)Peek(Main, "board")!;
     public static string Said => Ui(() => ((TextBlock)Peek(Main, "log")!).Text ?? "");
     public static Window? Other(string title) => Ui(() => Windows.FirstOrDefault(w => w.Title == title));
-    static string TextOf(Control c) => c switch { TextBlock t => t.Text ?? "", ContentControl { Content: string s } => s, ContentControl { Content: Control k } => TextOf(k), _ => "" };
+    static string TextOf(Control c) => c switch { TextBlock t => t.Text ?? "", ContentControl { Content: string s } => s, ContentControl { Content: Control k } => TextOf(k), Panel q => q.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? "", _ => "" };
     static IEnumerable<T> All<T>(Window? w) where T : Control => (w ?? Main).GetVisualDescendants().OfType<T>().Where(c => c.IsEffectivelyVisible);
     /// <summary>All the words now in a window, outside the drawings.</summary>
     public static string Words(Window? w = null) => Ui(() => string.Join("\n", All<TextBlock>(w).Select(t => t.Text)));
+
+    static Ribbon TheRibbon => (Ribbon)Peek(Main, "ribbon")!;
+    public static string OpenTab => Ui(() => TheRibbon.Now);
+    /// <summary>Opens a tab of the window.</summary>
+    public void Tab(string name) { Click(Reach(Look<Button>("tab " + name, b => b.Tag as string == "tab " + name, null), "tab " + name)); Until(() => OpenTab == name, 2); Pause(150); }
+    // What stands on another tab has to be brought up first, as a person would. Answers the tab that was open, when it had to change.
+    string? Bring<T>(Func<T, bool> which) where T : Control
+    {
+        var (was, to) = Ui(() => (TheRibbon.Now, All<T>(null).Any(which) ? null : TheRibbon.Rows.FirstOrDefault(r => r.Row.GetLogicalDescendants().OfType<T>().Any(which)).Name ?? (((ScrollViewer)Peek(Main, "examples")!).GetLogicalDescendants().OfType<T>().Any(which) ? "Examples" : null))); if (to == null) return null; Tab(to); return was;
+    }
 
     // Where things are, in screen dots.
     static PixelPoint Middle(Visual v) => v.PointToScreen(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2));
@@ -84,6 +95,7 @@ sealed class Person(string folder)
         {
             var (seen, at, scroll, down) = Ui(() =>
             {
+                if (c.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(Long) is { } r && c.TranslatePoint(new Point(0, 0), r)?.X is { } left && (left < 0 || left + c.Bounds.Width > r.Bounds.Width)) return (false, Middle(c), Middle(r), left > 0); // a ribbon that is longer than the window
                 var s = c.GetVisualAncestors().OfType<ScrollViewer>().FirstOrDefault(v => v.Extent.Height > v.Viewport.Height + 1); if (s == null) return (true, Middle(c), default(PixelPoint), true);
                 var top = c.TranslatePoint(new Point(0, 0), s)?.Y ?? 0; return (top >= 0 && top + c.Bounds.Height <= s.Bounds.Height, Middle(c), Middle(s), top > 0);
             });
@@ -98,7 +110,10 @@ sealed class Person(string folder)
     T Look<T>(string what, Func<T, bool> which, Window? w) where T : Control { T? c = null; Until(() => Ui(() => (c = All<T>(w).FirstOrDefault(which)) != null), 4); return c ?? throw new Exception($"There is no {typeof(T).Name} \"{what}\" to be seen."); }
     // How often the window refused a press because the panel had just changed. A person reads that, and presses again.
     static int Slips => Ui(() => (int)Peek(Main, "slips")!);
-    public void Press(string button, Window? w = null) { if (w != null) { Click(Where(button, w)); return; } for (var go = 0; go < 6; go++) { var was = Slips; Click(Where(button, w)); if (Slips == was) return; Pause(600); } throw new Exception($"\"{button}\" kept moving away."); }
+    static bool Long(ScrollViewer v) => v.Extent.Width > v.Viewport.Width + 1 && v.HorizontalScrollBarVisibility == Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden;
+    /// <summary>Where something on the ribbon is, to drag it from there.</summary>
+    public PixelPoint Tile(string name) { Bring<Button>(b => TextOf(b) == name); return Where(name); }
+    public void Press(string button, Window? w = null) { if (w == null) Bring<Button>(b => TextOf(b) == button); if (w != null) { Click(Where(button, w)); return; } for (var go = 0; go < 6; go++) { var was = Slips; Click(Where(button, w)); if (Slips == was) return; Pause(600); } throw new Exception($"\"{button}\" kept moving away."); }
     /// <summary>Presses a button at the very moment when something else takes its place. Answers whether the window noticed.</summary>
     public bool PressAsItMoves(string button, Action change) { Pause(800); var at = Where(button); Point(at); var was = Slips; change(); Pause(150); Do("click", "1"); Pause(); return Slips > was; }
     /// <summary>Where a button is. The panel is made afresh when the plant changes, so when the one that was found is gone, this looks again, as a person would.</summary>
@@ -108,7 +123,7 @@ sealed class Person(string folder)
     }
     /// <summary>Presses a button slowly, and does something between down and up.</summary>
     public void PressSlowly(string button, Action between) { for (var go = 0; ; go++) { var was = Slips; Point(Where(button)); Do("mousedown", "1"); Pause(60); if (Slips != was && go < 6) { Do("mouseup", "1"); Pause(600); continue; } try { between(); } finally { Do("mouseup", "1"); Pause(); } return; } }
-    public void Tick(string box, Window? w = null) => Click(Reach(Look<CheckBox>(box, b => TextOf(b) == box, w), box));
+    public void Tick(string box, Window? w = null) { var was = w == null ? Bring<CheckBox>(b => TextOf(b) == box) : null; Click(Reach(Look<CheckBox>(box, b => TextOf(b) == box, w), box)); if (was != null) Tab(was); }
     /// <summary>Fills in the box that shows this hint, or that stands under this label.</summary>
     public void Fill(string hintOrLabel, string words, Window? w = null, int which = 0)
     {
@@ -116,6 +131,12 @@ sealed class Person(string folder)
         if (box == null) throw new Exception($"There is no box for \"{hintOrLabel}\"."); Click(Reach(box, hintOrLabel)); Key("ctrl+a"); Type(words);
     }
     public void Choose(ComboBox list, string option)
+    {
+        var was = Ui(() => TopLevel.GetTopLevel(list) is null or MainWindow) ? Bring<ComboBox>(b => b == list) : null; try { Pick(list, option); } finally { if (was != null) Tab(was); }
+    }
+    /// <summary>The list under this label, in the panel on the right.</summary>
+    public static ComboBox List(string label) => Ui(() => All<TextBlock>(null).FirstOrDefault(t => t.Text == label && t.Parent is Panel)?.Parent is Panel p ? p.Children.SkipWhile(c => (c as TextBlock)?.Text != label).Skip(1).FirstOrDefault() as ComboBox : null) ?? throw new Exception($"There is no list under \"{label}\".");
+    void Pick(ComboBox list, string option)
     {
         Click(Reach(list, option)); Pause(350); var at = Ui(() => { for (var i = 0; i < list.ItemCount; i++) if (list.Items[i] as string == option) return list.ContainerFromIndex(i) is { IsEffectivelyVisible: true } c ? (PixelPoint?)Middle(c) : null; return null; });
         if (at is not { } p) throw new Exception($"\"{option}\" isn't in the open list."); Click(p); Pause(250);
@@ -157,7 +178,7 @@ sealed class Person(string folder)
             foreach (var t in All<TextBlock>(root))
             {
                 if (string.IsNullOrEmpty(t.Text) || t.Bounds.Width <= 0) continue; var needs = t.TextLayout.Width; var tall = t.TextLayout.Height; if (needs > t.Bounds.Width + 1.5 || tall > t.Bounds.Height + 1.5) { bad.Add($"\"{t.Text}\" is cut off"); continue; }
-                if (t.TranslatePoint(new Point(0, 0), root) is not { } p) continue; var scrolls = t.GetVisualAncestors().OfType<ScrollViewer>().Any(); if (p.X < -1 || p.X + t.Bounds.Width > root.ClientSize.Width + 1 || !scrolls && (p.Y < -1 || p.Y + t.Bounds.Height > root.ClientSize.Height + 1)) bad.Add($"\"{t.Text}\" is past the edge");
+                if (t.GetVisualAncestors().OfType<ScrollViewer>().Any(Long)) continue; if (t.TranslatePoint(new Point(0, 0), root) is not { } p) continue; var scrolls = t.GetVisualAncestors().OfType<ScrollViewer>().Any(); if (p.X < -1 || p.X + t.Bounds.Width > root.ClientSize.Width + 1 || !scrolls && (p.Y < -1 || p.Y + t.Bounds.Height > root.ClientSize.Height + 1)) bad.Add($"\"{t.Text}\" is past the edge");
                 if (scrolls && t.GetVisualAncestors().OfType<ScrollViewer>().First() is var s && t.TranslatePoint(new Point(0, 0), s) is { } q && q.X + t.Bounds.Width > s.Viewport.Width + 1.5) bad.Add($"\"{t.Text}\" is wider than its panel");
             }
             return bad;

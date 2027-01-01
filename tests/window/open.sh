@@ -14,7 +14,7 @@ fail() { echo "::error::$1"; import -window root "$out/failed.png" || true; echo
 window=
 for _ in $(seq 100); do
   kill -0 $pid 2>/dev/null || { code=0; wait $pid || code=$?; fail "The program stopped by itself with code $code before its window opened."; }
-  window=$(xdotool search --onlyvisible --name '^Harmonia canvas$' 2>/dev/null | head -1 || true); [ -n "$window" ] && break; sleep 0.3
+  window=$(xdotool search --onlyvisible --name ' - Harmonia$' 2>/dev/null | head -1 || true); [ -n "$window" ] && break; sleep 0.3
 done
 [ -n "$window" ] || fail "No window after 30 seconds."
 sleep 5; kill -0 $pid 2>/dev/null || fail "The window opened and then the program stopped."

@@ -36,13 +36,13 @@ run = subprocess.Popen(["dotnet", "run", "--project", "src/Harmonia.Start"], cwd
 t = until(lambda: health()[0] in ("Good", "Trouble") or run.poll() is not None, 420)
 if t is None or run.poll() is not None: fail("The one command didn't bring up the plant.")
 print(f"ok     the README's one command builds it all and brings up the plant ({t} s)")
-if until(lambda: window("^Harmonia canvas$"), 40) is None: fail("No window opened.")
+if until(lambda: window(" - Harmonia$"), 40) is None: fail("No window opened.")
 time.sleep(5); subprocess.run(["import", "-window", "root", str(out / "one-command.png")]); print("ok     the window opens by itself")
 if not (site / "passwords.txt").exists() or (site / "passwords.txt").stat().st_mode & 0o077: fail("The passwords aren't there, or others can read them.")
 print("ok     the names and passwords are there, for their owner alone")
 for _ in range(4):
     if not ours("/window/Harmonia"): break
-    w = window("^(Harmonia canvas|Connect to Rapid SCADA)$")
+    w = window("( - Harmonia|^Connect to Rapid SCADA)$")
     if w: subprocess.run(["xdotool", "windowactivate", "--sync", w[-1], "key", "--clearmodifiers", "alt+F4"], timeout=20)
     until(lambda: not ours("/window/Harmonia"), 6)
 if ours("/window/Harmonia"): fail("The window didn't close.")

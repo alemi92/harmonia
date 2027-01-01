@@ -8,7 +8,8 @@ app=$(realpath "$1"); export DISPLAY=:95; keep=(); [ -z "${3:-}" ] || keep=(task
 Xvfb :95 -screen 0 1600x1000x24 -nolisten tcp >/dev/null 2>&1 & xvfb=$!; pid=; trap 'kill $pid $xvfb 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 for _ in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.2; done
 openbox >/dev/null 2>&1 & sleep 1
-"${keep[@]}" "$app" >/dev/null 2>&1 & pid=$!; sleep 20
+plant=$(realpath "$(dirname "$0")/../../shared/water-power.json")
+"${keep[@]}" "$app" "$plant" >/dev/null 2>&1 & pid=$!; sleep 20
 used() { awk '{print $14 + $15}' "/proc/$pid/stat"; }
 a=$(used); x=$(awk '{print $14 + $15}' "/proc/$xvfb/stat"); sleep 30; b=$(used); y=$(awk '{print $14 + $15}' "/proc/$xvfb/stat")
 echo "::notice::Cost, $2: $(( (b - a) * 100 / $(getconf CLK_TCK) / 30 )) % of a core for the program, $(( (y - x) * 100 / $(getconf CLK_TCK) / 30 )) % for the screen it paints on, $(awk '/VmRSS/ {print int($2 / 1024)}' "/proc/$pid/status") MB of memory."
