@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Harmonia.props" />
+  <!-- The one file that people get: Harmonia.exe. It carries everything else behind its own end (tools/Harmonia.Pack puts it there), unpacks it the first time, and opens the window.
+       It is compiled to machine code, so that it runs on a computer that has no .NET. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Harmonia</AssemblyName>
+    <RootNamespace>Harmonia.Exe</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>Harmonia</AssemblyTitle>
+    <Description>Harmonia</Description>
+  </PropertyGroup>
+</Project>

@@ -6,3 +6,5 @@ node_modules/
 /watch/
 **/passwords.txt
 **/keys.json
+# What the tests and tools/make-exe.ps1 make.
+/out/

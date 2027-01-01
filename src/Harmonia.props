@@ -1,0 +1,9 @@
+<Project>
+  <!-- What the programs that people see have in common. -->
+  <PropertyGroup>
+    <Version>0.9.0</Version>
+    <Product>Harmonia</Product>
+    <Company>Harmonia</Company>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)Harmonia.Exe/harmonia.ico</ApplicationIcon>
+  </PropertyGroup>
+</Project>

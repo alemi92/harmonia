@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Harmonia.props" />
   <!-- The one command: puts a diagram to work on Rapid SCADA, keeps it running, and says so when it stops. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

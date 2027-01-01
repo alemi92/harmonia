@@ -1,0 +1,8 @@
+Harmonia is put together from its own programs and the work of others. Their licences lie in this folder.
+
+Rapid SCADA         (c) Rapid Software LLC. Apache License 2.0: Rapid-SCADA.txt
+                    Its server and communicator run the plant. They are used as they are, from https://github.com/RapidScada/scada-v6
+.NET                (c) .NET Foundation and Contributors. MIT, with other notices: dotnet-LICENSE.txt and dotnet-ThirdPartyNotices.txt
+Avalonia            (c) AvaloniaUI OU. MIT: MIT.txt
+Inter, the letters  (c) The Inter Project Authors (https://github.com/rsms/inter). SIL Open Font License 1.1: Inter-OFL.txt
+Everything else that the window uses is listed in packages.txt, each with its licence. What those packages say themselves lies in the folder packages.
