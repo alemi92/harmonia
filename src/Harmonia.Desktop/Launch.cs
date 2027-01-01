@@ -56,7 +56,7 @@ public partial class MainWindow
             var i = new ProcessStartInfo(starter) { UseShellExecute = OperatingSystem.IsWindows(), WorkingDirectory = folder }; foreach (var a in new[] { plan, "--site", folder, "--no-window" }.Concat(controller == null ? [] : ["--controller", controller])) i.ArgumentList.Add(a); using var p = Process.Start(i); if (p == null) return "The server can't be started.";
             for (var k = 0; k < 360; k++)
             {
-                await Task.Delay(250); if (calledOff()) return null; if (p.HasExited) return "It stopped again. " + LastWords(folder); if (!Answers(folder, since)) continue;
+                await Task.Delay(250); if (calledOff()) return null; if (p.HasExited) return LastWords(folder) is { Length: > 0 } words ? "It stopped again. " + words : $"It stopped as soon as it started (code {p.ExitCode}). It didn't say why."; if (!Answers(folder, since)) continue;
                 // Whoever starts a site on this computer can read its passwords anyway, so nobody has to type one here.
                 var word = File.ReadLines(Path.Combine(folder, "passwords.txt")).FirstOrDefault(l => l.StartsWith("admin: "))?.Split(' ')[1]; if (await TryConnect(Path.Combine(folder, "app.xml"), "", "admin", word ?? "") is { } no) return "It runs, but this window can't connect to it. " + no; Say("It runs in Rapid SCADA now. You are signed in as admin."); return null;
             }

@@ -22,7 +22,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        Width = 1500; Height = 900; canvas = new CanvasView(cat); undo = Tool("Undo", Undo); play = new SignButton("Pause", "pause", () => { playing = !playing; play!.Wear(playing ? "Pause" : "Run", playing ? "pause" : "run"); });
+        Width = 1500; Height = 900; WindowStartupLocation = WindowStartupLocation.CenterScreen; canvas = new CanvasView(cat); undo = Tool("Undo", Undo); play = new SignButton("Pause", "pause", () => { playing = !playing; play!.Wear(playing ? "Pause" : "Run", playing ? "pause" : "run"); });
         signOut = new SignButton("Leave the site", "leave", async () => { if (await MayLeave()) New(); }); putToWork = Tool("Put to work", PutToWork); MakeRibbon();
         mayswitch.IsCheckedChanged += (_, _) => { if (filling || mirror is not { } m || mayswitch.IsChecked is not { } on) return; waiting++; Say("Sent. Waiting for the plant's answer."); Answer(m.Order(PointMap.Sys.Live, on ? 1 : 0), on ? "The rules may switch machines now." : "The rules only watch now. The controller takes every machine to its safe side."); };
         var root = new DockPanel(); var foot = new DockPanel(); DockPanel.SetDock(when, Dock.Right); foot.Children.Add(when); foot.Children.Add(log); notice.Child = new WrapPanel { ItemSpacing = 12, LineSpacing = 4, Children = { draft, putToWork } }; banner.Child = trouble; banner.Background = AvaloniaPainter.Brush(Palette.Light.Bad); panel.Content = side;

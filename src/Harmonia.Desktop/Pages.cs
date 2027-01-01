@@ -71,8 +71,8 @@ public partial class MainWindow
     // While it's carried it shows on the sheet where it would land. Let go anywhere else, nothing happens.
     Tile Carry(Tile t, string what, Action<(double X, double Y)> put)
     {
-        Board On() => rules ? canvas : board; t.Carried = e => { var at = On().Under(e.GetPosition(On())); On().Carry(what, at); t.Cursor = new Cursor(at != null ? StandardCursorType.DragCopy : StandardCursorType.No); };
-        t.Dropped = e => { var at = On().Under(e.GetPosition(On())); On().Carry(null, null); t.Cursor = Cursor.Default; if (at is { } p) { put(p); On().Focus(); } }; t.CalledOff = () => { On().Carry(null, null); t.Cursor = Cursor.Default; }; return t;
+        Board On() => rules ? canvas : board; t.Carried = e => { var at = On().Under(e.GetPosition(On())); On().Carry(what, at); hint.Opacity = at != null ? 0 : 1; t.Cursor = new Cursor(at != null ? StandardCursorType.DragCopy : StandardCursorType.No); };
+        t.Dropped = e => { var at = On().Under(e.GetPosition(On())); On().Carry(null, null); hint.Opacity = 1; t.Cursor = Cursor.Default; if (at is { } p) { put(p); On().Focus(); } }; t.CalledOff = () => { On().Carry(null, null); hint.Opacity = 1; t.Cursor = Cursor.Default; }; return t;
     }
 
     // The pages.
