@@ -155,11 +155,11 @@ sealed class Person(string folder)
     /// <summary>Every dot on the screen.</summary>
     public byte[] Pixels() { var file = Path.Combine(Path.GetTempPath(), "harmonia-screen.rgb"); using var p = Process.Start(new ProcessStartInfo("import") { ArgumentList = { "-window", "root", "-depth", "8", file } })!; p.WaitForExit(); return File.ReadAllBytes(file); }
     /// <summary>Films the window for some seconds, just as it is on the screen, while something happens. Then it makes the film small.</summary>
-    public void Film(string name, int seconds, Action meanwhile)
+    public void Film(string name, int seconds, Action meanwhile, bool untilDone = false)
     {
         var (at, w, h) = Ui(() => { var z = Main.RenderScaling; return (Main.PointToScreen(new Point(0, 0)), (int)(Main.Bounds.Width * z) / 2 * 2, (int)(Main.Bounds.Height * z) / 2 * 2); }); string raw = Path.Combine(Path.GetTempPath(), name + ".mkv"), done = Path.Combine(folder, name + ".mp4");
         static Process Tool(string words) => Process.Start(new ProcessStartInfo("ffmpeg", "-loglevel error -y " + words) { RedirectStandardInput = true })!;
-        using (var film = Tool($"-f x11grab -draw_mouse 1 -framerate 30 -video_size {w}x{h} -i {Environment.GetEnvironmentVariable("DISPLAY")}+{at.X},{at.Y} -t {seconds} -c:v libx264 -preset ultrafast -qp 0 \"{raw}\"")) { meanwhile(); film.WaitForExit(); if (film.ExitCode != 0) throw new Exception("ffmpeg ended with code " + film.ExitCode); }
+        using (var film = Tool($"-f x11grab -draw_mouse 1 -framerate 30 -video_size {w}x{h} -i {Environment.GetEnvironmentVariable("DISPLAY")}+{at.X},{at.Y} -t {seconds} -c:v libx264 -preset ultrafast -qp 0 \"{raw}\"")) { meanwhile(); if (untilDone) { film.StandardInput.Write("q"); film.StandardInput.Flush(); } film.WaitForExit(); if (film.ExitCode != 0) throw new Exception("ffmpeg ended with code " + film.ExitCode); }
         using var small = Tool($"-i \"{raw}\" -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags +faststart \"{done}\""); small.WaitForExit(); File.Delete(raw); Check("Filmed " + name, small.ExitCode == 0 && new FileInfo(done).Length is > 50_000 and < 6_000_000, $"{new FileInfo(done).Length / 1000} kB, {w} x {h}");
     }
     public void Check(string what, bool ok, string detail = "") { Results.Add((what, ok, detail)); Console.WriteLine($"{(ok ? "ok    " : "WRONG ")} {what}{(detail == "" ? "" : ": " + detail)}"); if (!ok) Shot("wrong"); }

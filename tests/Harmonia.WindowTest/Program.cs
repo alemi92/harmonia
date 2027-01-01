@@ -25,12 +25,18 @@ void Finish(string? died)
     foreach (var some in wrong.Chunk(6).Take(9)) Console.WriteLine("::error::" + One(string.Join("\n", some.Select(r => $"{r.What}: {(r.Detail.Length > 700 ? r.Detail[..700] : r.Detail)}")))); Console.Out.Flush(); Environment.Exit(wrong.Count == 0 ? 0 : 1);
 }
 
+// Opens an example, and lets go of what was drawn before.
+void Example(string name)
+{
+    me.Press(name); if (Until(() => Other("Save your changes?") != null, 1)) { Thread.Sleep(300); me.Press("Don't save", Other("Save your changes?")); } if (!Until(() => Ui(() => TheEngine.Doc.Name) == name && OpenTab == "Operate", 5)) throw new Exception($"The example \"{name}\" didn't open.");
+}
+
 void UseIt()
 {
     if (!Until(() => Ui(() => Main.IsVisible && Main.IsActive), 15)) me.Check("The window opens and takes the keyboard", false); Thread.Sleep(1200);
     int Nodes() => Ui(() => TheEngine.Doc.Nodes.Count); int Wires() => Ui(() => TheEngine.Doc.Wires.Count); void Empty() { me.Click(Ui(() => { var c = RulesSheet; return c.PointToScreen(new Point(6, c.Bounds.Height - 6)); })); }
     FromNothing();
-    me.Try("Slow the clock, so that the pictures hold still", () => { me.Press("Water and power");  me.Choose(Speeds, "Real time"); me.Check("Speed is real time", Ui(() => TheEngine.Doc.Speed) == 1); });
+    me.Try("Slow the clock, so that the pictures hold still", () => { Example("Water and power");  me.Choose(Speeds, "Real time"); me.Check("Speed is real time", Ui(() => TheEngine.Doc.Speed) == 1); });
     me.Try("Plant view, water and power", () => { me.Check("An example opens ready to run", Ui(() => PlantSheet.IsVisible && !RulesSheet.IsVisible) && OpenTab == "Operate"); me.NothingCut("plant view"); me.Shot("plant-water"); });
     me.Try("Click equipment", () =>
     {
@@ -57,7 +63,7 @@ void UseIt()
             me.Check("On one processor core it still moves, and a click still counts at once", small.Moved > 1 && small.Pictures > 5 && took < 1.5, Said3(small) + $", a click took {took:0.0} s with the mouse's own way there"); costs.Add("on one core " + Said3(small)); me.Press("Back to alarms");
         }
         finally { Keep("0-" + (cores - 1)); }
-        Console.WriteLine("::notice::Movement: " + string.Join("; ", costs)); me.Press("Water and power"); me.Choose(Speeds, "Real time"); // from the start again, so that the day is still young for what comes next
+        Console.WriteLine("::notice::Movement: " + string.Join("; ", costs)); Example("Water and power"); me.Choose(Speeds, "Real time"); // from the start again, so that the day is still young for what comes next
     });
     me.Try("Rules view, water and power", () => { me.Tab("Logic"); me.Check("The rules view opens", Ui(() => RulesSheet.IsVisible && !PlantSheet.IsVisible)); Thread.Sleep(300); me.NothingCut("rules view"); me.Shot("rules-water"); });
     me.Try("Drag a box, and undo it", () =>
@@ -138,19 +144,19 @@ void UseIt()
     {
         var file = Path.Combine(Path.GetTempPath(), "harmonia-saved.json"); File.Delete(file); me.Tab("Logic"); var at = Head("ph"); me.Drag(at, new PixelPoint(at.X + 20, at.Y - 10)); var x = Ui(() => TheEngine.Doc.Find("ph")!.X);
         me.Press("Save as"); Thread.Sleep(2500); me.Shot("save-as"); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Save as writes the file, and says so", Until(() => File.Exists(file) && Said.Contains("Saved"), 6), Said); if (!File.Exists(file)) { me.Key("Escape"); return; }
-        me.Check("The file holds the diagram", Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x); me.Check("No half-written file is left behind", !File.Exists(file + ".saving")); me.Tab("Logic"); me.Key("Right"); var x3 = Ui(() => TheEngine.Doc.Find("ph")!.X); me.Press("Save"); me.Check("Save writes it again without asking", Until(() => Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x3, 4) && x3 == x + 8, Said); x = x3; me.Press("Water and power"); me.Check("After saving it leaves without asking", Until(() => Ui(() => TheEngine.Doc.Name) == "Water and power", 3)); 
+        me.Check("The file holds the diagram", Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x); me.Check("No half-written file is left behind", !File.Exists(file + ".saving")); me.Tab("Logic"); me.Key("Right"); var x3 = Ui(() => TheEngine.Doc.Find("ph")!.X); me.Press("Save"); me.Check("Save writes it again without asking", Until(() => Diagram.Read(File.ReadAllText(file), Catalog.Load()).Find("ph")?.X == x3, 4) && x3 == x + 8, Said); x = x3; Example("Water and power"); me.Check("After saving it leaves without asking", Until(() => Ui(() => TheEngine.Doc.Name) == "Water and power", 3)); 
         me.Press("Open"); Thread.Sleep(2500); me.Shot("open"); var asker = Person.Active(); if (Other("Open a diagram") is { } own) { me.Click(Ui(() => { var b = own.FindAll<TextBox>().First(b => Directory.Exists(b.Text)); return b.PointToScreen(new Point(b.Bounds.Width / 2, b.Bounds.Height / 2)); })); me.Key("ctrl+a"); me.Type(file); } else { me.Key("ctrl+l"); Thread.Sleep(500); me.Key("ctrl+a"); me.Type(file); Thread.Sleep(700); me.Shot("open-typed"); } me.Key("Return"); me.Check("Open brings it back", Until(() => Ui(() => TheEngine.Doc.Name) == leach && Ui(() => TheEngine.Doc.Find("ph")?.X) == x, 6), $"the dialog was \"{asker}\", and now \"{Person.Active()}\" is in front"); if (!Person.Active().EndsWith("Harmonia")) { me.Key("Escape"); Thread.Sleep(500); }
         me.Press("Save as"); Thread.Sleep(2000); me.Key("ctrl+a"); me.Type("/usr/harmonia-saved.json"); me.Key("Return"); me.Check("Where it may not write, it says that nothing was saved", Until(() => Said.Contains("wasn't saved"), 5), $"{Said} \"{Person.Active()}\" is in front"); me.Shot("not-saved"); if (!Person.Active().EndsWith("Harmonia")) { me.Key("Escape"); Thread.Sleep(500); } me.Tab("Operate");
     });
     me.Try("Leave with unsaved changes", () =>
     {
-        me.Press("Water and power"); me.Choose(Speeds, "Real time"); me.Tab("Logic"); me.Click(Head("sun")); me.Press("Leach tank"); me.Check("A click alone is no change to save", Until(() => Ui(() => TheEngine.Doc.Name) == leach, 3)); me.Press("Water and power"); me.Choose(Speeds, "Real time");
+        Example("Water and power"); me.Choose(Speeds, "Real time"); me.Tab("Logic"); me.Click(Head("sun")); me.Press("Leach tank"); me.Check("A click alone is no change to save", Until(() => Ui(() => TheEngine.Doc.Name) == leach, 3)); Example("Water and power"); me.Choose(Speeds, "Real time");
         me.Tab("Logic"); var at = Head("sun"); me.Drag(at, new PixelPoint(at.X + 30, at.Y)); me.Press("Leach tank"); if (!Until(() => Other("Save your changes?") != null, 4)) throw new Exception("It didn't ask."); Thread.Sleep(400); var ask = Other("Save your changes?")!; me.NothingCut("the question about saving", ask); me.Shot("save-your-changes"); me.Press("Keep working", ask); Thread.Sleep(300); me.Check("Keep working keeps the diagram", Ui(() => TheEngine.Doc.Name) == "Water and power");
         me.Key("alt+F4"); me.Check("Closing asks as well", Until(() => Other("Save your changes?") != null, 4) && Ui(() => Main.IsVisible)); me.Press("Keep working", Other("Save your changes?")); Thread.Sleep(300); me.Press("Leach tank"); Until(() => Other("Save your changes?") != null, 4); me.Press("Don't save", Other("Save your changes?")); me.Check("Don't save lets it go", Until(() => Ui(() => TheEngine.Doc.Name) == leach, 3));
     });
     // From here on with a real Rapid SCADA server, when tests/window/use.sh has started one.
     if (Environment.GetEnvironmentVariable("HARMONIA_SITE") is { Length: > 0 } site) LiveSite(site); else me.Check("A real Rapid SCADA server is there to connect to", false, "HARMONIA_SITE is empty");
-    me.Try("A small laptop screen", () => { me.Press("Water and power"); me.Choose(Speeds, "Real time"); Dispatcher.UIThread.Invoke(() => { Main.Width = 1280; Main.Height = 680; }); Thread.Sleep(700); me.Press("Fit"); me.NothingCut("plant view on a small screen"); me.Shot("small-plant"); me.Tab("Design"); me.NothingCut("the ribbon on a small screen"); var far = me.Tile("New equipment"); me.Check("The end of a long ribbon can be reached", far.X > 0); me.Shot("small-design"); me.Tab("Logic"); me.Press("Fit"); me.NothingCut("rules view on a small screen"); me.Shot("small-rules"); });
+    me.Try("A small laptop screen", () => { Example("Water and power"); me.Choose(Speeds, "Real time"); Dispatcher.UIThread.Invoke(() => { Main.Width = 1280; Main.Height = 680; }); Thread.Sleep(700); me.Press("Fit"); me.NothingCut("plant view on a small screen"); me.Shot("small-plant"); me.Tab("Design"); me.NothingCut("the ribbon on a small screen"); var far = me.Tile("New equipment"); me.Check("The end of a long ribbon can be reached", far.X > 0); me.Shot("small-design"); me.Tab("Logic"); me.Press("Fit"); me.NothingCut("rules view on a small screen"); me.Shot("small-rules"); });
     me.Try("In the dark", () => { Dispatcher.UIThread.Invoke(() => { Main.Width = 1500; Main.Height = 900; Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark; }); Thread.Sleep(700); me.Tab("Logic"); me.Press("Fit"); me.Shot("dark-rules"); me.Tab("Design"); me.Shot("dark-design"); me.Tab("Historian"); Thread.Sleep(1200); me.Shot("dark-historian"); me.Tab("Examples"); me.Shot("dark-examples"); me.Tab("Operate"); me.Press("Fit"); me.Shot("dark-plant"); Dispatcher.UIThread.Invoke(() => { Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light; }); Thread.Sleep(300); });
     me.Try("An error that nobody foresaw", () =>
     {
@@ -184,7 +190,7 @@ void FromNothing()
     });
     me.Try("The historian, the devices and the examples", () =>
     {
-        me.Press("Water and power"); me.Choose(Speeds, "Real time"); me.Tab("Historian"); Thread.Sleep(1300); int Lines() => Ui(() => ((ChartView)Main.FindAll<ChartView>().Single()).Chart.Lines.Count); me.Check("The chart opens with some readings", Lines() == 6 && Ui(() => Main.FindAll<ChartView>().Single().Chart.Lines.All(l => l.Points.Count > 100)), Lines().ToString()); me.NothingCut("the historian"); me.Shot("historian");
+        Example("Water and power"); me.Choose(Speeds, "Real time"); me.Tab("Historian"); Thread.Sleep(1300); int Lines() => Ui(() => ((ChartView)Main.FindAll<ChartView>().Single()).Chart.Lines.Count); me.Check("The chart opens with some readings", Lines() == 6 && Ui(() => Main.FindAll<ChartView>().Single().Chart.Lines.All(l => l.Points.Count > 100)), Lines().ToString()); me.NothingCut("the historian"); me.Shot("historian");
         me.Tick("Ready to run"); me.Check("A tick puts another one on it", Until(() => Lines() == 7, 3)); me.Choose(Ui(() => Main.FindAll<ComboBox>().First(b => b.Items.Contains("7 days"))), "8 hours"); me.Point(Ui(() => { var v = Main.FindAll<ChartView>().Single(); return v.PointToScreen(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2)); })); Thread.Sleep(300); me.Check("Pointing at it shows one moment", Ui(() => Main.FindAll<ChartView>().Single().Chart.At) != null); me.Shot("historian-one-moment");
         var file = Path.Combine(Path.GetTempPath(), "harmonia-history.csv"); File.Delete(file); me.Press("Export"); Thread.Sleep(2500); me.Key("ctrl+a"); me.Type(file); me.Key("Return"); me.Check("Export writes a table", Until(() => File.Exists(file) && File.ReadLines(file).Count() > 100, 8), Said); if (File.Exists(file)) me.Check("With a column for each line", File.ReadLines(file).First().Split(',').Length == 8, File.ReadLines(file).First()); if (!Person.Active().EndsWith("Harmonia")) { me.Key("Escape"); Thread.Sleep(500); }
         me.Tab("Devices"); Thread.Sleep(1200); me.Check("Every channel is listed with its value", Words().Contains("River pump") && Words().Contains("Coil 2") && !Words().Contains("no signal"), Words().Replace("\n", " / ")); me.NothingCut("the devices"); me.Shot("devices");
@@ -192,13 +198,28 @@ void FromNothing()
 }
 
 // Plays three scenes for the camera. The mouse is the real one, and the plant is the simulated one.
+// From an empty window to water that flows, at the pace of somebody who shows it to a friend.
+void FilmBuilding() => me.Try("A plant is built from nothing", () =>
+{
+    PixelPoint Spot(Control c, double x, double y) => Ui(() => c.PointToScreen(new Point(c.Bounds.Width * x, c.Bounds.Height * y))); Diagram Doc() => TheEngine.Doc; PlantItem Last() => Ui(() => Doc().View.Items[^1]); string river = "", pump = "", tank = ""; var gear = Ui(() => PlantSheet); var rules = Ui(() => RulesSheet);
+    string Put(string tile, double x, double y) { var was = Ui(() => Doc().View.Items.Count); me.Drag(me.Tile(tile), Spot(gear, x, y), () => Thread.Sleep(250)); if (!Until(() => Ui(() => Doc().View.Items.Count) == was + 1, 3)) throw new Exception(tile + " didn't land."); Thread.Sleep(350); return Last().Id; }
+    me.Film("plant-from-nothing", 100, () =>
+    {
+        Thread.Sleep(1200); river = Put("River", 0.17, 0.5); pump = Put("Pump", 0.45, 0.5); tank = Put("Tank", 0.74, 0.42); me.Drag(Side(river, 'r'), Side(pump, 'l')); Thread.Sleep(300); me.Drag(Side(pump, 'r'), Side(tank, 'l')); Thread.Sleep(700);
+        me.Click(Symbol(pump)); Thread.Sleep(700); me.Choose(Person.List("Switched by this command"), "A new command"); Thread.Sleep(700); me.Click(Symbol(tank)); Thread.Sleep(500); me.Choose(Person.List("Shows this reading"), "A new reading"); Thread.Sleep(900);
+        me.Tab("Logic"); me.Press("Fit"); Thread.Sleep(700); me.Drag(me.Tile("Switch by hand"), Spot(rules, 0.3, 0.72), () => Thread.Sleep(250)); Thread.Sleep(600); var hand = Ui(() => Doc().Nodes[^1].Id); me.Drag(Output(hand, 0), Input(Ui(() => Doc().View.Find(pump)!.Command!), 0)); Thread.Sleep(900);
+        var b = Ui(() => TheScene.ButtonOf(Doc().Find(hand)!)!); me.Click(On(rules, b.X + b.W / 2, b.Y + b.H / 2)); Thread.Sleep(900); me.Tab("Operate"); me.Point(Spot(gear, 0.6, 0.9)); Thread.Sleep(7000);
+    }, true);
+    me.Check("In the end the pump runs and the water flows", Ui(() => TheEngine.WatchOf(Doc().View.Find(pump)!).Ran == 1 && Doc().View.Pipes.Count == 2 && Doc().View.Pipes.All(p => ThePlant.Flows(p))));
+});
+
 void FilmIt()
 {
-    if (!Until(() => Ui(() => Main.IsVisible && Main.IsActive), 15)) me.Check("The window opens and takes the keyboard", false); Dispatcher.UIThread.Invoke(() => { Main.Width = 1440; Main.Height = 810; }); Thread.Sleep(1500); me.Choose(Moves, "Full"); me.Press("Fit"); PlantItem Of(string item) => TheEngine.Doc.View.Find(item)!; bool Runs(string item) => Ui(() => TheEngine.WatchOf(Of(item)).Ran == 1);
+    if (!Until(() => Ui(() => Main.IsVisible && Main.IsActive), 15)) me.Check("The window opens and takes the keyboard", false); Dispatcher.UIThread.Invoke(() => { Main.Width = 1440; Main.Height = 810; }); Thread.Sleep(1500); FilmBuilding(); Example("Water and power"); me.Choose(Moves, "Full"); me.Press("Fit"); PlantItem Of(string item) => TheEngine.Doc.View.Find(item)!; bool Runs(string item) => Ui(() => TheEngine.WatchOf(Of(item)).Ran == 1);
     // Goes closer the way a person does: the mouse on the spot, and the wheel, a little at a time.
     void Closer(PixelPoint at, int turns) { me.Point(at); for (var k = 0; k < Math.Abs(turns); k++) { me.Wheel(at, turns > 0 ? -1 : 1); Thread.Sleep(60); } }
     // From the start of the day. The rules stop the pump when the tank is full, and that would spoil a scene that begins late.
-    void Fresh() { me.Press("Water and power"); me.Choose(Speeds, "60 times"); me.Press("Fit"); if (!Until(() => Runs("valve"), 20)) throw new Exception("The plant wasn't running."); }
+    void Fresh() { Example("Water and power"); me.Choose(Speeds, "60 times"); me.Press("Fit"); if (!Until(() => Runs("valve"), 20)) throw new Exception("The plant wasn't running."); }
     PixelPoint Aside() => Ui(() => PlantSheet.PointToScreen(new Point(PlantSheet.Bounds.Width * 0.52, PlantSheet.Bounds.Height - 24)));
     me.Try("A plant starts up and runs", () =>
     {
@@ -220,7 +241,7 @@ void LiveSite(string site)
     double? Out(string id) => Ui(() => TheEngine.Out(id).ElementAtOrDefault(0)); bool Runs(string item) => Ui(() => TheEngine.WatchOf(TheEngine.Doc.View.Find(item)!).Ran == 1); bool Lists(string key) => Ui(() => TheEngine.Alarms.Exists(a => a.Key == key && a.Active));
     me.Try("Connect to a site", () =>
     {
-        me.Press("Water and power"); me.Tab("Operate"); me.Press("Connect"); Until(() => Other("Connect to Rapid SCADA") != null, 5); Thread.Sleep(400); me.NothingCut("the connect form", Form()); me.Shot("connect"); me.Fill("app.xml in the site's folder", "/nowhere/app.xml", Form()); me.Press("Connect", Form()); me.Check("A file that isn't there: it says so", Until(() => Words(Form()).Contains("That file isn't there"), 5)); me.Key("Escape"); Dispatcher.UIThread.Invoke(() => Other("Connect to Rapid SCADA")?.Close()); Thread.Sleep(300);
+        Example("Water and power"); me.Tab("Operate"); me.Press("Connect"); Until(() => Other("Connect to Rapid SCADA") != null, 5); Thread.Sleep(400); me.NothingCut("the connect form", Form()); me.Shot("connect"); me.Fill("app.xml in the site's folder", "/nowhere/app.xml", Form()); me.Press("Connect", Form()); me.Check("A file that isn't there: it says so", Until(() => Words(Form()).Contains("That file isn't there"), 5)); me.Key("Escape"); Dispatcher.UIThread.Invoke(() => Other("Connect to Rapid SCADA")?.Close()); Thread.Sleep(300);
         Connect("operator", "wrong"); me.Check("A wrong password: it says so, and stays", Until(() => Words(Form()).Contains("password", StringComparison.OrdinalIgnoreCase) && Words(Form()).Contains("wrong", StringComparison.OrdinalIgnoreCase) || Words(Form()).Contains("Invalid", StringComparison.OrdinalIgnoreCase), 15), Words(Form()).Replace("\n", " / ")); me.Shot("wrong-password"); me.Fill("Your password (not saved)", Key("operator"), Form()); me.Press("Connect", Form());
         me.Check("The right one opens the site", Until(() => Other("Connect to Rapid SCADA") == null && Words().Contains("signed in as operator"), 20), Words().Split('\n').FirstOrDefault(l => l.Contains("Rapid SCADA")) ?? ""); me.Check("Readings come from the server", Until(() => Out("lvl") is > 0 and <= 100 && Out("bat") is > 0, 20)); Thread.Sleep(600); me.NothingCut("a live site"); me.Check("A beacon that rings with nothing in the list is spoken of", !Ui(() => ThePlant.StateOf(TheEngine.Doc.View.Find("beacon")!).On && !TheEngine.Live().Any()) || Words().Contains("is on all the same")); me.Shot("live-plant");
     });
@@ -232,7 +253,7 @@ void LiveSite(string site)
     });
     me.Try("Start a server from the window", () =>
     {
-        me.Press("Leave the site"); Until(() => OpenTab == "Design", 5); me.Press("Leach tank"); me.Press("Start server"); if (!Until(() => Other("Start a Rapid SCADA server") != null, 5)) throw new Exception("The form didn't open. " + Said); Thread.Sleep(400); var form = Other("Start a Rapid SCADA server")!; me.NothingCut("the form that starts a server", form); me.Shot("start-server");
+        me.Press("Leave the site"); Until(() => OpenTab == "Design", 5); Example("Leach tank"); me.Press("Start server"); if (!Until(() => Other("Start a Rapid SCADA server") != null, 5)) throw new Exception("The form didn't open. " + Said); Thread.Sleep(400); var form = Other("Start a Rapid SCADA server")!; me.NothingCut("the form that starts a server", form); me.Shot("start-server");
         me.Press("Start", form); me.Check("It runs in a real Rapid SCADA server, and the window shows it", Until(() => Words().Contains("signed in as admin") && Out("ph") is > 5 and < 13, 100), Said + " / " + Words(Other("Start a Rapid SCADA server")).Replace("\n", " / ")); Thread.Sleep(800); me.Shot("started-here"); me.Tab("Devices"); Thread.Sleep(1300); me.Check("The devices tab shows the controller", Words().Contains("This is the pretend controller")); me.NothingCut("the devices of a live site"); me.Shot("devices-live"); me.Tab("Historian"); Thread.Sleep(2500); me.Shot("historian-live");
         me.Press("Leave the site"); Until(() => Words().Contains("Simulated readings"), 5); using var kill = Process.Start("pkill", ["-TERM", "-f", "from-the-window.json"]); kill!.WaitForExit();
     });

@@ -73,7 +73,7 @@ jobs:
         run: dotnet build src/Harmonia.Desktop -c Release
       - name: Build the window's test
         run: dotnet build tests/Harmonia.WindowTest -c Release
-      - name: Film a plant that starts, a pump that fails, and the leach tank
+      - name: Film a plant that is built from nothing, one that starts, a pump that fails, and the leach tank
         run: bash tests/window/film.sh tests/Harmonia.WindowTest/bin/Release/net10.0/Harmonia.WindowTest out
       - name: Measure what the moving plant costs the processor
         run: |
