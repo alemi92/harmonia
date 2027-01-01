@@ -20,6 +20,15 @@ public partial class MainWindow
     // Whoever runs a site holds this file open.
     static bool InUse(string folder) { var f = Path.Combine(folder, "in-use"); if (!File.Exists(f)) return false; try { using var s = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; } catch (IOException) { return true; } catch (UnauthorizedAccessException) { return true; } }
 
+    /// <summary>Which version this is, and whose work is in it.</summary>
+    async void About()
+    {
+        var of = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)?.InformationalVersion.Split('+') ?? [""]; var licences = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "licences"));
+        var ask = new Window { Title = "About Harmonia", Width = 420, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner }; var form = new StackPanel { Margin = new Thickness(18), Spacing = 8 }; ask.Content = form; var row = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Margin = new Thickness(0, 6, 0, 0) };
+        foreach (var c in new Control[] { new TextBlock { Text = "Harmonia", FontSize = 20, FontWeight = Avalonia.Media.FontWeight.SemiBold }, Words($"Version {of[0]}{(of.Length > 1 && of[1].Length > 6 ? ", made from " + of[1][..7] : "")}"), Words("Draw a plant, wire its rules, and run it. Real plants run in Rapid SCADA, by Rapid Software. The window is made with Avalonia."), row }) form.Children.Add(c);
+        if (Directory.Exists(licences)) row.Children.Add(Tool("Licences", () => { try { using var p = Process.Start(new ProcessStartInfo(licences) { UseShellExecute = true }); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { Say("The licences are in " + licences); } })); var close = Tool("Close", ask.Close); close.IsCancel = true; row.Children.Add(close); await ask.ShowDialog(this);
+    }
+
     async void RunHere()
     {
         if (Starter is not { } starter) { Say("This window came without a server. Use the Harmonia program, or start Harmonia.Start yourself."); return; } if (OnSite) { Say("This plant runs in Rapid SCADA already. Leave the site first to start another one."); return; }

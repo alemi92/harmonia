@@ -85,6 +85,7 @@ public static class Icons
             case "server": foreach (var y in new[] { 3.5, 9.75, 16.0 }) { Ink(Outline.Box(4, y, 16, 4.8, 1.2)); p.Dot(7.6, y + 2.4, 1.1, strong.Rgb, null); } break;
             case "connect": Ink(Outline.Way((3, 12), (7, 12))); Ink(new Outline().M(7, 7.5).L(10, 7.5).L(10, 16.5).L(7, 16.5).C(5.5, 16.5, 5.5, 7.5, 7, 7.5).Z()); p.Stroke(Outline.Way((10, 10), (14, 10)), strong, 1.9); p.Stroke(Outline.Way((10, 14), (14, 14)), strong, 1.9); Ink(new Outline().M(17, 7.5).L(14, 7.5).L(14, 16.5).L(17, 16.5).C(18.5, 16.5, 18.5, 7.5, 17, 7.5).Z()); Ink(Outline.Way((18, 12), (21, 12))); break;
             case "leave": Ink(Outline.Way((13, 4), (5, 4), (5, 20), (13, 20))); p.Stroke(Outline.Way((10, 12), (20, 12)), strong, 2); Tip(21, 12, 1, 0, strong, 2); break;
+            case "about": Ink(Outline.Box(2.5, 2.5, 19, 19, 9.5)); p.Stroke(Outline.Way((12, 11), (12, 17)), strong, 2.4); p.Stroke(Outline.Way((12, 7), (12, 7.2)), strong, 2.8); break;
             case "export": Ink(Outline.Box(3, 4, 18, 16, 2)); Ink(Outline.Way((3, 9.5), (21, 9.5))); Ink(Outline.Way((3, 14.7), (9, 14.7))); Ink(Outline.Way((9, 4), (9, 20))); p.Stroke(Outline.Way((15, 11), (15, 22)), strong, 2.2); Tip(15, 22.5, 0, 1, strong, 2.2); break;
             case "work": p.Stroke(Outline.Way((12, 15), (12, 4)), strong, 2.2); Tip(12, 3.5, 0, -1, strong, 2.2); Ink(Outline.Way((4, 14), (4, 20), (20, 20), (20, 14))); break;
         }
