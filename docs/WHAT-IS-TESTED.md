@@ -1,6 +1,6 @@
 # What is proven, what is tested, and what isn't
 
-Kept up with the code. The numbers are from 30 December 2026. Anyone can run every check again: see [the README](../README.md#the-code).
+Kept up with the code. The numbers are from 30 December 2026, and those about the ribbon, the tabs and Harmonia.exe from 2 January 2027. Anyone can run every check again: see [the README](../README.md#the-code).
 
 **No software can promise never to fail.** What Harmonia aims for is this: when any part fails, each machine goes to the side you chose as safe, and a person hears of it. This page says how far that has been shown.
 
@@ -52,7 +52,9 @@ Rapid SCADA's Administrator can work with the project that Harmonia makes: its o
 
 GitHub opens the window on Ubuntu 24.04 and Windows Server 2025 on every change. On Ubuntu it is used with a real mouse and keyboard, against a real Rapid SCADA server: signing in, a wrong password, the two water tests, Start, holding the pump off, a failure and its alarm, wiring in a new node and putting it to work, the server falling while a person types, the plant changing while a button is down, and a button that slides under the mouse just before the press.
 
-The moving plant view is tried there as well. On pause, two pictures of the whole screen are the same to the last dot. With contact lost, nothing moves. With less movement chosen, nothing turns or flows. Three scenes are filmed on every change: a plant that starts, a pump that fails, and the leach tank.
+It starts there from an empty window. A river, a pump and a tank are dragged from the ribbon and joined with pipes, the pump gets a command and the tank a reading, a switch is dragged in and wired to the pump, and then the pump has to run, the water to flow and the tank to fill. Every tab is opened, empty and with a plant, and looked over for words that are cut off. Both examples are opened, the historian's table is exported and read back, and the leach tank is put to work in a real Rapid SCADA server with two clicks.
+
+The moving plant view is tried there as well. On pause, two pictures of the whole screen are the same to the last dot. With contact lost, nothing moves. With less movement chosen, nothing turns or flows. Four scenes are filmed on every change: a plant that is built from nothing, one that starts, a pump that fails, and the leach tank.
 
 What it costs, on GitHub's computer, which has no graphics card, so that the processor paints everything:
 
@@ -67,7 +69,13 @@ The figures are from several runs, and GitHub's computers aren't all as fast. It
 
 GitHub also types the README's one command on a fresh computer, on both, and checks that the plant and the window come up and that the plant goes on when the window closes.
 
-On Windows the window is only opened and closed. It isn't used with a mouse there, and the servers aren't broken on purpose there.
+The servers aren't broken on purpose on Windows, only on Ubuntu.
+
+## Harmonia.exe
+
+GitHub makes it on every change, and opens it on Windows Server 2022 and 2025 after taking .NET away from them. With a real mouse it drags in a pump, looks at every tab, opens both examples, and puts the leach tank to work in Rapid SCADA. The plant has to go on when the window closes, and to stop in good order when its console closes. Then a file of the program is filled with zeros and another is deleted, and it has to put both right and open. The virus scanner that comes with Windows finds nothing in it.
+
+On Ubuntu the same file is spoilt in every way we could think of: cut short, one bit changed in 25 places, killed while it unpacks, a file full of zeros as after a power cut, no room on the disk, opened three times at once. Each time it puts itself right, or says in words what is wrong.
 
 ## Not tested yet
 
@@ -81,6 +89,7 @@ On Windows the window is only opened and closed. It isn't used with a mouse ther
 - **Rapid SCADA's own web pages,** and the windows of its Administrator, with the project that Harmonia makes.
 - **An attack.** Nobody outside has looked for ways in. Keep it on a network of its own.
 - **People.** No operator has used it.
+- **Harmonia.exe on somebody's own Windows 10 or 11.** GitHub only has the server editions of Windows. It isn't signed, so Windows warns about it, and another maker's virus scanner may stop it.
 - **macOS.**
 
 Before it runs anything real, the first four of these come first, in that order, at a desk before a plant.
