@@ -16,7 +16,8 @@ public sealed class Kept(string name, string folder, string dll, string[] args, 
     public void Start() { lock (gate) { wanted = true; Run(); } }
     void Run()
     {
-        var info = new ProcessStartInfo(File.Exists(Dotnet) ? Dotnet : "dotnet") { WorkingDirectory = folder, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false }; info.ArgumentList.Add(Path.Combine(folder, dll)); foreach (var a in args) info.ArgumentList.Add(a); info.Environment["HARMONIA_WATCHED"] = "1";
+        var info = new ProcessStartInfo(File.Exists(Dotnet) ? Dotnet : "dotnet") { WorkingDirectory = folder, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true }; // without a part in our console, closing that console stops only us, and the line that closes then lets the program stop in good order
+        info.ArgumentList.Add(Path.Combine(folder, dll)); foreach (var a in args) info.ArgumentList.Add(a); info.Environment["HARMONIA_WATCHED"] = "1";
         startedAt = DateTime.UtcNow; Ready = false;
         try
         {
