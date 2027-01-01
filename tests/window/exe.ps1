@@ -21,9 +21,12 @@ function Picture($name) {
 }
 function Check($what, $good, $why = '') { if ($good) { Write-Host "ok     $what" } else { Write-Host "::error::$what  $why"; $script:wrong++; Picture 'wrong' }; "$(if ($good) { 'ok' } else { 'WRONG' })`t$what`t$why" | Add-Content "$out/results.txt" }
 function Until($what, $seconds) { $t = [Diagnostics.Stopwatch]::StartNew(); do { $r = & $what; if ($r) { return $r }; Start-Sleep -Milliseconds 120 } while ($t.Elapsed.TotalSeconds -lt $seconds); return $null }
-$Auto = [System.Windows.Automation.AutomationElement]; $Reach = [System.Windows.Automation.TreeScope]; function Like($property, $value) { New-Object System.Windows.Automation.PropertyCondition $property, $value }
+$Auto = [System.Windows.Automation.AutomationElement]; $Reach = [System.Windows.Automation.TreeScope]; $All = [System.Windows.Automation.Condition]::TrueCondition; function Like($property, $value) { New-Object System.Windows.Automation.PropertyCondition $property, $value }
 function Ours { @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($mine, 'OrdinalIgnoreCase') }) }
-function Win($title, $seconds = 40) { Until { foreach ($w in $Auto::RootElement.FindAll($Reach::Children, [System.Windows.Automation.Condition]::TrueCondition)) { try { if ($w.Current.Name -like $title) { return $w } } catch { } } } $seconds }
+function Win($title, $seconds = 40) {
+  # A question that belongs to a window hangs under that window, and not beside it.
+  Until { foreach ($w in $Auto::RootElement.FindAll($Reach::Children, $All)) { try { if ($w.Current.Name -like $title) { return $w }; if ($w.Current.Name -like '*Harmonia') { foreach ($q in $w.FindAll($Reach::Children, (Like ($Auto::ControlTypeProperty) ([System.Windows.Automation.ControlType]::Window)))) { if ($q.Current.Name -like $title) { return $q } } } } catch { } } } $seconds
+}
 function Thing($within, $name, $seconds = 10) { Until { $f = $within.FindAll($Reach::Descendants, (Like ($Auto::NameProperty) $name)) | Where-Object { -not $_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Width -gt 0 }; $f | Sort-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' } | Select-Object -First 1 } $seconds }
 function Middle($thing) { $r = $thing.Current.BoundingRectangle; , @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 function Click($at) { $null = [Hand]::SetCursorPos($at[0], $at[1]); Start-Sleep -Milliseconds 120; [Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 350 }
