@@ -153,7 +153,7 @@ public partial class Engine
     /// <summary>The alarms to show now, most urgent first, then newest.</summary>
     public IEnumerable<AlarmLine> Live() => Alarms.Where(a => a.AsideUntil <= Time).OrderBy(a => a.Level).ThenByDescending(a => a.Time);
     /// <summary>Runs the simulated plant ahead, so that plots open with something in them.</summary>
-    public void WarmUp() { for (var i = 0; i < (int)(Doc.Warm / Doc.Step); i++) Step(Doc.Step); Log.Clear(); Alarms.RemoveAll(a => !a.Active); }
+    public void WarmUp(Action? each = null) { for (var i = 0; i < (int)(Doc.Warm / Doc.Step); i++) { Step(Doc.Step); each?.Invoke(); } Log.Clear(); Alarms.RemoveAll(a => !a.Active); }
 
     /// <summary>Set when the rules run somewhere else, such as in Rapid SCADA. What a person does then goes there. It answers why it couldn't be sent, or null.</summary>
     public Func<Act, string?>? Elsewhere { get; set; }

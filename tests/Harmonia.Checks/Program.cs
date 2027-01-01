@@ -14,7 +14,8 @@ if (args is ["films", ..]) { foreach (var line in Films.Compare(File.ReadAllLine
 // 0. The plant view paints what the web page paints, stroke for stroke, and nothing on it moves without proof.
 void Plant() { var odd = Films.Compare(File.ReadAllLines(Here("expected/drawing.txt")), Load, cat); Ok($"the plant view paints the same as the page: {Films.All.Length} films, {Films.Shots.Length} pictures from each, in all four looks", odd.Count == 0, string.Join("; ", odd.Take(3))); Movement.Run(cat, Load, Ok); }
 if (args is ["movement"]) { Plant(); Console.WriteLine(failed == 0 ? "All checks passed." : failed + " checks failed."); return failed == 0 ? 0 : 1; }
-Plant();
+if (args is ["past"]) { PastChecks.Run(cat, Ok); Console.WriteLine(failed == 0 ? "All checks passed." : failed + " checks failed."); return failed == 0 ? 0 : 1; }
+Plant(); PastChecks.Run(cat, Ok);
 
 // 1. The C# engine gives the same answers as the web page, value by value.
 foreach (var path in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "expected"), "*.json").Order())

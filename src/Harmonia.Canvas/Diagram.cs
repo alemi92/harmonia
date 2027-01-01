@@ -145,6 +145,8 @@ public class Diagram
     public PlantScreen View { get; } = new();
 
     public Node? Find(string? id) => Nodes.Find(n => n.Id == id);
+    /// <summary>A plant with nothing in it yet.</summary>
+    public static Diagram Fresh() => new() { Name = "New plant", Plant = "", Start = 8 * 3600 };
     /// <summary>Text to number. Blank or odd text counts as 0, as in the web page.</summary>
     public static double Num(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : 0;
 

@@ -156,6 +156,12 @@ public partial class PlantView(Engine engine)
         }
         if (Pull is { } u && PlantPipe.Side(u.From) is { } from && Screen.Find(from.Item) is { } i) p.Line([Side(i, from.Side), (u.X, u.Y)], C.Pick, 4, LineStyle.Dotted); if (Arranging) foreach (var it in Screen.Items) if (!IsCard(it)) foreach (var s in "lrtb") { var (q, r) = Side(it, s); p.Dot(q, r, 5, C.Face, C.Pick); }
     }
+    /// <summary>A piece of equipment that isn't on the plant yet, while somebody carries it there.</summary>
+    public void Carried(ILightPainter p, Palette C, string shape)
+    {
+        var (w, h) = Sizes.GetValueOrDefault(shape, Sizes["box"]); if (shape is "gauge" or "trend" or "end") { p.Rect(0, 0, w, h, 6, C.Face, C.Pick, 2); return; }
+        var o = new About(new PlantItem { Id = "x", Type = shape }, rest, idle, false); Looks.Still(shape, p, Skin.Of(C), o); Looks.Live(shape, p, Skin.Of(C), o);
+    }
     static readonly Pose rest = new(); static readonly MachineState idle = new(false, "none", "");
     public void PipeLive(ILightPainter p, Palette C, PlantPipe q, Motion m) { if (BentOf(q) is { } b) PipeFlow(p, Skin.Of(C), q, b, m.FlowOf(q), m.Hush); }
     // The pipe that brings something to an item's left side.
