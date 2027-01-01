@@ -116,7 +116,7 @@ Under **Movement** you can ask for less: then nothing turns or flows, and levels
 
 **To put a changed diagram to work,** sign in on the site's own computer as `admin` and press **Put it to work**. The machines go to their safe side for some seconds while it changes over. If the new diagram can't run, the one before it comes back. Earlier ones are kept in the site's folder under `earlier`.
 
-**To run it on this computer,** press **Start server** under **Devices**. It makes a site of its own, with Rapid SCADA's server and a pretend controller, or a real one that you name. A console shows that it runs. It goes on when you close the window, and closing the console stops it, with every machine on its safe side.
+**To run it on this computer,** press **Start server** under **Devices**. It makes a site of its own, with Rapid SCADA's server and a pretend controller, or a real one that you name. A console shows that it runs. It goes on when you close the window, and closing the console stops it, with every machine on its safe side. Windows may ask whether it may use the network. It runs without that too: say yes only if another computer is to look at the plant.
 
 You never type channel numbers. Every part gets one by itself and keeps it, so its history stays its own.
 
