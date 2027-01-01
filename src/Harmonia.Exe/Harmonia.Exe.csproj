@@ -17,4 +17,6 @@
     <AssemblyTitle>Harmonia</AssemblyTitle>
     <Description>Harmonia</Description>
   </PropertyGroup>
+  <!-- It is opened from wherever it was downloaded to. So it takes Windows' own libraries from Windows, and never one that lies beside it. -->
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win'))"><LinkerArg Include="/DEPENDENTLOADFLAG:0x800" /></ItemGroup>
 </Project>

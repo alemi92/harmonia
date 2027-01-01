@@ -43,6 +43,8 @@ try {
   Check 'This computer has no .NET' (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\dotnet\dotnet.exe') -and -not $env:DOTNET_ROOT)
   Check 'Nothing of Harmonia is here yet' (-not (Test-Path $mine))
 
+  # In a folder of downloads anything may lie about, also a file with the name of one of Windows' own libraries. It must not be touched.
+  foreach ($d in 'dwmapi.dll', 'bcrypt.dll', 'ncrypt.dll', 'version.dll', 'iphlpapi.dll', 'crypt32.dll') { Set-Content (Join-Path (Split-Path $exe) $d) 'This is no library.' }
   # The first time.
   $clock = [Diagnostics.Stopwatch]::StartNew(); $p = Open-It; $small = Win 'Harmonia is getting ready' 15; Check 'It says that it is getting ready' ([bool]$small); Start-Sleep -Milliseconds 300; Picture 'getting-ready'
   $w = Win '*New plant*Harmonia' 90; Check 'The window opens' ([bool]$w) "after $([int]$clock.Elapsed.TotalSeconds) s"; $first = $clock.Elapsed.TotalSeconds; if (-not $w) { throw 'No window.' }; $p.WaitForExit(10000) | Out-Null; Check 'The opener is gone, without a fault' ($p.HasExited -and $p.ExitCode -eq 0) "code $($p.ExitCode)"; Start-Sleep 2; Picture 'empty'

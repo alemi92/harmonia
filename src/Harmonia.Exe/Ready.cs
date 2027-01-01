@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
+// Windows' own libraries come from Windows, and never from the folder that this program was downloaded to.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace Harmonia.Exe;
 
 /// <summary>The small window that says that Harmonia is getting ready. It is drawn with what every Windows has, because nothing else is unpacked yet.
