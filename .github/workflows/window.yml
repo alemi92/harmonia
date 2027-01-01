@@ -227,7 +227,7 @@ jobs:
           retention-days: 30
 
   # Adds the pictures and logs to the branch window-pictures, where anyone can see them.
-  # This is the only job that may write. It doesn't check out or run any of our code, and it only adds commits to that one branch.
+  # This is the only job here that may write. It doesn't check out or run any of our code, and it only adds commits to that one branch.
   pictures:
     name: Add the pictures to the branch window-pictures
     needs: [linux, film, windows, exe-opens]

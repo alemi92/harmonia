@@ -1,0 +1,69 @@
+# Puts a Harmonia.exe on the Releases page, where anyone can download it. It runs only when a person starts it by hand.
+# It makes nothing anew: it takes the very file that a run of the Window workflow made and tested, and checks that it is that one.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.9.0. Its words are in docs/releases.
+        required: true
+      run:
+        description: The number of the run of the Window workflow that made and tested Harmonia.exe.
+        required: true
+      sum:
+        description: The SHA-256 of that Harmonia.exe.
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: release
+
+jobs:
+  # It may write, because a release can't be made otherwise. It doesn't check out or run any of our code.
+  release:
+    name: Put Harmonia.exe on the Releases page
+    if: ${{ github.repository == 'alemi92/harmonia' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      RUN: ${{ inputs.run }}
+      SUM: ${{ inputs.sum }}
+    steps:
+      - name: See that every check of that run was right, and that it's the main version as it stands
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $RUN =~ ^[0-9]+$ && $SUM =~ ^[0-9a-f]{64}$ ]] || { echo "::error::A version, a run or a sum isn't written the way it should be."; exit 1; }
+          read -r path ended commit < <(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq '[.path, .conclusion // "unfinished", .head_sha] | join(" ")')
+          [[ $path == .github/workflows/window.yml && $ended == success ]] || { echo "::error::Run $RUN is from $path and ended with $ended."; exit 1; }
+          [[ $commit == "$GITHUB_SHA" ]] || { echo "::error::Run $RUN is from commit $commit, and the main version is at $GITHUB_SHA. Take the run of the main version."; exit 1; }
+          gh api "repos/$GH_REPO/contents/src/Harmonia.props?ref=$commit" -H 'Accept: application/vnd.github.raw' | grep -qF "<Version>$VERSION</Version>" || { echo "::error::That Harmonia.exe isn't version $VERSION."; exit 1; }
+          gh api "repos/$GH_REPO/contents/docs/releases/$VERSION.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' > words.md
+          [ -s words.md ]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Harmonia.exe
+          path: got
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: See that it's the file that was tested
+        run: |
+          set -euo pipefail
+          echo "$SUM  got/Harmonia.exe" | sha256sum --check --strict
+      - name: Put it on the Releases page
+        run: |
+          set -euo pipefail
+          printf '\nSHA-256 of `Harmonia.exe`: `%s`\n' "$SUM" >> words.md
+          gh release create "v$VERSION" got/Harmonia.exe --target "$GITHUB_SHA" --title "Harmonia $VERSION for Windows" --notes-file words.md --prerelease
+      - name: Download it again like anyone else, and compare
+        run: |
+          set -euo pipefail
+          env -u GH_TOKEN curl -fsSL --retry 5 --retry-all-errors -o again.exe "https://github.com/$GH_REPO/releases/download/v$VERSION/Harmonia.exe"
+          echo "$SUM  again.exe" | sha256sum --check --strict

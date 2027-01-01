@@ -12,7 +12,7 @@ It opens on an empty plant. Two whole ones are under **Examples**: water and pow
 
 Open `Harmonia.exe`. It is one file, and needs nothing else on the computer, not even .NET or an administrator. The first time it unpacks itself, which takes some seconds. It runs on Windows 10 and 11, 64 bits.
 
-- **Where to get it:** every run of [the Window workflow](https://github.com/alemi92/harmonia/actions/workflows/window.yml) makes one and keeps it for 90 days, under *Artifacts* at the bottom of the run. You have to be signed in to GitHub to download it there. Or [make it yourself](#make-harmoniaexe).
+- **Where to get it:** download it from [the Releases page](https://github.com/alemi92/harmonia/releases). Or [make it yourself](#make-harmoniaexe).
 - **Windows may warn you** that it doesn't know who made it, because the file isn't signed. *More info* and then *Run anyway* opens it all the same. Do that only with a file from the place above.
 - **It keeps its files** in `%LocalAppData%\Harmonia`: itself under `program`, and the plants that run on this computer under `sites`. When one of its files is missing or damaged, it puts it right when it opens. To remove it, delete that folder and the .exe.
 
