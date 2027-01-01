@@ -84,6 +84,8 @@ public class Scene(Engine engine)
     public (double X, double Y) OutPort(Node n, int i) => (n.X + KindOf(n).Width, n.Y + First + i * Row);
 
     public static string Fmt(double? v, double digits) => v is { } x ? x.ToString(Math.Abs(x) < 1e12 ? "F" + (int)Math.Clamp(digits, 0, 4) : "G4", CultureInfo.InvariantCulture) : "No data";
+    /// <summary>The day and the time. A real plant goes by the clock on the wall, which counts from the year 2000. A practice plant has days of its own.</summary>
+    public static string Moment(double t, string wall = "d MMM, HH:mm", bool seconds = false) => t is > 3e8 and < 1e11 ? new DateTime(2000, 1, 1).AddSeconds(Math.Floor(t)).ToString(wall, System.Globalization.CultureInfo.InvariantCulture) : $"Day {(long)Math.Floor(t / 86400) + 1}, {Clock(t)}{(seconds ? $":{((long)Math.Floor(t) % 60 + 60) % 60:00}" : "")}";
     public static string Clock(double t) { var m = ((long)Math.Floor(t / 60) % 1440 + 1440) % 1440; return $"{m / 60:00}:{m % 60:00}"; }
     internal static string Fit(string s, double w, double size) { var k = (int)(w / (size * 0.52)); return s.Length > k ? s[..Math.Max(1, k - 1)] + "…" : s; }
     internal static double Wide(string s, double size) => s.Sum(c => c is '.' or ',' ? 0.29 : c == '-' ? 0.46 : 0.63) * size;

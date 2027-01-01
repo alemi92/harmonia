@@ -57,7 +57,7 @@ public sealed class HistoryChart
     /// <summary>The moment that a person points at.</summary>
     public double? At { get; set; }
     /// <summary>How a moment is written: short for the line of time, in full for the moment pointed at.</summary>
-    public Func<double, bool, string> Clock { get; set; } = (t, full) => (full ? $"Day {(long)Math.Floor(t / 86400) + 1}, " : "") + Scene.Clock(t);
+    public Func<double, bool, string> Clock { get; set; } = (t, full) => full ? Scene.Moment(t) : Scene.Clock(t);
     /// <summary>What to add to a time so that whole days start at 0.</summary>
     public double Shift { get; set; }
 
@@ -80,7 +80,9 @@ public sealed class HistoryChart
         var step = steps.FirstOrDefault(s => (To - From) / s <= Math.Max(2, (w - Left - Right) / 96), 604800); for (var t = Math.Ceiling((From + Shift) / step) * step - Shift; t <= To; t += step) { var x = Across(t, w); p.Line([(x, 8), (x, floor)], C.Grid, Math.Abs(Math.IEEERemainder(t + Shift, 86400)) < 1 ? 2 : 1); p.Text(x, h - 9, step >= 86400 ? Clock(t, true).Split(',')[0] : Clock(t, false), 11, false, C.Mute, 0); }
         foreach (var lane in lanes)
         {
-            var all = lane.SelectMany(l => l.Points).Where(q => q.V != null && q.T >= From && q.T <= To).Select(q => q.V!.Value).ToList(); double lo = all.Count > 0 ? all.Min() : 0, hi = all.Count > 0 ? all.Max() : 1; if (lo >= 0 && lo < (hi - lo) * 0.6) lo = 0; if (hi - lo < 1e-9) { var pad = Math.Max(Math.Abs(hi) * 0.1, 0.5); lo -= pad; hi += pad; }
+            var all = lane.SelectMany(l => l.Points).Where(q => q.V != null && q.T >= From && q.T <= To).Select(q => q.V!.Value).ToList(); double lo = all.Count > 0 ? all.Min() : 0, hi = all.Count > 0 ? all.Max() : 1; if (lo >= 0 && lo < (hi - lo) * 0.6) lo = 0; 
+            // What hardly changes is drawn as a line that hardly changes, and not blown up until the last digit fills the chart.
+            var least = Math.Max(Math.Max(Math.Abs(hi), Math.Abs(lo)) * 0.02, 6 * Math.Pow(10, -lane.Max(l => l.Track.Digits))); if (hi - lo < least) { var pad = (least - (hi - lo)) / 2; var bare = lo >= 0; lo -= pad; hi += pad; if (bare && lo < 0) { hi -= lo; lo = 0; } }
             double top = y + Head + 4, bottom = y + each - 8; if (bottom - top < 20) { y += each; continue; } var by = Nice(hi - lo, (int)Math.Max(2, (bottom - top) / 38)); lo = Math.Floor(lo / by + 1e-9) * by; hi = Math.Ceiling(hi / by - 1e-9) * by; double Up(double v) => bottom - (v - lo) / (hi - lo) * (bottom - top); var digits = by >= 1 ? 0 : Math.Min(4, Math.Ceiling(-Math.Log10(by) - 1e-9));
             for (var v = lo; v <= hi + by / 2; v += by) { p.Line([(Left, Up(v)), (w - Right, Up(v))], C.Grid, 1); p.Text(Left - 8, Up(v) + 4, Scene.Fmt(Math.Abs(v) < by / 1000 ? 0 : v, digits), 11, false, C.Mute, 1); } Names(lane, y + 14, lane.Key); p.Clip(Outline.Box(Left, top - 3, w - Left - Right, bottom - top + 6)); foreach (var l in lane) Curve(l, Up); p.Pop(); y += each;
         }

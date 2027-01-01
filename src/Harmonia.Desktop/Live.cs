@@ -45,7 +45,7 @@ public partial class MainWindow
         try
         {
             if (await next.SignIn(user, password) is { } no) { next.Dispose(); return no; } var text = await next.Diagram(); var d = Diagram.Read(text, cat); if (await next.Mismatch(d.Points.Build(d, cat)) is { } wrong) { next.Dispose(); return "This site isn't as it should be, so it isn't shown. " + wrong; }
-            siteFolder = Path.GetDirectoryName(Path.GetFullPath(file)); if (link is { } old) _ = Task.Run(old.Dispose); link = next; Follow(text, d); return null;
+            siteFolder = Path.GetDirectoryName(Path.GetFullPath(file)); if (link is { } old) _ = Task.Run(old.Dispose); link = next; Follow(text, d); span.SelectedIndex = 0; Turn("Operate"); return null;
         }
         catch (Exception e) when (e is not OutOfMemoryException) { next.Dispose(); return e.GetBaseException().Message; }
     }
@@ -61,7 +61,7 @@ public partial class MainWindow
     // The toolbar, for a live site or for a simulation.
     void ShowLive()
     {
-        mayswitch.IsVisible = OnSite; mayswitch.IsEnabled = link?.Who?.MayChange == true; signOut.IsVisible = OnSite; if (OnSite) { play.IsEnabled = speed.IsEnabled = false; var faults = Simulations.For(engine.Doc.Plant).Faults; filling = true; fault.ItemsSource = faults.Select(f => f.Label).ToArray(); fault.SelectedIndex = -1; filling = false; }
+        switches.IsVisible = mayswitch.IsVisible = OnSite; if (tab == "Devices") Side(); mayswitch.IsEnabled = link?.Who?.MayChange == true; signOut.IsVisible = OnSite; if (OnSite) { play.IsEnabled = speed.IsEnabled = false; var faults = Simulations.For(engine.Doc.Plant).Faults; filling = true; fault.ItemsSource = faults.Select(f => f.Label).ToArray(); fault.SelectedIndex = -1; filling = false; }
         ShowDraft();
     }
     readonly SignButton signOut;

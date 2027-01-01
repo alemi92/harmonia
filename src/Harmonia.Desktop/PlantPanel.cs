@@ -52,7 +52,7 @@ public partial class MainWindow
         if (plant.Arranging) { ArrangeSide(it); return; } if (it != null) { Face(it); return; }
         var now = engine.Live().ToList(); side.Children.Add(Heading(now.Count > 0 ? "Alarms, most urgent first" : "No alarms")); if (now.Count == 0 && Ringing() is { } bell) { side.Children.Add(Words($"{bell.Label} is on all the same. Click it to see why.")); } foreach (var a in now) Card(a);
         var away = engine.Alarms.Where(a => a.AsideUntil > engine.Time).ToList(); if (away.Count > 0) { side.Children.Add(Heading("Set aside", 14)); foreach (var a in away) Card(a); }
-        side.Children.Add(Words("Click any equipment to see what it's doing and why."));
+        if (tab != "Alarms") side.Children.Add(Words("Click any equipment to see what it's doing and why."));
     }
     void Card(AlarmLine a)
     {

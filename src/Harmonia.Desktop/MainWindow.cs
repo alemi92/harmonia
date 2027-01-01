@@ -47,7 +47,7 @@ public partial class MainWindow : Window
         };
     }
     Palette Colours() => (ActualThemeVariant == ThemeVariant.Dark, calm.IsChecked == true) switch { (true, true) => Palette.DarkCalm, (true, _) => Palette.Dark, (_, true) => Palette.LightCalm, _ => Palette.Light };
-    void Repaint() { var c = Colours(); canvas.Colours = board.Colours = c; canvas.Redraw(); board.Redraw(); ribbon.Wear(c); WearPages(c); }
+    void Repaint() { var c = Colours(); Background = AvaloniaPainter.Brush(c.Face); canvas.Colours = board.Colours = c; canvas.Redraw(); board.Redraw(); ribbon.Wear(c); WearPages(c); }
     static Button Tool(string text, Action act) { var b = new Button { Content = text }; b.Click += (_, _) => act(); return b; }
     void Say(string text) { said = text; saidUntil = DateTime.UtcNow.AddSeconds(5); }
 
@@ -86,7 +86,7 @@ public partial class MainWindow : Window
                 var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) { engine.Step(step); recorder.Take(engine, shape); } owed %= 1;
             }
         }
-        when.Text = $"Day {(long)(engine.Time / 86400) + 1}, {Scene.Clock(engine.Time)}. " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (canvas.IsVisible) canvas.InvalidateVisual(); if (board.IsVisible) board.Feed(); if (tab is "Operate" or "Alarms" or "File") PlantTick(); PageTick(); foreach (var w in screens) w.Refresh();
+        when.Text = Scene.Moment(engine.Time) + ". " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (canvas.IsVisible) canvas.InvalidateVisual(); if (board.IsVisible) board.Feed(); if (tab is "Operate" or "Alarms" or "File") PlantTick(); PageTick(); foreach (var w in screens) w.Refresh();
     }
     string Status() => OnSite ? LiveStatus() : "Simulated readings, no plant is connected.";
 
