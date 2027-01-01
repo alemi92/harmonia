@@ -96,6 +96,8 @@ public abstract class Board : Control
 
     protected double vx, vy, zoom = 1; protected string drag = ""; protected Point grab; protected bool moved;
     protected Board() { Focusable = true; ClipToBounds = true; }
+    /// <summary>How much of an empty sheet to show.</summary>
+    protected static readonly (double X, double Y, double W, double H) Bare = (-540, -320, 1080, 640);
     protected abstract (double X, double Y, double W, double H)? Extent(); protected abstract void Paint(DrawingContext ctx); protected abstract bool Dots { get; }
 
     public void FitAll()
@@ -110,6 +112,12 @@ public abstract class Board : Control
     protected void FitSoon() { waiting = Bounds.Width <= 0; FitAll(); }
     protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); if (waiting && Bounds.Width > 0) { waiting = false; FitAll(); } }
     public (double X, double Y) Middle() => Bounds.Width > 0 || Extent() is not { } b ? ((Bounds.Width / 2 - vx) / zoom, (Bounds.Height / 2 - vy) / zoom) : (b.X + b.W / 2, b.Y + b.H / 2);
+    /// <summary>The spot on the sheet under a point of this control, or null when the point lies outside it.</summary>
+    public (double X, double Y)? Under(Point p) => new Rect(Bounds.Size).Contains(p) && IsEffectivelyVisible ? (Spot(p).X, Spot(p).Y) : null;
+    /// <summary>What a person is carrying here from the ribbon, and where it would land. Null when nothing is.</summary>
+    public (string What, (double X, double Y) At)? Carried { get; private set; }
+    public void Carry(string? what, (double X, double Y)? at) { Carried = what != null && at is { } p ? (what, p) : null; ShowCarried(); }
+    protected virtual void ShowCarried() => InvalidateVisual();
     public void Centre(double x, double y) { zoom = Math.Max(zoom, 0.8); vx = Bounds.Width / 2 - x * zoom; vy = Bounds.Height / 2 - y * zoom; Redraw(); }
 
     /// <summary>Moves the sheet just far enough to show a part that would otherwise lie outside it, and zooms out if it's too big.</summary>
@@ -143,8 +151,12 @@ public class CanvasView(Catalog cat) : Board
     public Scene? Scene { get; private set; }
     Node? held; string before = ""; bool kept, fromOutput; End pullEnd;
     public void Show(Scene scene) { Scene = scene; drag = ""; FitSoon(); }
-    protected override (double X, double Y, double W, double H)? Extent() => Scene?.Bounds(); protected override bool Dots => true;
-    protected override void Paint(DrawingContext ctx) => Scene!.Draw(new AvaloniaPainter(ctx), Colours);
+    protected override (double X, double Y, double W, double H)? Extent() => Scene is not { } s ? null : s.Engine.Doc.Nodes.Count == 0 ? Bare : s.Bounds(); protected override bool Dots => true;
+    protected override void Paint(DrawingContext ctx)
+    {
+        var p = new AvaloniaPainter(ctx); Scene!.Draw(p, Colours); if (Carried is not { } c || !Scene.Engine.Parts.Kinds.TryGetValue(c.What, out var k)) return;
+        p.Push(c.At.X - k.Width / 2, c.At.Y - k.Height / 2); p.Fade(0.7); p.Rect(0, 0, k.Width, k.Height, 5, Colours.Face, Colours.Pick, 2); p.Head(0, 0, k.Width, 26, 5, Colours.Group(k.Group)); p.Text(10, 18, k.Name, 13, true, Colours.OnHead); p.Pop(); p.Pop();
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

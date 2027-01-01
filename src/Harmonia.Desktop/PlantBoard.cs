@@ -19,7 +19,7 @@ public class PlantBoard : Board
     public Func<bool> Running { get; set; } = () => true;
     /// <summary>True when a person or the computer's own settings ask for less movement.</summary>
     public Func<bool> Less { get; set; } = () => false;
-    Stage? stage; Layer? back; readonly BitmapCache cache = new(); readonly Dictionary<PlantPipe, Layer> pipes = []; readonly Dictionary<PlantItem, (Layer Live, Layer Words, Layer Marks)> items = []; readonly List<object> shown = [];
+    Stage? stage; Layer? back, carried; readonly BitmapCache cache = new(); readonly Dictionary<PlantPipe, Layer> pipes = []; readonly Dictionary<PlantItem, (Layer Live, Layer Words, Layer Marks)> items = []; readonly List<object> shown = [];
     static double Now => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
     readonly Governor governor = new(); double painted, heeded; TimeSpan used; bool asked, fresh; internal long Pictures { get; private set; }
     /// <summary>For measuring only: this many pictures a second, whatever they cost.</summary>
@@ -27,7 +27,7 @@ public class PlantBoard : Board
     PlantItem? held; string from = "";
 
     public void Show(PlantView view) { View = view; drag = ""; stage = new(view); Lay(); FitSoon(); }
-    protected override (double X, double Y, double W, double H)? Extent() => View?.Bounds(); protected override bool Dots => View!.Arranging; protected override void Paint(DrawingContext ctx) { }
+    protected override (double X, double Y, double W, double H)? Extent() => View is not { } v ? null : v.Engine.Doc.View.Items.Count == 0 ? Bare : v.Bounds(); protected override bool Dots => View!.Arranging; protected override void Paint(DrawingContext ctx) { }
     public override void Redraw() { if (View == null) return; stage!.Forget(); Look(true); }
 
     // The layer at the back paints the sheet too. What is left here can't be seen, but it catches the clicks.
@@ -42,8 +42,11 @@ public class PlantBoard : Board
         // The finished picture is as large as the sheet, with no gap in it. Then it's copied dot by dot. Any other size would be stretched a little each time, which is slow and takes the sharpness away.
         back = new(ctx => { using (ctx.PushClip(new Rect(Bounds.Size))) { Sheet(ctx); using (ctx.PushTransform(new Matrix(zoom, 0, 0, zoom, vx, vy))) v.Back(new AvaloniaPainter(ctx), Colours); } }) { ClipToBounds = true, CacheMode = cache }; foreach (var q in screen.Pipes) pipes[q] = On(p => v.PipeLive(p, Colours, q, m)); foreach (var it in screen.Items) items[it] = (On(p => v.Live(p, Colours, it, m)), On(p => v.Words(p, Colours, it)), On(p => v.Marks(p, Colours, it, m, painted)));
         VisualChildren.Add(back); VisualChildren.AddRange(pipes.Values); VisualChildren.AddRange(items.Values.Select(i => i.Live)); VisualChildren.AddRange(items.Values.Select(i => i.Words)); VisualChildren.AddRange(items.Values.Select(i => i.Marks));
+        // What is being carried here from the ribbon, above everything else.
+        carried = On(p => { if (Carried is not { } c) return; var shape = v.Engine.Parts.Kinds.TryGetValue(c.What, out var k) && k.Own is { } own ? own.Shape : c.What; var (w, h) = PlantView.Sizes.GetValueOrDefault(shape, PlantView.Sizes["box"]); p.Push(c.At.X - w / 2, c.At.Y - h / 2); p.Fade(0.75); v.Carried(p, Colours, shape); p.Pop(); p.Pop(); }); VisualChildren.Add(carried);
         shown.AddRange(screen.Pipes); shown.AddRange(screen.Items); stage.Forget(); InvalidateMeasure();
     }
+    protected override void ShowCarried() => carried?.InvalidateVisual();
     bool Same() { var screen = View!.Engine.Doc.View; if (shown.Count != screen.Pipes.Count + screen.Items.Count) return false; var k = 0; foreach (var p in screen.Pipes) if (!ReferenceEquals(shown[k++], p)) return false; foreach (var i in screen.Items) if (!ReferenceEquals(shown[k++], i)) return false; return true; }
 
     /// <summary>To be called when there may be new readings, and after everything a person does. It paints what looks different now, and goes on by itself while something moves.</summary>

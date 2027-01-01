@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Harmonia.Canvas;
 
@@ -68,7 +69,7 @@ public partial class MainWindow
         // The buttons come before everything that grows and shrinks, so that they stay where they are.
         var go = it.Acts ?? (it.Type == "start" ? it.Node : null); var command = engine.Find(it.Command); var rule = engine.Doc.Find((it.Command ?? it.Node ?? it.Value?.Node)?.Split('/')[0]); Button? start = null;
         if (go != null && engine.Find(go) != null) { var run = engine.State(go).Running; start = Tool(run ? "Stop the plant" : "Start the plant", () => Sent(engine.Operate(new(run ? Do.Stop : Do.Start, go)))); start.IsEnabled = run || engine.In(go).ElementAtOrDefault(0) == 1; }
-        Row(it.Id, start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn(true); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
+        Row(it.Id, start, command == null ? null : Tool(st.Held ? "Let the rules run it" : "Hold it off", () => Sent(engine.Operate(new(st.Held ? Do.Release : Do.Hold, command.Id)))), rule == null ? null : Tool("Show its rules", () => { scene.Selected = rule.Id; Turn("Logic"); canvas.Centre(rule.X + 90, rule.Y + 60); }), Tool("Back to alarms", () => { plant.Selected = null; Side(); }));
         if (it.Command != null) side.Children.Add(Words("The rules ask for " + (w.Asked == true ? "on" : "off") + (it.Run is > 0 ? ". It reports " + (w.Ran == null ? "nothing" : w.Ran != 0 ? "on" : "off") + "." : ".")));
         if (st.Held) side.Children.Add(Words("This isn't a safety lock. Cut the power at the machine before anyone works on it."));
         if (it.Type == "test" && engine.Find(it.Node) is { } test) TestBox(test);
@@ -79,16 +80,27 @@ public partial class MainWindow
     /// <summary>A small line of what one reading has been doing.</summary>
     sealed class Trend(PartState past, Func<Palette> colours) : Control { public override void Render(DrawingContext ctx) { ctx.DrawRectangle(AvaloniaPainter.Brush(colours().Ground), null, new Rect(Bounds.Size)); Scene.Spark(new AvaloniaPainter(ctx), colours().Line1, past, 0, 4, 6, Bounds.Width - 8, Bounds.Height - 12); } }
 
-    void Pick(string label, IEnumerable<(string Id, string Name)> list, string? now, Action<string?> set)
+    /// <param name="fresh">A last choice that makes what isn't there yet, and what it does.</param>
+    void Pick(string label, IEnumerable<(string Id, string Name)> list, string? now, Action<string?> set, (string Name, Action Make)? fresh = null)
     {
-        var all = new List<(string Id, string Name)> { ("", "Nothing") }; all.AddRange(list); side.Children.Add(Words(label)); var box = new ComboBox { ItemsSource = all.Select(q => q.Name).ToArray(), SelectedIndex = Math.Max(0, all.FindIndex(q => q.Id == (now ?? ""))), HorizontalAlignment = HorizontalAlignment.Stretch }; side.Children.Add(box);
-        box.SelectionChanged += (_, _) => { if (box.SelectedIndex < 0) return; Keep(); var id = all[box.SelectedIndex].Id; set(id == "" ? null : id); };
+        var all = new List<(string Id, string Name)> { ("", "Nothing") }; all.AddRange(list); if (fresh is { } f) all.Add(("+", f.Name)); side.Children.Add(Words(label)); var box = new ComboBox { ItemsSource = all.Select(q => q.Name).ToArray(), SelectedIndex = Math.Max(0, all.FindIndex(q => q.Id == (now ?? ""))), HorizontalAlignment = HorizontalAlignment.Stretch }; side.Children.Add(box);
+        box.SelectionChanged += (_, _) => { if (box.SelectedIndex < 0) return; Keep(); var id = all[box.SelectedIndex].Id; if (id == "+") fresh!.Value.Make(); else set(id == "" ? null : id); Rebuilt(); Dispatcher.UIThread.Post(Side); };
+    }
+    // A new part behind a piece of equipment. It lands under the others of its kind, readings on the left and commands on the right.
+    Node Behind(PlantItem it, string kind, string title)
+    {
+        var k = engine.Parts.Kinds[kind]; var same = engine.Doc.Nodes.Where(n => n.Kind == kind).ToList(); double x = same.Count > 0 ? same.Min(n => n.X) : kind == "command" ? 560 : 0, y = same.Count > 0 ? same.Max(n => n.Y + scene.Tall(n)) + 24 : 0; (x, y) = scene.Place(x + k.Width / 2, y + k.Height / 2, k); var n = engine.Doc.Add(k, x, y); n.Title = title; return n;
+    }
+    // The settings of the part behind this symbol, so that nobody has to go to another tab for them.
+    void BehindSide(string heading, string? id)
+    {
+        if (engine.Doc.Find(id) is not { } n) return; side.Children.Add(Heading(heading, 14)); var k = engine.KindOf(n); foreach (var s in k.Settings) Field(s.Label, n[s.Key], v => { n.Set[s.Key] = v; Rebuilt(); }); side.Children.Add(Tool("Show it in Logic", () => { scene.Selected = n.Id; Turn("Logic"); canvas.Centre(n.X + 90, n.Y + 60); }));
     }
     void ArrangeSide(PlantItem? it)
     {
         var d = engine.Doc; var outs = d.Nodes.SelectMany(n => engine.KindOf(n).Out.Select((o, j) => (n, o, j))).Where(q => q.o.Type == PortType.Number).Select(q => ($"{q.n.Id}.{q.j}", engine.NameOf(new End(q.n.Id, q.j)))).ToList(); static End? Ends(string? v) => v == null ? null : new End(v[..v.LastIndexOf('.')], int.Parse(v[(v.LastIndexOf('.') + 1)..])); static double? Above(string s) => Diagram.Num(s) is > 0 and var n ? n : null;
         void Speed(string label, string top, End? now, double? full, Action<End?> rate, Action<double?> most) { Pick(label, outs, now is { } e ? $"{e.Node}.{e.Port}" : null, v => rate(Ends(v))); if (now != null) Field(top, full?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", v => most(Above(v))); }
-        void Put(string label, Action act) { var b = Tool(label, act); b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left; side.Children.Add(b); } IEnumerable<(string, string)> Of(string kind) => d.Nodes.Where(n => n.Kind == kind).Select(n => (n.Id, n.Title));
+        IEnumerable<(string, string)> Of(string kind) => d.Nodes.Where(n => n.Kind == kind).Select(n => (n.Id, n.Title));
         if (plant.SelectedPipe is { } p)
         {
             side.Children.Add(Heading("Pipe or cable")); Pick("Carries", PlantPipe.Kinds.Select(k => (k, char.ToUpperInvariant(k[0]) + k[1..])), p.Kind, k => p.Kind = k ?? "water"); side.Children.Add(Words("It shows flow while all of these say they're on:"));
@@ -103,24 +115,33 @@ public partial class MainWindow
         if (it != null)
         {
             var shape = plant.Shape(it); double? Opt(string s) => s.Trim() == "" ? null : Diagram.Num(s); string Txt(double? v) => v?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""; side.Children.Add(Heading("Set up this symbol")); Field("Name", it.Label, v => it.Label = v);
-            if (it.Type == "own") side.Children.Add(Words("Its readings and channels are on its box in Rules."));
-            else if (PlantView.IsMachine(shape)) { Pick("Switched by this command", Of("command"), it.Command, v => it.Command = v); Field("Channel that says it's running", Txt(it.Run), v => it.Run = Opt(v)); if (shape is "pump" or "blower") Speed("Its speed follows this reading", "That reading at full speed", it.Rate, it.Full, v => it.Rate = v, v => it.Full = v); }
+            if (it.Type == "own") side.Children.Add(Words("Its readings and channels are on its box under Logic."));
+            else if (PlantView.IsMachine(shape))
+            {
+                Pick("Switched by this command", Of("command"), it.Command, v => it.Command = v, ("A new command", () => { it.Command = Behind(it, "command", it.Label).Id; it.Run ??= d.NewChannel(); Say($"{it.Label} has a command now. Wire what switches it under Logic."); }));
+                Field("Channel that says it's running", Txt(it.Run), v => it.Run = Opt(v)); if (shape is "pump" or "blower") Speed("Its speed follows this reading", "That reading at full speed", it.Rate, it.Full, v => it.Rate = v, v => it.Full = v);
+            }
             else if (shape is "solar" or "inverter" or "battery" or "tank" or "gauge")
             {
-                Pick("Shows this reading", outs, it.Value is { } e ? $"{e.Node}.{e.Port}" : null, v => { it.Value = Ends(v); it.Node = it.Value?.Node; });
+                Pick("Shows this reading", outs, it.Value is { } e ? $"{e.Node}.{e.Port}" : null, v => { it.Value = Ends(v); it.Node = it.Value?.Node; }, ("A new reading", () =>
+                {
+                    var (what, unit, pretend, digits) = shape switch { "tank" => (" level", "%", "60", "0"), "battery" => (" charge", "%", "70", "0"), "solar" or "inverter" => (" power", "kW", "20", "1"), _ => ("", "", "50", "1") }; var n = Behind(it, "reading", it.Label + what); n.Set["unit"] = unit; n.Set["pretend"] = pretend; n.Set["digits"] = digits; if (unit == "%") (n.Set["least"], n.Set["most"]) = ("0", "100");
+                    it.Value = new End(n.Id, 0); it.Node = n.Id; if (shape is "solar" or "inverter") it.Full ??= 30;
+                }));
                 if (shape == "gauge") { Field("Bottom of the scale", Txt(it.Min), v => it.Min = Opt(v)); Field("Top of the scale", Txt(it.Max), v => it.Max = Opt(v)); Pick("Normal range from this rule", Of("range"), it.Band, v => it.Band = v); }
                 if (shape is "solar" or "inverter") Field("That reading at full power", Txt(it.Full), v => it.Full = Above(v)); if (shape == "battery") Speed("Power into it, below 0 when it supplies", "That reading at full power", it.Rate, it.Full, v => it.Rate = v, v => it.Full = v);
                 if (shape == "tank") { Field("Channel that says its stirrer runs", Txt(it.Run), v => { it.Run = Opt(v); it.Stir = it.Run != null; }); Pick("Air comes in from", d.View.Items.Where(i => plant.Shape(i) == "blower").Select(i => (i.Id, i.Label)), it.Bubbles, v => it.Bubbles = v); }
             }
-            else if (shape == "trend") Pick("Shows this plot from Rules", Of("plot"), it.Node, v => it.Node = v);
-            Row(Tool("Remove", board.RemovePicked), Tool("Add more", () => { plant.Selected = null; Side(); })); return;
+            else if (shape == "trend") Pick("Shows this plot from Logic", Of("plot"), it.Node, v => it.Node = v, ("A new plot", () => { it.Node = Behind(it, "plot", it.Label).Id; Say("The plot is under Logic. Wire up to three readings to it there."); }));
+            Row(Tool("Remove", board.RemovePicked), Tool("Done", () => { plant.Selected = null; Side(); }));
+            if (it.Command != null) BehindSide("The command behind it", it.Command); if (shape is "solar" or "inverter" or "battery" or "tank" or "gauge" && it.Value is { } behind && d.Find(behind.Node)?.Kind == "reading") BehindSide("The reading behind it", behind.Node); return;
         }
-        side.Children.Add(Heading("Arrange the plant")); side.Children.Add(Words("Drag equipment to move it, and its pipes follow. Drag from one blue dot to another to join two with a pipe. Click a pipe to change it."));
-        side.Children.Add(Heading("Your own equipment", 14)); Put("Define new equipment", DefineOwn); foreach (var t in d.Types) Put(t.Name, () => Add(engine.Parts.Kinds[t.Id]));
-        foreach (var (group, items) in PlantView.Symbols) { side.Children.Add(Heading(group, 14)); foreach (var (type, name) in items) Put(name, () => { Keep(); var (mx, my) = board.Middle(); var (x, y) = plant.Place(mx, my, type); var i = d.View.Add(type, name, x, y); plant.Selected = i.Id; var (w, h) = plant.Size(i); board.Reveal(x, y, w, h + 40); Side(); }); }
+        side.Children.Add(Heading("Design the plant")); Field("Name of this plant", d.Name, v => d.Name = v.Trim() == "" ? Diagram.Fresh().Name : v.Trim());
+        side.Children.Add(Words("Drag equipment down from the ribbon. Drag it again to move it, and its pipes follow. Drag from one blue dot to another to join two with a pipe. Click equipment or a pipe to set it up."));
+        side.Children.Add(Words("Then wire what switches the machines under Logic, and run it under Operate."));
     }
 
-    // The form for a new kind of equipment. It becomes a box in Rules and a symbol in Plant.
+    // The form for a new kind of equipment. It becomes a box under Logic and a symbol on the plant.
     async void DefineOwn()
     {
         var names = new[] { "Pump", "Fan or motor", "Valve", "Tank", "Treatment vessel", "Meter", "Plain box" }; string[] shapes = ["pump", "blower", "valve", "tank", "vessel", "meter", "box"]; TextBox name = new() { PlaceholderText = "Borehole pump" }; var looks = new ComboBox { ItemsSource = names, SelectedIndex = 6 }; var error = Words("");

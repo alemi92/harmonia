@@ -13,7 +13,7 @@ public class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new MainWindow(); desktop.MainWindow = window; if (desktop.Args is ["--site", var folder, ..]) window.OpenSite(folder);
+            var window = new MainWindow(); desktop.MainWindow = window; if (desktop.Args is ["--site", var folder, ..]) window.OpenSite(folder); else if (desktop.Args is [var given, ..] && File.Exists(given)) window.OpenGiven(given);
             // An error that nobody foresaw must not close the window without a word. It stays, and says so.
             Dispatcher.UIThread.UnhandledException += (_, e) => { e.Handled = true; window.WentWrong(e.Exception); };
         }

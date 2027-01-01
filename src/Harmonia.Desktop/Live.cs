@@ -13,7 +13,7 @@ namespace Harmonia.Desktop;
 // The window on a running site. Everything it shows then comes from Rapid SCADA's server, and everything a person does goes there. The rules run in the server, so closing this window changes nothing at the plant.
 public partial class MainWindow
 {
-    readonly CheckBox mayswitch = new() { Content = "Rules may switch machines", IsVisible = false }; readonly Button putToWork; readonly TextBlock draft = new() { VerticalAlignment = VerticalAlignment.Center, IsVisible = false, FontWeight = FontWeight.SemiBold };
+    readonly CheckBox mayswitch = new() { Content = "Rules may switch machines", IsVisible = false }; readonly Button putToWork; readonly TextBlock draft = new() { VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }; readonly Border notice = new() { Padding = new Thickness(14, 6), IsVisible = false, BorderThickness = new Thickness(0, 0, 0, 1) };
     ServerLink? link; ServerMirror? mirror; string? siteFolder; string running = ""; bool wasUp, asking; int waiting; DateTime lookedAt;
     bool OnSite => mirror != null;
 
@@ -64,8 +64,8 @@ public partial class MainWindow
         mayswitch.IsVisible = OnSite; mayswitch.IsEnabled = link?.Who?.MayChange == true; signOut.IsVisible = OnSite; if (OnSite) { play.IsEnabled = speed.IsEnabled = false; var faults = Simulations.For(engine.Doc.Plant).Faults; filling = true; fault.ItemsSource = faults.Select(f => f.Label).ToArray(); fault.SelectedIndex = -1; filling = false; }
         ShowDraft();
     }
-    readonly Button signOut;
-    void ShowDraft() { var changed = OnSite && stamp != saved; draft.IsVisible = changed; draft.Text = "Changed here only. The plant still runs the diagram before it."; putToWork.IsVisible = changed; putToWork.IsEnabled = link?.Who?.MayChange == true; }
+    readonly SignButton signOut;
+    void ShowDraft() { var changed = OnSite && stamp != saved; notice.IsVisible = changed; draft.Text = "Changed here only. The plant still runs the diagram before it."; putToWork.IsEnabled = link?.Who?.MayChange == true; }
 
     void LiveTick(double gone)
     {
@@ -89,7 +89,7 @@ public partial class MainWindow
     /// <summary>Hands the diagram on the screen to the site. Harmonia.Start checks it there once more, puts it to work, and goes back to the one before if it doesn't come up.</summary>
     async void PutToWork()
     {
-        if (!OnSite || siteFolder is not { } folder) return; Rebuilt(); if (findings.Where(f => f.Refuse).ToList() is { Count: > 0 } bad) { Say($"Not yet: {bad[0].Text}" + (bad.Count > 1 ? $" And {bad.Count - 1} more, listed beside the rules." : "")); return; }
+        if (!OnSite || siteFolder is not { } folder) return; Rebuilt(); if (findings.Where(f => f.Refuse).ToList() is { Count: > 0 } bad) { Say($"Not yet: {bad[0].Text}" + (bad.Count > 1 ? $" And {bad.Count - 1} more, listed under Logic." : "")); return; }
         if (!Directory.Exists(Path.Combine(folder, "ScadaServer"))) { Say("This only works on the site's own computer. Save the diagram, and put it in the site's folder there with the name next.json."); return; }
         var sure = false; var ask = new Window { Title = "Put this diagram to work?", Width = 420, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner }; var form = new StackPanel { Margin = new Thickness(18), Spacing = 12 }; ask.Content = form;
         form.Children.Add(Words("Every machine goes to its safe side for some seconds, and Start must be pressed again. The diagram that runs now is kept in the folder \"earlier\".")); var row = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }; row.Children.Add(Tool("Put it to work", () => { sure = true; ask.Close(); })); row.Children.Add(Tool("Not now", ask.Close)); form.Children.Add(row); await ask.ShowDialog(this); if (!sure) return;
