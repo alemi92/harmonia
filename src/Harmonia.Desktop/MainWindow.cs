@@ -65,13 +65,13 @@ public partial class MainWindow : Window
     void Use(Engine next, bool warm)
     {
         foreach (var w in screens.ToList()) w.Close(); if (engine != null && !ReferenceEquals(engine.Plant, next.Plant)) (engine.Plant as IDisposable)?.Dispose();
-        engine = next; recorder = new(); var d = engine.Doc; if (warm) engine.WarmUp(() => recorder.Take(engine, d)); scene = new Scene(engine); plant = new PlantView(engine) { Arranging = tab == "Design" }; owed = 0; Forget(); past.Clear(); undo.IsEnabled = false; filling = true;
+        engine = next; recorder = new(); tanks = new(); var d = engine.Doc; if (warm) engine.WarmUp(() => recorder.Take(engine, d)); scene = new Scene(engine); plant = new PlantView(engine) { Arranging = tab == "Design" }; owed = 0; Forget(); past.Clear(); undo.IsEnabled = false; filling = true;
         speed.SelectedIndex = Math.Max(0, Array.IndexOf(speeds, engine.Doc.Speed)); var sim = engine.Plant as ISimulated; speed.IsEnabled = fault.IsEnabled = sim != null; fault.ItemsSource = sim?.Faults.Select(f => f.Label).ToArray(); fault.SelectedIndex = sim == null ? -1 : 0; filling = false;
         play.IsEnabled = sim != null; last = DateTime.UtcNow; canvas.Show(scene); board.Show(plant); Rebuilt(); Turn(tab); if (sim != null) { LeaveLive(); ShowLive(); }
     }
     // After a change in the wiring: work out the new order, and look it over for what can't be safe.
     void Rebuilt() { engine.Compile(); findings = Safety.Inspect(engine.Doc, cat); shape = new(); FillParts(); }
-    object shape = new();
+    object shape = new(); Filling tanks = new();
     List<Finding> findings = [];
     void Tick()
     {
@@ -83,7 +83,7 @@ public partial class MainWindow : Window
             last = now; if (playing)
             {
                 // Slow clocks take smaller steps, so that what a person does shows within a second.
-                var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) { engine.Step(step); recorder.Take(engine, shape); } owed %= 1;
+                var step = Math.Min(engine.Doc.Step, Math.Max(engine.Doc.Speed, 0.1)); owed += Math.Min(gone, 0.5) * engine.Doc.Speed / step; for (var k = 0; owed >= 1 && k < 1500; k++, owed--) { engine.Step(step); tanks.Step(plant, step); recorder.Take(engine, shape); } owed %= 1;
             }
         }
         when.Text = Scene.Moment(engine.Time) + ". " + Status(); log.Text = DateTime.UtcNow < saidUntil ? said : string.Join("     ", engine.Log.Take(3).Select(l => Scene.Clock(l.Time) + "  " + l.Text)); if (canvas.IsVisible) canvas.InvalidateVisual(); if (board.IsVisible) board.Feed(); if (tab is "Operate" or "Alarms" or "File") PlantTick(); PageTick(); foreach (var w in screens) w.Refresh();

@@ -29,7 +29,7 @@ Then, in this order:
 | **Devices** | every channel with its register on the controller. **Start server** puts the plant to work in Rapid SCADA on this computer, and **Connect** opens one that runs elsewhere |
 | **Examples** | two whole plants to look at and to change |
 
-Until you start or connect to a server, everything is simulated, and the bottom line of the window says so.
+Until you start or connect to a server, everything is simulated, and the bottom line of the window says so. In a plant that you just drew, machines do as they're told, tanks fill and empty through the pipes that flow, and every other reading stands at the practice value that you give it.
 
 ## Start it from its source
 

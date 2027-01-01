@@ -207,7 +207,11 @@ public partial class Engine
     internal static int LevelOf(Node alarm) { var level = Math.Floor(alarm.Num("level") + 0.5); return (int)Math.Clamp(level == 0 ? 2 : level, 1, 3); }
     // In a practice run, a channel that the simulation doesn't know shows its pretend value.
     bool Pretends(int channel) => sim != null && !sim.Knows(channel);
-    double? Take(Node n, string channel, string pretend) => !Pretends((int)n.Num(channel)) ? Plant.Read((int)n.Num(channel)) : sim!.Fault == "silent" ? null : n.Num(pretend);
+    double? Take(Node n, string channel, string pretend) => !Pretends((int)n.Num(channel)) ? Plant.Read((int)n.Num(channel)) : sim!.Fault == "silent" ? null : channel == "channel" && Pretend.TryGetValue(n.Id, out var now) ? now : n.Num(pretend);
+    /// <summary>What a reading shows in a practice run in place of the value that was typed for it, by part. Filling moves the levels of tanks this way.</summary>
+    public Dictionary<string, double> Pretend { get; } = [];
+    /// <summary>Whether this reading is made up here, because neither a real plant nor a simulation has its channel.</summary>
+    public bool Invents(Node reading) => Pretends((int)reading.Num("channel"));
 
     // Keeps 240 points for a plot. A short pulse between two points still shows, because "on" is remembered until the next one.
     void Record(PartState s, double?[] i, End?[] from, double hours)
