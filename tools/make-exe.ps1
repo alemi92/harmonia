@@ -7,6 +7,8 @@ $inside = Join-Path $Out 'inside'; if (Test-Path $inside) { Remove-Item -Literal
 
 # 1. The window, with machine code beside its own, so that it opens sooner. It looks for .NET in the folder that comes along, and nowhere else.
 Net publish "$root/src/Harmonia.Desktop" -c Release -r win-x64 --self-contained false '-p:PublishReadyToRun=true' '-p:AppHostDotNetSearch=AppRelative' '-p:AppHostRelativeDotNet=../../dotnet' -o "$inside/programs/window"
+# A hundred megabytes of notes for whoever repairs Skia stay behind. Our own small ones come along, because they put line numbers into errors.txt.
+Get-ChildItem "$inside/programs/window" -Recurse -File -Filter *.pdb | Where-Object Name -notlike '*Harmonia*' | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 
 # 2. The starter, and with it Rapid SCADA's server and communicator and the pretend controller.
 Net build "$root/src/Harmonia.Start" -c Release '-p:NoPackages=true' '-p:AppHostDotNetSearch=AppRelative' '-p:AppHostRelativeDotNet=./dotnet' --no-incremental
