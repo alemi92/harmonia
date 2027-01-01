@@ -37,4 +37,7 @@ Set-Content "$words/packages.txt" $lines -Encoding utf8
 Net publish "$root/src/Harmonia.Exe" -c Release -r win-x64 -o "$Out/opener"; Net build "$root/tools/Harmonia.Pack" -c Release
 & "$root/tools/Harmonia.Pack/bin/Release/net10.0/Harmonia.Pack.exe" "$Out/opener/Harmonia.exe" $inside "$Out/Harmonia.exe"; if ($LASTEXITCODE) { throw 'Packing failed.' }
 $sum = (Get-FileHash "$Out/Harmonia.exe" -Algorithm SHA256).Hash.ToLowerInvariant(); "$sum  Harmonia.exe" | Set-Content "$Out/Harmonia.exe.sha256"; Write-Host ".NET $version comes along. SHA-256 $sum"
-Get-ChildItem $inside -Directory -Recurse -Depth 1 | ForEach-Object { '{0,8:n1} MB  {1}' -f ((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), $_.FullName.Substring($inside.Length + 1) } | Write-Host; Get-Content "$words/packages.txt" | Write-Host
+function Big($path) { [math]::Round((Get-ChildItem $path -Recurse -File | Measure-Object Length -Sum).Sum / 1MB, 1) }
+$parts = 'dotnet', 'programs/window', 'programs/service', 'programs/controller', 'licences' | ForEach-Object { "$_ $(Big "$inside/$_") MB" }; $large = Get-ChildItem "$inside/programs" -Recurse -File | Sort-Object Length -Descending | Select-Object -First 14 | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1MB, 1))" }
+Write-Host "::notice::Harmonia.exe is $(Big "$Out/Harmonia.exe") MB. Unpacked: $($parts -join ', '). Largest: $($large -join ', ')."
+Get-Content "$words/packages.txt" | Write-Host

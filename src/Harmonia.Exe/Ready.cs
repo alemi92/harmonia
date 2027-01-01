@@ -15,7 +15,7 @@ static unsafe partial class Ready
     /// <summary>Does the work on the side, and answers what it answers.</summary>
     public static string? During(Func<Action<string, double>, string?> work)
     {
-        string? answer = null; dots = GetDpiForSystem(); uint light = 1, size = 4; RegGetValueW(unchecked((nint)0x80000001), @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0x10, null, &light, &size); dark = light == 0;
+        string? answer = null; dots = GetDpiForSystem(); uint light = 1, size = 4; RegGetValueW(unchecked((int)0x80000001), @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0x10, null, &light, &size); dark = light == 0;
         fixed (char* name = "HarmoniaReady")
         {
             var c = new Kind { size = (uint)sizeof(Kind), style = 0x20000, act = &Act, program = GetModuleHandleW(null), pointer = LoadCursorW(0, 32514), name = name }; RegisterClassExW(&c);
