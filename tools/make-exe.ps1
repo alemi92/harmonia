@@ -11,13 +11,17 @@ Net publish "$root/src/Harmonia.Desktop" -c Release -r win-x64 --self-contained 
 Get-ChildItem "$inside/programs/window" -Recurse -File -Filter *.pdb | Where-Object Name -notlike '*Harmonia*' | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 
 # 2. The starter, and with it Rapid SCADA's server and communicator and the pretend controller.
-Net build "$root/src/Harmonia.Start" -c Release '-p:NoPackages=true' '-p:AppHostDotNetSearch=AppRelative' '-p:AppHostRelativeDotNet=./dotnet' --no-incremental
+Net build "$root/src/Harmonia.Start" -c Release '-p:NoPackages=true' --no-incremental
+# Only a published program can be told where to look for .NET, so the .exe of the starter comes from there.
+Net publish "$root/src/Harmonia.Start" -c Release '-p:NoPackages=true' '-p:AppHostDotNetSearch=AppRelative' '-p:AppHostRelativeDotNet=./dotnet' -o "$Out/starter"
 $made = "$root/src/Harmonia.Start/bin/Release/net10.0"; Get-ChildItem $made -Recurse -File | ForEach-Object {
   $at = [IO.Path]::GetRelativePath($made, $_.FullName).Replace('\', '/')
   # The window comes from above. The starter runs the other programs through .NET itself, so they need no .exe.
   if ($at -like 'programs/window/*' -or $at -like 'programs/*.exe' -or ($at -like '*.pdb' -and $_.Name -notlike '*Harmonia*')) { return }
   $to = Join-Path $inside $at; New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null; Copy-Item -LiteralPath $_.FullName $to
 }
+Copy-Item "$Out/starter/Harmonia.Start.exe" "$inside/" -Force
+foreach ($p in 'Harmonia.Start.exe', 'programs/window/Harmonia.exe') { if (-not ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$inside/$p")) -match '\.{1,2}[/\\](\.\.[/\\])?dotnet\0')) { throw "$p wouldn't find the .NET that comes along." } }
 
 # 3. .NET itself, as Microsoft made it: only the part that runs programs.
 $net = Split-Path (Get-Command dotnet).Source; $version = Get-ChildItem "$net/shared/Microsoft.NETCore.App" -Directory | Where-Object Name -like '10.0.*' | Sort-Object { [version]$_.Name } | Select-Object -Last 1 -ExpandProperty Name; if (-not $version) { throw 'There is no .NET 10 here.' }
