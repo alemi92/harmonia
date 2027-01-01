@@ -9,7 +9,15 @@ ok	It asks before it lets go of a change
 ok	The water and power plant opens	
 ok	The leach tank opens	
 ok	The form for a server opens	
-WRONG	The plant runs in Rapid SCADA on this computer	
-WRONG	The server, the link and the pretend controller all run with the .NET that came along	0
-WRONG	The window closes	
+ok	The plant runs in Rapid SCADA on this computer	Pause / Speed / 20 times / Clock / Try a fault / Nothing wrong / Practice / Movement / As the computer is set / Look / Day 1, 09:00. Live from Rapid SCADA, signed in as admin. / It runs in Rapid SCADA now. You are signed in as admin. / No alarms / Beacon and buzzer is on all the same. Click it to see why. / Click any equipment to see what it's doing and why.
+ok	The server, the link and the pretend controller all run with the .NET that came along	3
+ok	The window closes	
 ok	The plant goes on without the window	
+ok	Closing its console stops everything	
+ok	  in good order	2027-01-01 22:03:42  All is well
+2027-01-01 22:03:44  Pretend controller: 22:03:44 Heartbeat heard. Machines take orders again.
+2027-01-01 22:03:55  Stopping. The controller takes every machine to its safe side.
+
+ok	The next time it opens at once, with the diagram that was dropped on it	1.3046287 s
+ok	With one file spoilt and another gone it puts itself right, and opens	
+ok	Nothing was written down as an error	

@@ -16,7 +16,7 @@ ok	Devices opens
 ok	No words are cut off: the tab Devices of an empty plant	
 ok	Examples opens	
 ok	No words are cut off: the tab Examples of an empty plant	
-ok	It lands where it's let go	290, 525 and 290, 524
+ok	It lands where it's let go	291, 538 and 291, 537
 ok	A second pump gets a name of its own	
 ok	Undo takes it away	
 ok	Two pipes join the three	
@@ -26,6 +26,7 @@ ok	The tank has a reading, and shows its level
 ok	No words are cut off: setting up a new tank	
 ok	The switch is wired to the pump's command	
 ok	Turned on, the pump runs and the water flows	
+ok	The tank fills	
 ok	No words are cut off: a plant of one's own	
 ok	Outside the sheet nothing is added	
 ok	A plain click puts it in the middle	
@@ -34,9 +35,9 @@ ok	The chart opens with some readings	6
 ok	No words are cut off: the historian	
 ok	A tick puts another one on it	
 ok	Pointing at it shows one moment	
-ok	Export writes a table	Saved harmonia-history.csv.
+ok	Export writes a table	
 ok	With a column for each line	Time,Solar power (kW),Battery (%),Homes and shops (kW),Clean tank level (%),Homes line running,Shops line running,Ready to run
-ok	Every channel is listed with its value	Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Start server / Connect / Rapid SCADA / Register sheet / Controller / Day 2, 10:24. Simulated readings, no plant is connected. / Saved harmonia-history.csv. / No device is connected / The readings are simulated in this window. / Start server puts this plant to work in Rapid SCADA on this computer, with a pretend controller or a real one. Connect opens a site that runs already. / Register sheet saves a list for whoever programs the controller. / 17 channels between the rules and the controller, over Modbus TCP. / Channel / Name / Kind / Register / Now / 111 / Solar power / Reading / 10, 11 / 17.9 kW / 112 / Battery / Reading / 12, 13 / 66 % / 113 / Homes and shops / Reading / 14, 15 / 2.8 kW / 114 / Clean tank level / Reading / 16, 17 / 77 % / 115 / Cloudiness sensor / Reading / 18, 19 / 0.5 NTU / 117 / Battery power / Reading / 20, 21 / 11.3 kW / 118 / Water to the taps / Reading / 22, 23 / 0.4 m³/h / 301 / Homes line / Machine / Coil 1 / on / 302 / Shops line / Machine / Coil 0 / on / 303 / River pump / Machine / Coil 2 / on / 304 / Tank fill valve / Machine / Coil 3 / on / 305 / Plant beacon / Machine / Coil 4 / off / 401 / Homes line: running / Reading / 24, 25 / on / 402 / Shops line: running / Reading / 26, 27 / on / 403 / River pump: running / Reading / 28, 29 / on / 404 / Tank fill valve: running / Reading / 30, 31 / on / 405 / Plant beacon: running / Reading / 32, 33 / off
+ok	Every channel is listed with its value	Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Start server / Connect / Rapid SCADA / Register sheet / Controller / Day 2, 10:24. Simulated readings, no plant is connected. / Saved harmonia-history.csv. / No device is connected / The readings are simulated in this window. / Start server puts this plant to work in Rapid SCADA on this computer, with a pretend controller or a real one. Connect opens a site that runs already. / Register sheet saves a list for whoever programs the controller. / 17 channels between the rules and the controller, over Modbus TCP. / Channel / Name / Kind / Register / Now / 111 / Solar power / Reading / 10, 11 / 18.4 kW / 112 / Battery / Reading / 12, 13 / 66 % / 113 / Homes and shops / Reading / 14, 15 / 2.8 kW / 114 / Clean tank level / Reading / 16, 17 / 77 % / 115 / Cloudiness sensor / Reading / 18, 19 / 0.6 NTU / 117 / Battery power / Reading / 20, 21 / 11.3 kW / 118 / Water to the taps / Reading / 22, 23 / 0.4 m³/h / 301 / Homes line / Machine / Coil 1 / on / 302 / Shops line / Machine / Coil 0 / on / 303 / River pump / Machine / Coil 2 / on / 304 / Tank fill valve / Machine / Coil 3 / on / 305 / Plant beacon / Machine / Coil 4 / off / 401 / Homes line: running / Reading / 24, 25 / on / 402 / Shops line: running / Reading / 26, 27 / on / 403 / River pump: running / Reading / 28, 29 / on / 404 / Tank fill valve: running / Reading / 30, 31 / on / 405 / Plant beacon: running / Reading / 32, 33 / off
 ok	No words are cut off: the devices	
 ok	Speed is real time	
 ok	An example opens ready to run	
@@ -54,11 +55,11 @@ ok	No words are cut off: panel for treat
 ok	Clicking homes shows it in the panel	
 ok	No words are cut off: panel for homes	
 ok	Back to alarms clears the choice	
-ok	The running plant moves, and smoothly	47 pictures a second, 23 % of a core
+ok	The running plant moves, and smoothly	31 pictures a second, 21 % of a core
 ok	With less movement nothing turns or flows	1 pictures a second, 1 % of a core
-ok	Behind the rules view nothing is painted	0 pictures a second, 21 % of a core
+ok	Behind the rules view nothing is painted	0 pictures a second, 26 % of a core
 ok	On pause it stands still, to the last dot	0 pictures a second, 0 % of a core, 0 of 4800000 differ
-ok	On one processor core it still moves, and a click still counts at once	62 pictures a second, 29 % of a core, a click took 0.4 s with the mouse's own way there
+ok	On one processor core it still moves, and a click still counts at once	31 pictures a second, 19 % of a core, a click took 0.4 s with the mouse's own way there
 ok	The rules view opens	
 ok	No words are cut off: rules view	
 ok	The box moves with the mouse	0,0 to 68,-52
@@ -138,7 +139,7 @@ ok	Readings come from the server
 ok	It shows the plant at once	
 ok	No words are cut off: a live site	
 ok	A beacon that rings with nothing in the list is spoken of	
-ok	The first hand test is taken by the server	Done. Cloudiness by hand.
+ok	The first hand test is taken by the server	Sent. Waiting for the plant's answer.
 ok	And the second	Done. Chlorine by hand.
 ok	Start reaches the pump, and it reports that it runs	Done. Operator start.
 ok	No words are cut off: the panel of a live pump	
@@ -149,16 +150,16 @@ ok	No words are cut off: the form that starts a server
 ok	It runs in a real Rapid SCADA server, and the window shows it	It runs in Rapid SCADA now. You are signed in as admin. / Undo / Fit / File / Operate / Design / Logic / Alarms / Historian / Devices / Examples / Pause / Speed / 20 times / Clock / Try a fault / Nothing wrong / Practice / Movement / As the computer is set / Calm grey look / Look / Day 1, 09:00. Live from Rapid SCADA, signed in as admin. / It runs in Rapid SCADA now. You are signed in as admin. / No alarms / Beacon and buzzer is on all the same. Click it to see why. / Click any equipment to see what it's doing and why.
 ok	The devices tab shows the controller	
 ok	No words are cut off: the devices of a live site	
-ok	The pump's alarm comes from the server	10:42  Shops line: asked to go on     10:40  Homes line: asked to go on     10:39  admin: tries a fault on the pretend plant
-ok	The alarm says in the same words as the plant view what is wrong	10:42  Shops line: asked to go on     10:40  Homes line: asked to go on     10:39  admin: tries a fault on the pretend plant
+ok	The pump's alarm comes from the server	10:43  admin: tries a fault on the pretend plant     10:42  Shops line: asked to go on     10:40  Homes line: asked to go on
+ok	The alarm says in the same words as the plant view what is wrong	10:43  admin: tries a fault on the pretend plant     10:42  Shops line: asked to go on     10:40  Homes line: asked to go on
 ok	No words are cut off: a live alarm	
 ok	Accepting it is taken by the server	Sent. Waiting for the plant's answer.
 ok	A new node is wired to the tank	The pretend plant has no fault now.
 ok	It says that the plant doesn't run this yet	
 ok	No words are cut off: a changed live site	
 ok	No words are cut off: the question before it goes to work	
-ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:46. Live from Rapid SCADA, signed in as admin.
-ok	No old value stays on the screen, and it says that there is no contact	NO CONTACT with Rapid SCADA since 21:48:01. Nothing on this screen is known now. The rules may still be running at the plant.
+ok	It goes to work, and the new node shows what the server works out	Another diagram runs at the plant now. This is it. / Day 1, 10:50. Live from Rapid SCADA, signed in as admin.
+ok	No old value stays on the screen, and it says that there is no contact	NO CONTACT with Rapid SCADA since 22:10:08. Nothing on this screen is known now. The rules may still be running at the plant.
 ok	And nothing on the plant view moves any more	
 ok	What the person was typing is still there	0.3
 ok	The server comes back by itself, and so do the readings	

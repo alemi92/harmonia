@@ -1,0 +1,1 @@
+First time 6.3 s, after that 1.6 s, on Microsoft Windows Server 2022 Datacenter. It takes 160 MB there.

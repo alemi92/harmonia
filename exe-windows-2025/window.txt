@@ -1,0 +1,1 @@
+First time 5.7 s, after that 1.3 s, on Microsoft Windows Server 2025 Datacenter. It takes 160 MB there.
