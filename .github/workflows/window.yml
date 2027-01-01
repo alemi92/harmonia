@@ -108,11 +108,6 @@ jobs:
         run: |
           dotnet build src/Harmonia.Start -c Release
           bash tests/window/service.sh src/Harmonia.Start/bin/Release/net10.0 out
-      - name: Spoil Harmonia.exe in every way, and see that it puts itself right or says what is wrong
-        run: |
-          dotnet publish src/Harmonia.Exe -c Release -r linux-x64 -o out/opener
-          dotnet build tools/Harmonia.Pack -c Release
-          python3 tests/exe.py out/opener/Harmonia tools/Harmonia.Pack/bin/Release/net10.0/Harmonia.Pack
       - name: Spoil fourteen rules, one at a time, and see that the checks notice
         run: python3 tests/spoil.py
 
@@ -175,6 +170,23 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 90
+
+  exe-spoilt:
+    name: Spoil Harmonia.exe on purpose (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Spoil Harmonia.exe in every way, and see that it puts itself right or says what is wrong
+        run: |
+          dotnet publish src/Harmonia.Exe -c Release -r linux-x64 -o out/opener
+          dotnet build tools/Harmonia.Pack -c Release
+          python3 tests/exe.py out/opener/Harmonia tools/Harmonia.Pack/bin/Release/net10.0/Harmonia.Pack
 
   exe-opens:
     name: Open Harmonia.exe without .NET (${{ matrix.os }})
