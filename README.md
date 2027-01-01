@@ -1,16 +1,39 @@
 # Harmonia
 
-Screens and rules for small plants, on top of [Rapid SCADA](https://github.com/RapidScada/scada-v6). You draw a plant by dragging nodes and wires. Rapid SCADA's server runs what you drew.
+Screens and rules for small plants, on top of [Rapid SCADA](https://github.com/RapidScada/scada-v6). You draw a plant by dragging equipment, nodes and wires from a ribbon. Rapid SCADA's server runs what you drew.
 
 > **Not ready for a real plant yet.** No real controller and no real machine has ever been connected to it. [What is tested, and what isn't](docs/WHAT-IS-TESTED.md) says exactly how far it is.
 
-Three examples of use come with it: water, power and a gold leach tank. They are two diagrams and nothing more. Another plant means drawing another diagram, not writing another program.
+It opens on an empty plant. Two whole ones are under **Examples**: water and power for a small community, and a gold leach tank. They are two diagrams and nothing more. Another plant means drawing another diagram, not writing another program.
 
 ![The water and power example, with simulated readings](docs/plant-water-power-light.svg)
 
-## Start it
+## Start it on Windows
 
-You need Git and the .NET 10 SDK.
+Open `Harmonia.exe`. It is one file, and needs nothing else on the computer, not even .NET or an administrator. The first time it unpacks itself, which takes some seconds. It runs on Windows 10 and 11, 64 bits.
+
+- **Where to get it:** every run of [the Window workflow](https://github.com/alemi92/harmonia/actions/workflows/window.yml) makes one and keeps it for 90 days, under *Artifacts* at the bottom of the run. You have to be signed in to GitHub to download it there. Or [make it yourself](#make-harmoniaexe).
+- **Windows may warn you** that it doesn't know who made it, because the file isn't signed. *More info* and then *Run anyway* opens it all the same. Do that only with a file from the place above.
+- **It keeps its files** in `%LocalAppData%\Harmonia`: itself under `program`, and the plants that run on this computer under `sites`. When one of its files is missing or damaged, it puts it right when it opens. To remove it, delete that folder and the .exe.
+
+Then, in this order:
+
+| Tab | What it's for |
+|---|---|
+| **File** | a new plant, open, save |
+| **Operate** | the plant as the people who run it see it: readings, machines, alarms to accept |
+| **Design** | drag equipment onto the plant, join it with pipes and cables, and say what each one shows and does |
+| **Logic** | what makes it run, as boxes and wires: readings, rules, screens and actions |
+| **Alarms** | what stands now, and everything that happened, with the time |
+| **Historian** | the past of up to eight readings in one chart, from an hour to a week, and a table to take along |
+| **Devices** | every channel with its register on the controller. **Start server** puts the plant to work in Rapid SCADA on this computer, and **Connect** opens one that runs elsewhere |
+| **Examples** | two whole plants to look at and to change |
+
+Until you start or connect to a server, everything is simulated, and the bottom line of the window says so.
+
+## Start it from its source
+
+This works on Linux too. You need Git and the .NET 10 SDK.
 
     git clone --recurse-submodules https://github.com/alemi92/harmonia.git
     cd harmonia
@@ -25,7 +48,7 @@ That last line is the whole start. The first time it also builds Rapid SCADA fro
 
 Nothing real is connected. The names and passwords are made on your computer the first time. They are in `site/water-power/passwords.txt`. Sign in as `operator` to run the plant, or as `admin` to change it too.
 
-Then try a morning at the plant: type the two water tests, press **Start**, and watch the pump. As `admin`, pick something under **Try a fault**. Close the window: the plant goes on without it. Press Ctrl+C in the console to stop everything.
+Then try a morning at the plant, under **Operate**: type the two water tests, press **Start**, and watch the pump. As `admin`, pick something under **Try a fault**. Close the window: the plant goes on without it. Press Ctrl+C in the console to stop everything.
 
 | To | Type |
 |---|---|
@@ -68,7 +91,9 @@ Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` 
 
 ## Draw your own plant
 
-**Plant** shows the equipment. **Rules** shows what makes it run, as boxes and wires, the way Grasshopper does it.
+**Design** shows the equipment. Drag a pump, a tank or a river from the ribbon to where it belongs, and pull pipes from one to the other. Pick something to say which command switches it, and which reading it shows. Choose *A new command* or *A new reading* there, and it's made.
+
+**Logic** shows what makes it run, as boxes and wires, the way Grasshopper does it. Its parts are on the ribbon too:
 
 - A **reading** is a sensor, or a test that a person does by hand. The **alarm list** is one too: it's on while any alarm stands. Wire it to a beacon or a horn, so that people at the plant know, and not only the screens.
 - A **rule** turns readings into on or off: limits, on and off levels, dosing in pulses, "all of these", and so on.
@@ -77,12 +102,12 @@ Take `app.xml` and `Views/Harmonia/site.json` from the site's folder. `app.xml` 
 
 **A new node, by wiring:** hold Shift, click several boxes, and press **Make one part of these**. They become one node with a name of its own under **My parts**. Use it as often as you like, also inside other parts.
 
-**New equipment:** press **Define new equipment**. Give it a name, a look, up to five readings and up to three switches. It appears in both views.
+**New equipment:** press **New equipment** at the end of the ribbon. Give it a name, a look, up to five readings and up to three switches. It appears under both tabs.
 
 **What moves is what is proven.** On the plant view a machine turns only while it reports that it runs. Being asked to run isn't enough. Water, power and air move only where the diagram names something that proves it:
 
 - **A machine:** give it the *channel that says it runs*. A stirrer in a tank has one of its own.
-- **A pipe or cable:** pick it while arranging, and say which equipment has to run, or which reading its speed follows and how much that is at full speed. Below zero it goes the other way, as with a battery. With neither, the pipe is only drawn as full, and nothing moves in it.
+- **A pipe or cable:** pick it under **Design**, and say which equipment has to run, or which reading its speed follows and how much that is at full speed. Below zero it goes the other way, as with a battery. With neither, the pipe is only drawn as full, and nothing moves in it.
 - **When a reading is missing,** what depends on it stands still, and says so. When the server is gone, everything stands still.
 
 Under **Movement** you can ask for less: then nothing turns or flows, and levels go straight to their reading. It follows your computer's own setting until you choose. Only alarms and the beacon pulse, about once a second.
@@ -90,6 +115,8 @@ Under **Movement** you can ask for less: then nothing turns or flows, and levels
 **It checks the wiring before it runs.** With nothing picked, the panel lists what must change ("Fix before it can run a real plant") and what's worth knowing. A diagram where a dead sensor or a late test could switch a machine to its unsafe side is refused, with the reason in words. It also tells you when an urgent alarm has no way to reach anyone at the plant.
 
 **To put a changed diagram to work,** sign in on the site's own computer as `admin` and press **Put it to work**. The machines go to their safe side for some seconds while it changes over. If the new diagram can't run, the one before it comes back. Earlier ones are kept in the site's folder under `earlier`.
+
+**To run it on this computer,** press **Start server** under **Devices**. It makes a site of its own, with Rapid SCADA's server and a pretend controller, or a real one that you name. A console shows that it runs. It goes on when you close the window, and closing the console stops it, with every machine on its safe side.
 
 You never type channel numbers. Every part gets one by itself and keeps it, so its history stays its own.
 
@@ -130,6 +157,7 @@ Everything about one site is in `site/<name>`, or in the folder that you give wi
 | `src/Harmonia.Project` | makes a Rapid SCADA project from a diagram |
 | `src/Harmonia.RapidScada` | what the window and the watcher use to talk to the server |
 | `src/Harmonia.Desktop` | the window, in Avalonia |
+| `src/Harmonia.Exe`, `tools` | the one file for Windows, which carries all the others |
 | `src/Harmonia.Start`, `src/Harmonia.Service` | the one command, and Rapid SCADA's programs as it runs them |
 | `src/Harmonia.Controller` | the pretend controller |
 | `src/RapidScada` | builds Rapid SCADA from its own source, unchanged |
@@ -137,8 +165,16 @@ Everything about one site is in `site/<name>`, or in the folder that you give wi
 
 **Run the checks** with `dotnet run --project tests/Harmonia.Checks`. Break real servers on purpose with `dotnet run --project tests/Harmonia.Live`, which takes about five minutes. See whether the checks notice a spoiled safety rule with `python3 tests/spoil.py`. GitHub runs all of it on every change except the full disk, and uses the window with a real mouse.
 
+### Make Harmonia.exe
+
+On Windows, with the .NET 10 SDK and Visual Studio's C++ build tools:
+
+    pwsh tools/make-exe.ps1 -Out out
+
+It builds the window, Rapid SCADA and the starter, puts Microsoft's own .NET beside them, and packs it all behind one small program. Make it again now and then, also when nothing of ours has changed, because that is how it gets the newest repairs of .NET. `python3 tests/exe.py` spoils the packed file in every way, and `tests/window/exe.ps1` uses it on a Windows without .NET.
+
 **A new kind of rule** that can't be wired from the others needs code: describe it in `shared/catalog.json`, say what it does in `Engine.Run` and `web/engine.js`, and what it shows in `Scene.Box` and `web/scene.js`. Run `node web/expected.js`, then the checks. They fail when the two disagree.
 
 ## Licences
 
-Rapid SCADA is © Rapid Software LLC, Apache License 2.0. It is a pointer to their repository at a fixed version, not a copy. Avalonia is MIT and comes from nuget.org. The ideas of clear equipment states, alarms to accept or set aside, and the calm look come from Ignition's documentation. The drawings are our own.
+Rapid SCADA is © Rapid Software LLC, Apache License 2.0. It is a pointer to their repository at a fixed version, not a copy. Avalonia is MIT and comes from nuget.org. `Harmonia.exe` carries them, .NET and some smaller packages, with all their licences: **About** under **File** opens them. The ideas of clear equipment states, alarms to accept or set aside, and the calm look come from Ignition's documentation. The drawings are our own.
